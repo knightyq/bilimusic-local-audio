@@ -300,6 +300,12 @@ pub fn run() {
             interface::commands::feedback_open_link,
             interface::commands::library_summary,
             interface::commands::library_record_play,
+            #[cfg(target_os = "android")]
+            interface::local_audio::local_audio_browse,
+            #[cfg(target_os = "android")]
+            interface::local_audio::local_audio_register,
+            #[cfg(target_os = "android")]
+            interface::local_audio::local_audio_record_play,
             interface::commands::library_save_track,
             interface::playback::track_playback_url,
             interface::playback::track_playback_plan,

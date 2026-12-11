@@ -131,6 +131,19 @@ pub async fn resolved<R: Runtime>(
 }
 
 #[cfg(target_os = "android")]
+pub async fn local_audio<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    command: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    app.state::<Credentials<R>>()
+        .0
+        .run_mobile_plugin_async(command, args)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "android")]
 pub async fn download_destination<R: Runtime>(
     app: &tauri::AppHandle<R>,
     action: &str,

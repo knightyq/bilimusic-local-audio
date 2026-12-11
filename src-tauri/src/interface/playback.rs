@@ -506,7 +506,7 @@ async fn playback_plan_with_loudness(
         ref track_id,
         ..
     } = request;
-    let (track, paths, account, operation) = {
+    let (track, paths, local_uri, account, operation) = {
         let connection = database
             .0
             .lock()
@@ -520,6 +520,11 @@ async fn playback_plan_with_loudness(
             .map_err(CommandError::database)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(CommandError::database)?;
+        let local_uri = if track.provider == "local" {
+            Some(LibraryRepository::local_audio_uri(&connection, track_id).map_err(CommandError::database)?)
+        } else {
+            None
+        };
         let account = account_session(&connection).map_err(CommandError::database)?;
         let operation = if let Some(options) = &loudness {
             validate_loudness_scope(options, &account)?;
@@ -534,9 +539,13 @@ async fn playback_plan_with_loudness(
         } else {
             None
         };
-        (track, paths, account, operation)
+        (track, paths, local_uri, account, operation)
     };
-    let mut plan = source_plan(&request, &track, paths, &account).await?;
+    let mut plan = if let Some(uri) = local_uri {
+        PlaybackPlan::direct(uri, crate::infrastructure::diagnostics::Source::LocalFile)
+    } else {
+        source_plan(&request, &track, paths, &account).await?
+    };
     let fresh = if matches!(
         plan.source,
         crate::infrastructure::diagnostics::Source::Online

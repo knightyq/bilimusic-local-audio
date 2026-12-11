@@ -1,6 +1,6 @@
 use super::{
     imported_entries,
-    library::{LibraryRepository, TrackRecord},
+    library::{LIBRARY_TRACK_SOURCE, LibraryRepository, TrackRecord},
 };
 use rusqlite::{Connection, params};
 use serde::Serialize;
@@ -16,7 +16,9 @@ const FAVORITE_ORDER_CTE: &str =
 const FAVORITE_ORDER_JOIN: &str = "LEFT JOIN desired ON desired.track_id=f.track_id";
 const FAVORITE_ORDER: &str =
     "ORDER BY desired.position IS NOT NULL,desired.position,f.created_at DESC,f.rowid DESC";
-const PLAYLIST_COVER: &str = "COALESCE(NULLIF(p.cover_url,''),(SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM playlist_items first_item JOIN tracks t ON t.id=first_item.track_id JOIN source_items s ON s.id=t.source_item_id AND s.provider='bilibili' LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE first_item.playlist_id=p.id ORDER BY first_item.position,CASE WHEN first_item.playlist_id NOT LIKE 'import:%' THEN first_item.track_id END,first_item.created_at DESC,first_item.rowid DESC LIMIT 1))";
+fn playlist_cover() -> String {
+    format!("COALESCE(NULLIF(p.cover_url,''),(SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM playlist_items first_item JOIN tracks t ON t.id=first_item.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE first_item.playlist_id=p.id ORDER BY first_item.position,CASE WHEN first_item.playlist_id NOT LIKE 'import:%' THEN first_item.track_id END,first_item.created_at DESC,first_item.rowid DESC LIMIT 1))")
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,7 +51,8 @@ impl PlaylistRepository {
     }
 
     pub fn list(connection: &Connection) -> rusqlite::Result<Vec<PlaylistRecord>> {
-        let mut statement = connection.prepare(&format!("SELECT p.id,p.name,p.description,{PLAYLIST_COVER},COUNT(i.track_id),COALESCE((julianday(p.created_at)-2440587.5)*86400,0),p.cover_url FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id AND i.track_id IN (SELECT t.id FROM tracks t JOIN source_items s ON s.id=t.source_item_id WHERE s.provider='bilibili') GROUP BY p.id ORDER BY p.created_at DESC,p.rowid DESC"))?;
+        let playlist_cover = playlist_cover();
+        let mut statement = connection.prepare(&format!("SELECT p.id,p.name,p.description,{playlist_cover},COUNT(i.track_id),COALESCE((julianday(p.created_at)-2440587.5)*86400,0),p.cover_url FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id AND i.track_id IN (SELECT t.id FROM tracks t JOIN source_items s ON s.id=t.source_item_id WHERE {LIBRARY_TRACK_SOURCE}) GROUP BY p.id ORDER BY p.created_at DESC,p.rowid DESC"))?;
         let mut playlists = vec![Self::get(connection, FAVORITES_PLAYLIST_ID)?];
         playlists.extend(
             statement
@@ -66,18 +69,19 @@ impl PlaylistRepository {
                 name: "我喜欢".into(),
                 description: "点击红心收藏的歌曲 · 默认歌单".into(),
                 cover_url: connection.query_row(
-                    &format!("{FAVORITE_ORDER_CTE} SELECT (SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id AND s.provider='bilibili' LEFT JOIN metadata_overrides m ON m.track_id=t.id {FAVORITE_ORDER_JOIN} {FAVORITE_ORDER} LIMIT 1)"),
+                    &format!("{FAVORITE_ORDER_CTE} SELECT (SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id {FAVORITE_ORDER_JOIN} {FAVORITE_ORDER} LIMIT 1)"),
                     [favorite_order::positions(connection)?],
                     |row| row.get(0),
                 )?,
                 track_count: connection
-                    .query_row("SELECT COUNT(*) FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id WHERE s.provider='bilibili'", [], |row| row.get(0))?,
+                    .query_row(&format!("SELECT COUNT(*) FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id WHERE {LIBRARY_TRACK_SOURCE}"), [], |row| row.get(0))?,
                 is_system: true,
                 added_at: 0.0,
                 bili_folder_id: None,
             });
         }
-        connection.query_row(&format!("SELECT p.id,p.name,p.description,{PLAYLIST_COVER},COUNT(i.track_id),COALESCE((julianday(p.created_at)-2440587.5)*86400,0),p.cover_url FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id AND i.track_id IN (SELECT t.id FROM tracks t JOIN source_items s ON s.id=t.source_item_id WHERE s.provider='bilibili') WHERE p.id=?1 GROUP BY p.id"), params![id], |row| Self::map_with_ordered_cover(connection, row))
+        let playlist_cover = playlist_cover();
+        connection.query_row(&format!("SELECT p.id,p.name,p.description,{playlist_cover},COUNT(i.track_id),COALESCE((julianday(p.created_at)-2440587.5)*86400,0),p.cover_url FROM playlists p LEFT JOIN playlist_items i ON i.playlist_id=p.id AND i.track_id IN (SELECT t.id FROM tracks t JOIN source_items s ON s.id=t.source_item_id WHERE {LIBRARY_TRACK_SOURCE}) WHERE p.id=?1 GROUP BY p.id"), params![id], |row| Self::map_with_ordered_cover(connection, row))
     }
 
     fn map_with_ordered_cover(

@@ -137,6 +137,28 @@
 .downloads-view .download-list > .download-catalog-row[data-offline-unavailable] .download-copy > strong {color:var(--muted);}
 
 .downloads-view { padding-top:0; }
+.local-audio-view .downloads-toolbar { gap:4px; }
+.local-audio-view .downloads-toolbar > * + * { margin-left:0; }
+.local-audio-view .downloads-toolbar > button { flex-shrink:0; }
+.local-audio-view .download-directory-title { flex:1; }
+.local-audio-view .local-audio-row {
+  display:flex;
+  justify-content:flex-start;
+  width:100%;
+  min-height:58px;
+  padding:8px 12px;
+  text-align:left;
+}
+.local-audio-icon {
+  display:grid;
+  place-items:center;
+  flex:0 0 38px;
+  height:38px;
+  border-radius:8px;
+  color:var(--muted);
+  background:var(--panel);
+}
+.local-audio-empty { color:var(--muted); padding:12px; }
 .download-directory .download-check {
   display:grid;
   place-items:center;

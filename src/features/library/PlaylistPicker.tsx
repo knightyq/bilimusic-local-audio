@@ -1,11 +1,11 @@
 import {accountQueryKey, accountKeyAt} from '../../services/queryKeys'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {Check, Library, Link2, ListPlus, LoaderCircle} from '../../shared/icons'
-import {useRef, useState, type ReactNode} from 'react'
+import {useState, type ReactNode} from 'react'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {toTrack} from '../../services/collectionTrack'
-import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, saveLibraryTrack} from '../../services/desktopApi'
+import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, registerLocalAudio, saveLibraryTrack} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'
 import {linkedFolderKey} from '../../services/linkedFolders'
 import {CollectionDialog} from '../../shared/CollectionDialog'
@@ -13,9 +13,16 @@ import {usePlayerStore} from '../player/playerStore'
 import {playlistCapabilities, type PlaylistSelection} from './playlistSelection'
 export function PlaylistPicker({selection, onClose, renderDialog}: {selection: PlaylistSelection; onClose: () => void; renderDialog?: (body: ReactNode, close: () => void) => ReactNode}) {
   const client = useQueryClient()
-  const playlists = useQuery({queryKey: accountQueryKey('playlists'), queryFn: listPlaylists})
-  const epoch = useRef(accountEpoch()).current
-  const lookups = [...new Set(selection.items.flatMap(item => (item.kind === 'video' ? [item.bvid] : item.track.source.provider === 'bilibili' && !item.track.partCount ? [item.track.source.bvid] : [])))]
+  const playlists = useQuery({queryKey: accountQueryKey('playlists'), queryFn: listPlaylists, networkMode: 'always'})
+  const [epoch] = useState(accountEpoch)
+  const lookups = [
+    ...new Set(
+      selection.items.flatMap(item => {
+        if (item.kind === 'video') return [item.bvid]
+        return item.track.source.provider === 'bilibili' && !item.track.partCount ? [item.track.source.bvid] : []
+      })
+    )
+  ]
   const details = useQuery({queryKey: accountKeyAt(epoch, 'playlist-selection-parts', lookups), queryFn: () => Promise.all(lookups.map(bvid => getVideoParts(bvid))), enabled: Boolean(lookups.length), retry: false})
   const counts = Object.fromEntries((details.data || []).map(video => [video.bvid, video.parts.length]))
   const capabilities = playlistCapabilities(selection, counts)
@@ -25,6 +32,26 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [completed, setCompleted] = useState<Record<string, Set<string>>>({})
+  const saveTracks = async (playlistId: string): Promise<Track[]> => {
+    if (selection.localFiles) return registerLocalAudio(selection.localFiles, playlistId)
+    const tracks = selection.items.flatMap(item => {
+      if (item.kind === 'track') return [item.track]
+      const video = details.data?.find(video => video.bvid === item.bvid)
+      return video?.parts.length === 1 ? [toTrack(video, video.parts[0])] : []
+    })
+    const saved: Track[] = []
+    for (const track of tracks) {
+      if (epoch !== accountEpoch()) return []
+      saved.push(await saveLibraryTrack(track))
+    }
+    if (epoch === accountEpoch())
+      await addTracksToPlaylist(
+        playlistId,
+        saved.map(track => track.id)
+      )
+    return saved
+  }
+
   const add = async (playlist: Playlist) => {
     if (pending || epoch !== accountEpoch()) return
     setPending(true)
@@ -41,21 +68,7 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
           setCompleted(value => ({...value, [playlist.id]: new Set(value[playlist.id]).add(bvid)}))
         }
       } else {
-        const tracks = selection.items.flatMap(item => {
-          if (item.kind === 'track') return [item.track]
-          const video = details.data?.find(video => video.bvid === item.bvid)
-          return video?.parts.length === 1 ? [toTrack(video, video.parts[0])] : []
-        })
-        const saved: Track[] = []
-        for (const track of tracks) {
-          if (epoch !== accountEpoch()) return
-          saved.push(await saveLibraryTrack(track))
-        }
-        if (epoch !== accountEpoch()) return
-        await addTracksToPlaylist(
-          playlist.id,
-          saved.map(track => track.id)
-        )
+        const saved = await saveTracks(playlist.id)
         if (epoch !== accountEpoch()) return
         if (playlist.id === FAVORITES_PLAYLIST_ID) for (const track of saved) usePlayerStore.getState().updateTrack({...track, liked: true})
       }
@@ -67,13 +80,16 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
       setPending(false)
     }
   }
-  const label = selection.items.length === 1 ? (selection.items[0].kind === 'video' ? selection.items[0].title : selection.items[0].track.title) : `已选 ${selection.items.length} 项`
+  const single = selection.items.length === 1 ? selection.items[0] : undefined
+  const title = single?.kind === 'track' ? single.track.title : single?.title
+  const label = title ?? `已选 ${selection.localFiles?.length ?? selection.items.length} 项`
   const close = () => {
     if (!pending) onClose()
   }
   const body = (
     <>
       <p>{label}</p>
+      {pending && selection.localFiles && <p role="status">正在读取本地音频…</p>}
       {resolving || playlists.isPending ? (
         <p role="status">
           <LoaderCircle className="spin" size={16} />

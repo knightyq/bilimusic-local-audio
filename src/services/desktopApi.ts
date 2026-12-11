@@ -76,7 +76,7 @@ export async function loadRecognitionUploaderAffinities(): Promise<ReadonlyMap<s
 }
 
 const scopedCommands = new Set(
-  'library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many download_track download_pause download_cancel mobile_export_download'.split(
+  'local_audio_register local_audio_record_play library_save_track library_update_metadata library_toggle_favorite library_history_presence library_remove_history lyrics_save lyrics_clear lyrics_save_with_metadata lyric_match_version lyrics_set_bias playlist_create playlist_add_track playlist_add_tracks playlist_remove_track playlist_remove_tracks playlist_delete playlist_rename playlist_reorder playlist_replace_video bili_linked_create bili_linked_folder bili_linked_refresh bili_linked_change bili_linked_remove_selected bili_linked_unlink search_history_clear download_remove_many download_track download_pause download_cancel mobile_export_download'.split(
     ' '
   )
 )
@@ -127,8 +127,19 @@ type PlaybackLoudness = {mode: LoudnessMode; revision: number}
 export const configureLoudnessMode = (mode: LoudnessMode, trackId: string | undefined, revision: number) => invoke<{gainDb: number}>('playback_configure_loudness', {mode, trackId, revision})
 export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline = false, offlineOnly = false, loudness?: PlaybackLoudness) =>
   invoke<{url: string; upgradeUrl?: string; loudnessGainDb?: number; source?: DiagnosticSource; requestedQuality?: number; actualQuality?: number; codec?: string}>('track_playback_plan', {trackId: track.id, refresh, preferOnline, ...(offlineOnly ? {offlineOnly} : {}), loudness})
+export type LocalAudioEntry = {uri: string; name: string; directory: boolean}
+type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEntry[]; cancelled?: boolean}
+
+export const listLocalAudio = (parent?: string, choose = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose})
+
+export async function registerLocalAudio(selection: string[], playlistId?: string): Promise<Track[]> {
+  const tracks = await scopedInvoke<StoredTrack[]>('local_audio_register', {selection, playlistId})
+  if (playlistId) window.dispatchEvent(new Event('bilimusic-data-changed'))
+  return tracks.map(fromStoredTrack)
+}
+
 export async function saveLibraryTrack(track: Track): Promise<Track> {
-  if (!inDesktopShell) return track
+  if (!inDesktopShell || track.source.provider === 'local') return track
   if (track.recommendationBinding) {
     const source = {...track}
     delete source.recommendationBinding
@@ -173,7 +184,7 @@ export const getDanmaku = (cid: number) => invoke<DanmakuItem[]>('bili_danmaku',
 
 export async function recordPlayedTrack(track: Track): Promise<Track> {
   if (!inDesktopShell) return track
-  const stored = await write<StoredTrack>('library_record_play', {track: toTrackInput(track)})
+  const stored = track.source.provider === 'local' ? await scopedInvoke<StoredTrack>('local_audio_record_play', {trackId: track.id}) : await write<StoredTrack>('library_record_play', {track: toTrackInput(track)})
   window.dispatchEvent(new Event('bilimusic-recent-changed'))
   return withTrackTitle({...sourceTrack(track), ...fromStoredTrack(stored), sourceTitleContext: stored.sourceTitleContext || track.sourceTitleContext, videoTitle: stored.sourceVideoTitle || track.videoTitle, partCount: track.partCount})
 }
@@ -502,7 +513,7 @@ export function toTrackInput(track: Track) {
 export function fromStoredTrack(track: StoredTrack): Track {
   return withTrackTitle({
     id: track.id,
-    source: {provider: 'bilibili', bvid: track.bvid, aid: track.aid, cid: track.cid, page: track.page, uploaderId: track.uploaderId, uploaderName: track.uploaderName},
+    source: {provider: track.provider ?? 'bilibili', bvid: track.bvid, aid: track.aid, cid: track.cid, page: track.page, uploaderId: track.uploaderId, uploaderName: track.uploaderName},
     displayTitle: track.titleOverridden ? track.title : track.sourceDisplayTitle,
     sourceTitleContext: track.sourceTitleContext,
     titleOverridden: track.titleOverridden,

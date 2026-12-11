@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "android"
+  ],
+  "summary": "音乐库新增「本地」页签，支持浏览已授权目录、播放音频并批量加入歌单。",
+  "detail": "本地曲目可与哔哩哔哩曲目混排。安卓应用显示名为 Bilimusic fix。"
+}

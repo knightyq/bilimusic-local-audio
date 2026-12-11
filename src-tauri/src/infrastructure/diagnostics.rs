@@ -86,6 +86,7 @@ pub enum Domain {
 pub enum Source {
     Online,
     LocalDownload,
+    LocalFile,
     Cache,
     LinkedFavorite,
     Collection,

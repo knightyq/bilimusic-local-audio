@@ -1,6 +1,7 @@
 import type {SourceTitleContext} from './sourceTitle'
 export type StoredTrack = {
   id: string
+  provider?: 'bilibili' | 'local'
   bvid: string
   aid?: number
   cid: number

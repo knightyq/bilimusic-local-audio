@@ -9,6 +9,8 @@ pub mod linked_folders;
 
 #[cfg(all(desktop, not(target_env = "ohos")))]
 pub mod local_playlist;
+#[cfg(target_os = "android")]
+pub mod local_audio;
 pub mod media;
 pub mod playback;
 pub mod playback_cache;

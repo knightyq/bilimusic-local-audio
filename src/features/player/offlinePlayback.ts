@@ -17,6 +17,7 @@ export function isPlaybackOffline(offline = useOfflinePlayback.getState().offlin
 export function indexOfflineTracks(tracks: Track[]): OfflineLibrary {
   const byVideo = new Map<string, Track[]>()
   for (const track of tracks) {
+    if (track.source.provider === 'local') continue
     const parts = byVideo.get(track.source.bvid) ?? []
     parts.push(track)
     byVideo.set(track.source.bvid, parts)
@@ -25,10 +26,10 @@ export function indexOfflineTracks(tracks: Track[]): OfflineLibrary {
   return {byId: new Map(tracks.map(track => [track.id, track])), byVideo}
 }
 
-export const isOfflineVideoRow = (track: Track) => track.resolveParts === true || track.source.cid <= 0
+export const isOfflineVideoRow = (track: Track) => track.source.provider === 'bilibili' && (track.resolveParts === true || track.source.cid <= 0)
 
 export function offlineUnavailable(track: Track, state = useOfflinePlayback.getState(), videoRow = isOfflineVideoRow(track)) {
-  if (!state.offline) return false
+  if (!state.offline || track.source.provider === 'local') return false
   return videoRow ? !state.library?.byVideo.has(track.source.bvid) : !state.library?.byId.has(track.id)
 }
 

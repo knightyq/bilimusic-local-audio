@@ -1,10 +1,11 @@
 {
+  "productName": "Bilimusic fix",
   "identifier": "app.bilimusic.mobile",
   "app": {
     "windows": [
       {
         "label": "main",
-        "title": "BiliMusic",
+        "title": "Bilimusic fix",
         "width": 400,
         "height": 800,
         "minWidth": 0,

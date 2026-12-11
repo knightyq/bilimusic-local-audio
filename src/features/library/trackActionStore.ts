@@ -24,6 +24,9 @@ export function showTrackMenu(event: MouseEvent, track: Track, playlistId?: stri
 export function chooseTrackPlaylist(tracks: Track[]) {
   if (tracks.length) useTrackActions.setState({menu: null, adding: {items: tracks.map(track => (track.resolveParts ? {kind: 'video', bvid: track.source.bvid, title: track.title} : {kind: 'track', track}))}})
 }
+export function chooseLocalAudioPlaylist(uris: string[]) {
+  if (uris.length) useTrackActions.setState({menu: null, adding: {items: [], localFiles: uris}})
+}
 export function chooseVideoPlaylist(video: {bvid: string; title: string}) {
   useTrackActions.setState({menu: null, adding: {items: [{kind: 'video', bvid: video.bvid, title: video.title}]}})
 }

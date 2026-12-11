@@ -437,7 +437,20 @@ async fn resolve_inner(
     }
     let refresh = payload["refresh"].as_bool() == Some(true);
     let offline = payload["offlineOnly"].as_bool();
-    let stored = if refresh {
+    let stored = if cfg!(target_os = "android") && track["source"]["provider"] == "local" {
+        let db = app.state::<Database>();
+        let mut connection = db.0.lock().map_err(|_| CommandError::database("数据库正忙"))?;
+        let record = if refresh {
+            LibraryRepository::get(&connection, &entry_id)
+                .map_err(CommandError::database)?
+                .filter(|track| track.provider == "local")
+        } else {
+            Some(LibraryRepository::record_local_play(&mut connection, &entry_id)
+                .map_err(CommandError::database)?)
+        };
+        drop(gate);
+        record.ok_or_else(|| playback_error("track_missing", "本地歌曲不存在"))?
+    } else if refresh {
         let db = app.state::<Database>();
         let existing = {
             let connection =

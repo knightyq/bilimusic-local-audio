@@ -31,6 +31,8 @@ import {useCompactLayout} from '../../shared/useCompactLayout'
 import {useLocateCurrentRow} from '../../shared/useLocateCurrentRow'
 import {SwipeTabPages} from '../../shared/SwipeTabPages'
 import {DownloadsView} from '../downloads/DownloadsView'
+import {isAndroid} from '../../services/platform'
+import {LocalAudioView} from './LocalAudioView'
 import {usePlayerStore} from '../player/playerStore'
 import {PlaylistMenu} from './PlaylistEntry'
 import {showTrackMenu} from './trackActionStore'
@@ -44,12 +46,8 @@ import {PlaylistDuplicateReview, usePlaylistDuplicateNotice} from './PlaylistDup
 import {canEditPlaylistTracks} from './playlistEditing'
 import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/importedEntry'
 
-export type LibraryTab = 'saved' | 'recent' | 'downloads'
-const libraryTabs: TabOption<LibraryTab>[] = [
-  {id: 'saved', label: '已收藏'},
-  {id: 'recent', label: '最近播放'},
-  {id: 'downloads', label: '下载'}
-]
+export type LibraryTab = 'saved' | 'recent' | 'downloads' | 'local'
+const libraryTabs: TabOption<LibraryTab>[] = [{id: 'saved', label: '已收藏'}, {id: 'recent', label: '最近播放'}, {id: 'downloads', label: '下载'}, ...(isAndroid ? [{id: 'local', label: '本地'} as const] : [])]
 export function MusicLibraryView({tab, onTabChange, fill, active = true}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean}) {
   return (
     <div className="music-library">
@@ -62,7 +60,12 @@ export function MusicLibraryView({tab, onTabChange, fill, active = true}: {reado
         label="音乐库视图"
         className="library-tabs"
         fill={fill}
-        renderPanel={(pane, selected) => (pane === 'downloads' ? <DownloadsView active={active && selected} /> : <LibraryView recent={pane === 'recent'} active={active && selected} />)}
+        renderPanel={(pane, selected) => {
+          const visible = active && selected
+          if (pane === 'local') return <LocalAudioView active={visible} />
+          if (pane === 'downloads') return <DownloadsView active={visible} />
+          return <LibraryView recent={pane === 'recent'} active={visible} />
+        }}
       />
     </div>
   )
@@ -352,7 +355,7 @@ export function LibraryView({
               const originalSong = track.titleOverridden ? undefined : entry?.song
               const rowActions = {
                 startSelection: () => selection.enterWith(track.id),
-                replaceVideo: editable ? () => (entry ? setReplacement(entry) : setReplaceTrack(track)) : undefined
+                replaceVideo: editable && track.source.provider === 'bilibili' ? () => (entry ? setReplacement(entry) : setReplaceTrack(track)) : undefined
               }
               return (
                 <article

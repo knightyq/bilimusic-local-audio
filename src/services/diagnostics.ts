@@ -38,7 +38,7 @@ export type DiagnosticStep =
   | 'plugin-deactivate'
   | 'plugin-exit'
 export type DiagnosticOutcome = 'started' | 'succeeded' | 'failed' | 'skipped' | 'cancelled'
-export type DiagnosticSource = 'online' | 'local-download' | 'cache' | 'linked-favorite' | 'collection' | 'playlist' | 'imported' | 'cloud' | 'webdav'
+export type DiagnosticSource = 'online' | 'local-download' | 'local-file' | 'cache' | 'linked-favorite' | 'collection' | 'playlist' | 'imported' | 'cloud' | 'webdav'
 export type DiagnosticEngine = 'web-audio' | 'web-video' | 'android-media-player' | 'android-exoplayer' | 'av-player' | 'ohos-avplayer' | 'webview2' | 'wk-webview'
 export type DiagnosticDetails = {
   code?: string
@@ -85,7 +85,7 @@ function suppressOfflineDiagnostic(event: DiagnosticEvent, offline: boolean) {
   if (event.outcome === 'failed' && event.code === 'offline_unavailable') return true
   if (!offline) return false
   if (event.area === 'video') return true
-  if (event.outcome !== 'failed' || event.source === 'cache' || event.source === 'local-download') return false
+  if (event.outcome !== 'failed' || event.source === 'cache' || event.source === 'local-download' || event.source === 'local-file') return false
   return event.source === 'online' || ['resolve', 'source', 'start', 'quality-switch', 'recovery'].includes(event.step)
 }
 

@@ -14,7 +14,7 @@ use crate::infrastructure::providers::lrclib::{LrclibProvider, LyricCandidate};
 use crate::infrastructure::providers::music_catalog::{CatalogCandidate, MusicCatalogProvider};
 use crate::infrastructure::repositories::collections::{self, Collection};
 use crate::infrastructure::repositories::library::{
-    LibraryRepository, MetadataPatch, TrackInput, TrackRecord,
+    LIBRARY_TRACK_SOURCE, LibraryRepository, MetadataPatch, TrackInput, TrackRecord,
 };
 use crate::infrastructure::repositories::lyrics::{
     LyricBiasSource, LyricsRepository, SaveLyricsInput, StoredLyrics,
@@ -65,9 +65,9 @@ pub fn library_summary(database: State<'_, Database>) -> Result<LibrarySummary, 
         })
     };
     Ok(LibrarySummary {
-        tracks: count("tracks t JOIN source_items s ON s.id=t.source_item_id WHERE s.provider='bilibili'").map_err(|error| error.to_string())?,
+        tracks: count(&format!("tracks t JOIN source_items s ON s.id=t.source_item_id WHERE {LIBRARY_TRACK_SOURCE}")).map_err(|error| error.to_string())?,
         playlists: count("playlists").map_err(|error| error.to_string())?,
-        favorites: count("favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id WHERE s.provider='bilibili'").map_err(|error| error.to_string())?,
+        favorites: count(&format!("favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id WHERE {LIBRARY_TRACK_SOURCE}")).map_err(|error| error.to_string())?,
     })
 }
 

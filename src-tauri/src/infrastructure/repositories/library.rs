@@ -26,6 +26,7 @@ pub struct TrackInput {
 #[serde(rename_all = "camelCase")]
 pub struct TrackRecord {
     pub id: String,
+    pub provider: String,
     pub bvid: String,
     pub aid: Option<i64>,
     pub cid: i64,
@@ -91,6 +92,22 @@ pub struct PlaybackCheckpoint {
     pub observed_at: i64,
 }
 
+#[cfg(any(target_os = "android", test))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalAudioTrack {
+    pub id: String,
+    pub uri: String,
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub duration_seconds: i64,
+}
+
+pub(crate) const LIBRARY_TRACK_SOURCE: &str = "(s.provider='bilibili' OR (
+    s.provider='local' AND t.id LIKE 'local:android:%' AND EXISTS(SELECT 1 FROM local_audio a WHERE a.track_id=t.id AND a.path LIKE 'content://%')
+))";
+
 pub struct LibraryRepository;
 
 impl LibraryRepository {
@@ -154,20 +171,72 @@ impl LibraryRepository {
         Ok(())
     }
 
+    #[cfg(any(target_os = "android", test))]
+    pub(crate) fn upsert_local_audio(
+        connection: &Connection,
+        track: &LocalAudioTrack,
+    ) -> rusqlite::Result<()> {
+        connection.execute(
+            "INSERT INTO source_items(id,provider,bvid,cid,page,source_title)
+             VALUES(?1,'local',?1,0,1,?2)
+             ON CONFLICT(id) DO UPDATE SET source_title=excluded.source_title",
+            params![track.id, track.title],
+        )?;
+        connection.execute(
+            "INSERT INTO tracks(id,source_item_id,title,artist,album,duration_seconds)
+             VALUES(?1,?1,?2,?3,?4,?5)
+             ON CONFLICT(id) DO UPDATE SET title=excluded.title,artist=excluded.artist,
+               album=excluded.album,duration_seconds=excluded.duration_seconds",
+            params![track.id, track.title, track.artist, track.album, track.duration_seconds],
+        )?;
+        connection.execute(
+            "INSERT INTO local_audio(track_id,path) VALUES(?1,?2)
+             ON CONFLICT(track_id) DO UPDATE SET path=excluded.path",
+            params![track.id, track.uri],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn local_audio_uri(connection: &Connection, id: &str) -> rusqlite::Result<String> {
+        connection.query_row(
+            "SELECT path FROM local_audio WHERE track_id=?1 AND path LIKE 'content://%'",
+            [id],
+            |row| row.get(0),
+        )
+    }
+
+    #[cfg(any(test, target_os = "android", target_os = "ios", target_env = "ohos"))]
+    pub(crate) fn record_local_play(
+        connection: &mut Connection,
+        id: &str,
+    ) -> rusqlite::Result<TrackRecord> {
+        let tx = connection.transaction()?;
+        let track = Self::get(&tx, id)?
+            .filter(|track| track.provider == "local")
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        Self::insert_history(&tx, id)?;
+        tx.commit()?;
+        Ok(track)
+    }
+
     pub fn record_play(
         connection: &mut Connection,
         track: &TrackInput,
     ) -> rusqlite::Result<TrackRecord> {
         let tx = connection.transaction()?;
         Self::upsert_source(&tx, track)?;
-        tx.execute(
-            "INSERT INTO play_history (track_id,played_at) VALUES (?1,strftime('%Y-%m-%d %H:%M:%f','now'))",
-            params![track.id],
-        )?;
-        let candidates = super::track_cleanup::trim_recent(&tx)?;
-        super::track_cleanup::collect_unreferenced(&tx, &candidates)?;
+        Self::insert_history(&tx, &track.id)?;
         tx.commit()?;
         Self::get(connection, &track.id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
+    }
+
+    fn insert_history(connection: &Connection, id: &str) -> rusqlite::Result<()> {
+        connection.execute(
+            "INSERT INTO play_history (track_id,played_at) VALUES (?1,strftime('%Y-%m-%d %H:%M:%f','now'))",
+            [id],
+        )?;
+        let candidates = super::track_cleanup::trim_recent(connection)?;
+        super::track_cleanup::collect_unreferenced(connection, &candidates)
     }
 
     /// Drop play-history rows. The caller owns the transaction and collects unreferenced edits
@@ -388,20 +457,21 @@ impl LibraryRepository {
         Ok(())
     }
 
-    pub(crate) fn select_sql() -> &'static str {
-        "SELECT t.id, s.bvid, s.aid, s.cid, s.page,
+    pub(crate) fn select_sql() -> String {
+        format!("SELECT t.id, s.bvid, s.aid, s.cid, s.page,
            COALESCE(NULLIF(m.title,''),t.title), COALESCE(m.artist,t.artist), COALESCE(m.album,t.album),
            COALESCE(m.cover_url,t.cover_url), t.duration_seconds, s.uploader_id, s.uploader_name,
            CASE WHEN f.track_id IS NULL THEN 0 ELSE 1 END, t.title, s.source_title,
            CASE WHEN NULLIF(m.title,'') IS NOT NULL THEN 1 ELSE 0 END,
-           sc.part_title,sc.part_count,sc.season_json,sc.chapter_context
-         FROM tracks t JOIN source_items s ON s.id=t.source_item_id AND s.provider='bilibili'
-         LEFT JOIN metadata_overrides m ON m.track_id=t.id LEFT JOIN favorites f ON f.track_id=t.id LEFT JOIN source_title_cache sc ON sc.track_id=t.id"
+           sc.part_title,sc.part_count,sc.season_json,sc.chapter_context,s.provider
+         FROM tracks t JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE}
+         LEFT JOIN metadata_overrides m ON m.track_id=t.id LEFT JOIN favorites f ON f.track_id=t.id LEFT JOIN source_title_cache sc ON sc.track_id=t.id")
     }
 
     pub(crate) fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TrackRecord> {
         let mut record = TrackRecord {
             id: row.get(0)?,
+            provider: row.get(20)?,
             bvid: row.get(1)?,
             aid: row.get(2)?,
             cid: row.get(3)?,
@@ -728,6 +798,40 @@ mod tests {
                 .is_some()
         );
     }
+    #[test]
+    fn android_audio_is_playable_in_a_mixed_playlist() {
+        use crate::infrastructure::repositories::playlists::PlaylistRepository;
+
+        let mut c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let bili = LibraryRepository::upsert(&mut c, &track(1)).unwrap();
+        let audio = LocalAudioTrack {
+            id: "local:android:document".into(),
+            uri: "content://music/tree/Music/document/song.mp3".into(),
+            title: "Local song".into(),
+            artist: None,
+            album: None,
+            duration_seconds: 90,
+        };
+        c.execute("INSERT INTO playlists(id,name) VALUES('mixed','mixed')", [])
+            .unwrap();
+        let tx = c.transaction().unwrap();
+        LibraryRepository::upsert_local_audio(&tx, &audio).unwrap();
+        PlaylistRepository::add_tracks_in_transaction(
+            &tx, "mixed", &[bili.id.clone(), audio.id.clone(), audio.id.clone()], false,
+        ).unwrap();
+        tx.commit().unwrap();
+
+        let playlist = PlaylistRepository::get(&c, "mixed").unwrap();
+        assert_eq!(playlist.track_count, 2);
+        let tracks = PlaylistRepository::tracks(&c, "mixed").unwrap();
+        assert_eq!(tracks[0].provider, "bilibili");
+        assert_eq!(tracks[1].provider, "local");
+        assert_eq!(LibraryRepository::local_audio_uri(&c, &audio.id).unwrap(), audio.uri);
+        LibraryRepository::record_local_play(&mut c, &audio.id).unwrap();
+        assert_eq!(LibraryRepository::recent(&c, 10).unwrap()[0].id, audio.id);
+    }
+
     #[test]
     fn retired_imported_audio_is_hidden_without_touching_files_or_downloaded_bili_tracks() {
         let c = Connection::open_in_memory().unwrap();

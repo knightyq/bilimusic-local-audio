@@ -2,7 +2,7 @@ import type {SourceTitleContext} from './sourceTitle'
 import type {ImportedEntry} from './importedEntry'
 import type {RecommendationBindingRef} from './recommendation'
 export type TrackSource = {
-  provider: 'bilibili'
+  provider: 'bilibili' | 'local'
   bvid: string
   aid?: number
   cid: number

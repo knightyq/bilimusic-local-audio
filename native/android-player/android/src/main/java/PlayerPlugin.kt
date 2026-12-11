@@ -25,6 +25,16 @@ import app.tauri.plugin.Plugin
 private const val SYSTEM_THEME_EVENT = "system-theme"
 
 @InvokeArg
+class LocalAudioBrowseArgs {
+    var parent: String? = null
+}
+
+@InvokeArg
+class LocalAudioDetailsArgs {
+    var selection: List<String> = emptyList()
+}
+
+@InvokeArg
 class PlayArgs {
     lateinit var url: String
     lateinit var id: String
@@ -244,6 +254,56 @@ class PlayerPlugin(
                 invoke.reject(error.message ?: "无法使用选中的文件夹")
             } catch (_: Exception) {
                 invoke.reject("无法读写备份，请检查文件夹权限和文件格式")
+            }
+        }
+    }
+
+    private val localAudioStorage by lazy { LocalAudioStorage(activity) }
+
+    @Command
+    fun choose_local_audio_directory(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                startActivityForResult(invoke, localAudioStorage.pickerIntent(), "localAudioDirectoryChosen")
+            } catch (_: Exception) {
+                invoke.reject("无法打开系统文件夹选择器")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun localAudioDirectoryChosen(invoke: Invoke, result: ActivityResult) {
+        val data = result.data
+        val uri = data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject().put("cancelled", true))
+            return
+        }
+        localAudioOperation(invoke) { localAudioStorage.select(uri, data?.flags ?: 0) }
+    }
+
+    @Command
+    fun list_local_audio_directory(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalAudioBrowseArgs::class.java)
+        localAudioOperation(invoke) { localAudioStorage.list(args.parent) }
+    }
+
+    @Command
+    fun local_audio_details(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalAudioDetailsArgs::class.java)
+        localAudioOperation(invoke) { localAudioStorage.details(args.selection) }
+    }
+
+    private fun localAudioOperation(invoke: Invoke, operation: () -> JSObject) {
+        downloadWorker.execute {
+            try {
+                invoke.resolve(operation())
+            } catch (error: IllegalArgumentException) {
+                invoke.reject(error.message ?: "无法读取本地音频")
+            } catch (error: IllegalStateException) {
+                invoke.reject(error.message ?: "无法读取本地音频")
+            } catch (_: Exception) {
+                invoke.reject("无法读取本地音频，请检查文件夹授权")
             }
         }
     }
@@ -634,10 +694,8 @@ class PlayerPlugin(
     @Command
     fun play(invoke: Invoke) {
         val args = invoke.parseArgs(PlayArgs::class.java)
-        // Media URLs must be produced by our Rust proxy, never arbitrary file/network URLs.
-        val uri = android.net.Uri.parse(args.url)
-        if (uri.scheme != "http" || uri.host != "127.0.0.1") {
-            invoke.reject("无效的本地播放地址")
+        if (!playbackUriAllowed(activity, args.url, args.id, args.playbackSource)) {
+            invoke.reject(if (args.playbackSource == "local-file") "无法读取本地音频，请检查文件夹授权" else "无效的本地播放地址")
             return
         }
         if (args.seamless) {

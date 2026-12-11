@@ -18,6 +18,7 @@ export async function hydrateSourceTitles(ids: string[], client: QueryClient, ca
     now = Date.now()
   const pending: string[] = []
   for (const id of new Set(ids)) {
+    if (id.startsWith('local:android:')) continue
     const key = `${epoch}:${id}`
     if (!cacheOnly && (attempted.get(key) || 0) > now - 300_000) continue
     if (!cacheOnly) attempted.set(key, now)

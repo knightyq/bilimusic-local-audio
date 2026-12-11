@@ -64,7 +64,7 @@ import type {SeasonSummary} from '../domain/bilibili'
 import {ScopedSearchField} from '../features/search/ScopedSearchField'
 import {SearchField} from '../features/search/SearchField'
 import {useSearchHistory} from '../features/search/useSearchHistory'
-import {LibraryView, MusicLibraryView} from '../features/library/LibraryView'
+import {LibraryView, MusicLibraryView, type LibraryTab} from '../features/library/LibraryView'
 import {LyricsView} from '../features/lyrics/LyricsView'
 import {formatDuration} from '../shared/time'
 import {commandErrorMessage, createPlaylist, getVideoParts, saveLibraryTrack, FAVORITES_PLAYLIST, inDesktopShell, listPlaylists, listRecentTracks, toggleStoredFavorite} from '../services/desktopApi'
@@ -234,7 +234,7 @@ export function App() {
     setSearchFocused(false)
   }, [embeddedView])
   const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
-  const [libraryTab, setLibraryTab] = useState<'saved' | 'recent' | 'downloads'>('saved')
+  const [libraryTab, setLibraryTab] = useState<LibraryTab>('saved')
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
   const searchScroll = useRef<HTMLDivElement>(null)

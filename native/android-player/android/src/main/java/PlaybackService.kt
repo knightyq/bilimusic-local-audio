@@ -537,13 +537,12 @@ class PlaybackService : MediaSessionService() {
             return
         }
         val url = result.optString("url")
-        val uri = android.net.Uri.parse(url)
-        if (uri.scheme != "http" || uri.host != "127.0.0.1") {
-            fail("无效的本地播放地址", "invalid_source")
+        val track = result.getJSONObject("track")
+        if (!playbackUriAllowed(this, url, track.getString("id"), result.optString("source"))) {
+            fail("无法读取音源，请检查文件夹授权", "invalid_source")
             return
         }
         queue.resolved(result)
-        val track = result.getJSONObject("track")
         nativeTrack = track
         val intent =
             Intent(this, PlaybackService::class.java)
@@ -595,7 +594,7 @@ class PlaybackService : MediaSessionService() {
     private fun recover(compatibleAudio: Boolean = false): Boolean {
         val track = nativeTrack ?: return false
         if (resolveListener == null || compatibleFallbackAttempted) return false
-        val local = playbackSource == "cache" || playbackSource == "local-download"
+        val local = playbackSource == "cache" || playbackSource == "local-download" || playbackSource == "local-file"
         val useCompatibleAudio = compatibleAudio || (recoveryAttempted && local && !queue.offlineOnly)
         if (recoveryAttempted && !useCompatibleAudio) return false
         if (useCompatibleAudio && (queue.offlineOnly || track.optJSONObject("source")?.optString("provider") != "bilibili")) return false
@@ -1238,6 +1237,16 @@ class PlaybackService : MediaSessionService() {
             val code = "android_exo:$error"
             if (initialErrorCode == null) initialErrorCode = code
             samplePlaybackPosition()
+            if (playbackSource == "local-file") {
+                val message =
+                    when (classifyAndroidAudioFailure(error)) {
+                        AndroidAudioFailure.IO -> "无法读取本地音频，请检查文件是否仍在原位置"
+                        AndroidAudioFailure.INCOMPATIBLE -> "此设备无法解码这个音频文件"
+                        AndroidAudioFailure.OTHER -> "本地音频播放失败"
+                    }
+                fail(message, code)
+                return@error
+            }
             val retry = status != "paused"
             when (classifyAndroidAudioFailure(error)) {
                 AndroidAudioFailure.IO -> {
