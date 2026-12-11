@@ -63,10 +63,10 @@ export function LocalAudioSettings({onDirectoryChanged, onReturnToLocalRoot}: {
     <>
       <div className="settings-card">
         <span className="settings-icon"><FolderOpen size={20} /></span>
-        <span>
+        <div>
           <strong>本地音乐目录</strong>
           <small>{directory?.name || (settings.isPending ? '正在读取…' : '尚未选择目录')}</small>
-        </span>
+        </div>
         <button type="button" className="ui-btn ui-btn-secondary" disabled={busy} onClick={() => void chooseDirectory()}>
           {directory ? '更换目录' : '选择目录'}
         </button>
