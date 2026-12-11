@@ -1,4 +1,5 @@
-> 本项目是基于[官方](https://github.com/licpp/BiliMusic-Desktop)源码的再修改版本。
+> **Bilimusic 非官方修改版**（基于 [BiliMusic-Desktop](https://github.com/licpp/BiliMusic-Desktop)项目）<br>
+> 本仓库为个人修改版，非官方发布。主要修改：新增本地音乐操作功能。
 
 # Bilimusic fix
 

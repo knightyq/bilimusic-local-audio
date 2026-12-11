@@ -1,0 +1,5 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "调整 README 开头的项目来源说明并链接 BiliMusic-Desktop 官方仓库。"
+}
