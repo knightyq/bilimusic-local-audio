@@ -219,10 +219,6 @@ async function buildApk() {
   const configPath = join(source, 'src-tauri/tauri.android.conf.json')
   const config = JSON.parse(await readFile(car ? join(source, 'src-tauri/tauri.large-screen.conf.json') : configPath, 'utf8'))
   await writeFile(configPath, JSON.stringify({...config, identifier: id, build: {...config.build, beforeBuildCommand: ''}}))
-  if (!car) {
-    const preparePath = join(source, 'scripts/android-prepare.mjs')
-    await writeFile(preparePath, (await readFile(preparePath, 'utf8')).replace("'app.bilimusic.mobile'", JSON.stringify(id)))
-  }
   await runNode(join(source, 'node_modules/vite/bin/vite.js'), 'build', '--config', 'vite-native-probe.mts', ...(car ? ['--mode', 'large-screen'] : []))
   await runNode('scripts/tauri.mjs', 'icon', 'assets/android/icon.json', '--output', 'src-tauri/.android-icons')
   await tauri('init', '--ci', '--skip-targets-install')

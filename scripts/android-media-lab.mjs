@@ -1,6 +1,6 @@
 import {spawnSync} from 'node:child_process'
 import {once} from 'node:events'
-import {mkdirSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../artifacts/android-media-lab/', import.met
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(homedir(), 'Library/Android/sdk')
 const adb = join(sdk, 'platform-tools/adb')
 const avd = 'BiliMusicMediaLab'
-const app = 'app.bilimusic.mobile'
+const {identifier: app} = JSON.parse(readFileSync(new URL('../src-tauri/tauri.android.conf.json', import.meta.url), 'utf8'))
 const service = app + '/app.bilimusic.player.PlaybackService'
 const [action, serial, key] = process.argv.slice(2)
 const keys = ['pause', 'play', 'play-pause', 'headsethook', 'previous', 'next']

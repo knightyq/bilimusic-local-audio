@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "android"
+  ],
+  "summary": "Bilimusic fix 使用独立安卓应用 ID，可与原版并存。",
+  "detail": "兼容版构建会使用专用测试证书签名并校验 APK。"
+}

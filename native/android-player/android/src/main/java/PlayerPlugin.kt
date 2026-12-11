@@ -555,7 +555,7 @@ class PlayerPlugin(
     private var previousOrientation: Int? = null
     private var immersive = false
     private var keepSystemInsets = false
-    private val mobileEdition = activity.packageName == "app.bilimusic.mobile"
+    private val mobileEdition = activity.packageName == "app.bilimusic.mobile" || activity.packageName == "app.bilimusic.fix"
     private val drawsUnderSystemBars get() = immersive && !keepSystemInsets
     private var largeScreen = false
 

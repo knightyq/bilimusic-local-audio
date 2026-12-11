@@ -81,7 +81,8 @@ if (task === 'doctor') {
   // The Tauri 2.12 template uses AGP 9, which only registers unit tests for the
   // debug build type; `test` covers every variant that exists.
   if (task === 'test') {
-    await checkAndroidTemplate(new URL('../src-tauri/gen/android/', import.meta.url), 'app.bilimusic.mobile')
+    const {identifier} = JSON.parse(readFileSync(new URL('../src-tauri/tauri.android.conf.json', import.meta.url), 'utf8'))
+    await checkAndroidTemplate(new URL('../src-tauri/gen/android/', import.meta.url), identifier)
     run(join(generated, `gradlew${bat}`), [':tauri-plugin-android-player:test', '--no-daemon', ...extras], generated)
   }
 }

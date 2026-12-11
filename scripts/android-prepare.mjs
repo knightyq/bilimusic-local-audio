@@ -5,7 +5,8 @@ import {checkAndroidTemplate, jniKeepRules, patchRustWebViewFile} from './androi
 const generated = new URL('../src-tauri/gen/android/', import.meta.url)
 const base = new URL('app/src/main/', generated)
 const largeScreen = process.argv.includes('--large-screen')
-const appPackage = largeScreen ? 'app.bilimusic.large' : 'app.bilimusic.mobile'
+const edition = largeScreen ? 'large-screen' : 'android'
+const {identifier: appPackage} = JSON.parse(await readFile(new URL(`../src-tauri/tauri.${edition}.conf.json`, import.meta.url), 'utf8'))
 const generatedWebView = `java/${appPackage.replaceAll('.', '/')}/generated/RustWebView.kt`
 
 await checkAndroidTemplate(generated, appPackage)

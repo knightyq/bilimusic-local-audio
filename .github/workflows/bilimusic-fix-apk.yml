@@ -1,0 +1,81 @@
+name: Bilimusic fix APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Android build number (1–50)
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - name: Install Android build dependencies
+        run: |
+          sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: bilimusic-fix-android
+          cache-on-failure: true
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+      - run: node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
+      - run: npm run android:init
+      - run: npm run android:build
+      - name: Sign and verify the co-installable APK
+        env:
+          BILIMUSIC_FIX_KEYSTORE: ${{ secrets.BILIMUSIC_FIX_KEYSTORE }}
+          BILIMUSIC_FIX_KEY_PASSWORD: ${{ secrets.BILIMUSIC_FIX_KEY_PASSWORD }}
+        run: |
+          test -n "$BILIMUSIC_FIX_KEYSTORE"
+          test -n "$BILIMUSIC_FIX_KEY_PASSWORD"
+          umask 077
+          key="$RUNNER_TEMP/bilimusic-fix.p12"
+          printf '%s' "$BILIMUSIC_FIX_KEYSTORE" | base64 --decode > "$key"
+
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mapfile -t candidates < <(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f)
+          test "${#candidates[@]}" -eq 1
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist-apk
+          apk="dist-apk/Bilimusic-fix-${version}-arm64.apk"
+          "$tools/zipalign" -P 16 -f 4 "${candidates[0]}" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias bilimusic-fix \
+            --ks-pass env:BILIMUSIC_FIX_KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+
+          badging=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='app.bilimusic.fix'" <<< "$badging"
+          grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
+          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Bilimusic-fix-Android-arm64
+          path: dist-apk/*.apk
+          if-no-files-found: error
