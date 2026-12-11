@@ -1,88 +1,37 @@
 name: Bilimusic fix APK
-
 on:
   workflow_dispatch:
-    inputs:
-      build_number:
-        description: Android build number (1–50)
-        type: number
-        default: 5
-
 permissions:
-  contents: read
-
+  actions: read
+  contents: write
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 8
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number }}
+      GH_TOKEN: ${{ github.token }}
+      BUILD_HEAD: 89a80e7c28c86beda9297d81b9fee70a415b5090
+      APK_SHA: 9807fd82a2f91e77a3f47a711a415508d013740b6e54b41f1230453a8ef203bd
+      APK_NAME: Bilimusic-fix-0.5.4.04-arm64.apk
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-      - name: Install Android build dependencies
+      - name: Publish the verified Android APK
         run: |
-          sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018'
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: bilimusic-fix-android
-          cache-on-failure: true
-      - uses: gradle/actions/setup-gradle@v5
-      - run: npm ci
-      - run: >-
-          node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
-          tests/android-player.test.mjs tests/android-bridge.test.mjs tests/ios-bridge.test.mjs
-          tests/player.test.mjs tests/architecture-boundaries.test.mjs
-      - run: npm run android:init
-      - run: npm run android:build
-      - name: Sign and verify the co-installable APK
-        env:
-          BILIMUSIC_FIX_KEYSTORE: ${{ secrets.BILIMUSIC_FIX_KEYSTORE }}
-          BILIMUSIC_FIX_KEY_PASSWORD: ${{ secrets.BILIMUSIC_FIX_KEY_PASSWORD }}
-        run: |
-          test -n "$BILIMUSIC_FIX_KEYSTORE"
-          test -n "$BILIMUSIC_FIX_KEY_PASSWORD"
-          umask 077
-          key="$RUNNER_TEMP/bilimusic-fix.p12"
-          printf '%s' "$BILIMUSIC_FIX_KEYSTORE" | base64 --decode > "$key"
+          test "$(gh run view 48748780513 --repo "$GITHUB_REPOSITORY" --json headSha,conclusion --jq 'select(.conclusion == "success") | .headSha')" = "$BUILD_HEAD"
+          gh run download 48748780513 --repo "$GITHUB_REPOSITORY" --name Bilimusic-fix-Android-arm64 --dir dist-apk
+          printf '%s  %s\n' "$APK_SHA" "dist-apk/$APK_NAME" | sha256sum --check -
+          cat > notes.md <<'RELEASE_NOTES'
+          ## 本地音乐改进
+          
+          - 「此刻」页按歌单顺序使用第一首带图歌曲的封面，手动设置的封面继续优先。
+          - 未登录时保存的歌单和「我喜欢」会在登录时保留到当前账号。
+          - 隐藏文件夹移入本地页的文件夹三点菜单。
+          - 从「已排除文件夹」返回时，进入「音乐库 → 本地」的主目录。
+          - 选择目录、更换目录及已排除文件夹移到「我的 → 功能」。
+          
+          ## 安装
+          
+          下载 ARM64 APK。可以覆盖安装之前的 Bilimusic fix，并与官方 BiliMusic 同时安装。
+          RELEASE_NOTES
+          gh release create v0.5.4.04 "dist-apk/$APK_NAME" --repo "$GITHUB_REPOSITORY" --target "$BUILD_HEAD" --title 'Bilimusic fix 0.5.4.04' --notes-file notes.md --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.5.4.04" --jq .object.sha)" = "$BUILD_HEAD"
 
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          mapfile -t candidates < <(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f)
-          test "${#candidates[@]}" -eq 1
-          version=$(node --input-type=module -e "import {androidFixVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(androidFixVersion(JSON.parse(readFileSync('package.json')).version))")
-          code=$(node --input-type=module -e "import {mobileVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(mobileVersion(JSON.parse(readFileSync('package.json')).version).androidVersionCode)")
-          mkdir -p dist-apk
-          apk="dist-apk/Bilimusic-fix-${version}-arm64.apk"
-          "$tools/zipalign" -P 16 -f 4 "${candidates[0]}" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
-          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias bilimusic-fix \
-            --ks-pass env:BILIMUSIC_FIX_KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
-
-          badging=$("$tools/aapt" dump badging "$apk")
-          grep -Fq "package: name='app.bilimusic.fix'" <<< "$badging"
-          grep -Fq "versionName='$version'" <<< "$badging"
-          grep -Fq "versionCode='$code'" <<< "$badging"
-          grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
-          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
-          grep -E '^(package:|application-label:|native-code:)' <<< "$badging"
-          sha256sum "$apk"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Bilimusic-fix-Android-arm64
-          path: dist-apk/*.apk
-          if-no-files-found: error
