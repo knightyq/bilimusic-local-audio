@@ -20,7 +20,7 @@ import {syncAndroidQueue} from './androidAudio'
 import {iosListenerAge, restartIOSAudioObservation, syncIOSQueue, type IOSAudioState} from './iosAudio'
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
-import {withoutLocalThumbnail, type Track} from '../../domain/track'
+import type {Track} from '../../domain/track'
 import {configureLoudnessMode, getTrackPlaybackPlan, inDesktopShell, recordPlayedTrack} from '../../services/desktopApi'
 import {videoDetailFromTrack} from '../../services/mediaSources'
 import {getVideoPages} from '../../services/videoPages'
@@ -1141,11 +1141,11 @@ export const usePlayerStore = create<PlayerState>()(
         }
       },
       partialize: ({queueBase, queueOrigins, shuffleState, current, queue, queueSource, queueReversed, progressSeconds, durationSeconds, volume, rate, shuffled, repeatMode, resumeThresholdSeconds}) => ({
-        queueBase: queueBase?.map(withoutLocalThumbnail),
+        queueBase,
         queueOrigins,
         shuffleState: isMobile ? undefined : shuffleState,
         current,
-        queue: queue.map(withoutLocalThumbnail),
+        queue,
         queueSource,
         queueReversed,
         progressSeconds,

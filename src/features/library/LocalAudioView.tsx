@@ -7,11 +7,12 @@ import {ListSearch, matchesListSearch} from '../../shared/ListSearch'
 import {useListRows} from '../../shared/useListRows'
 import {commandErrorMessage, listLocalAudio, registerLocalAudio, setLocalAudioExclusion, type LocalAudioEntry} from '../../services/desktopApi'
 import {accountEpoch} from '../../services/accountScope'
+import {accountQueryKey} from '../../services/queryKeys'
 import {playbackIntent, usePlayerStore} from '../player/playerStore'
 import {chooseLocalAudioPlaylist} from './trackActionStore'
 import {TrackSelectionSlot, TrackSelectionToolbar} from './TrackSelectionToolbar'
 
-const directoryKey = (parent?: string, recursive = false) => ['local-audio-directory', parent, recursive] as const
+const directoryKey = (parent?: string, recursive = false) => accountQueryKey('local-audio-directory', parent, recursive)
 const collator = new Intl.Collator('zh-CN', {numeric: true, sensitivity: 'base'})
 type SortField = 'name' | 'modifiedAt'
 type Sort = {field: SortField; descending: boolean}
@@ -140,9 +141,9 @@ export function LocalAudioView({active, back}: {readonly active: boolean; readon
     try {
       const result = await listLocalAudio(undefined, true)
       if (!result.cancelled) {
-        await client.cancelQueries({queryKey: ['local-audio-directory']})
+        await client.cancelQueries({queryKey: accountQueryKey('local-audio-directory')})
         client.setQueryData(directoryKey(), result)
-        await client.invalidateQueries({queryKey: ['local-audio-directory'], refetchType: 'none'})
+        await client.invalidateQueries({queryKey: accountQueryKey('local-audio-directory'), refetchType: 'none'})
         changeLocation()
       }
     } catch (cause) {
@@ -157,7 +158,7 @@ export function LocalAudioView({active, back}: {readonly active: boolean; readon
     setError('')
     try {
       await setLocalAudioExclusion(entry.uri, excluded)
-      await client.invalidateQueries({queryKey: ['local-audio-directory']})
+      await client.invalidateQueries({queryKey: accountQueryKey('local-audio-directory')})
     } catch (cause) {
       setError(commandErrorMessage(cause, '无法保存文件夹排除设置'))
     } finally {

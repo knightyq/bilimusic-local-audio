@@ -44,7 +44,10 @@ jobs:
           cache-on-failure: true
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci
-      - run: node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
+      - run: >-
+          node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
+          tests/android-player.test.mjs tests/android-bridge.test.mjs tests/ios-bridge.test.mjs
+          tests/player.test.mjs tests/architecture-boundaries.test.mjs
       - run: npm run android:init
       - run: npm run android:build
       - name: Sign and verify the co-installable APK
@@ -76,6 +79,7 @@ jobs:
           grep -Fq "versionCode='$code'" <<< "$badging"
           grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
           grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
+          grep -E '^(package:|application-label:|native-code:)' <<< "$badging"
           sha256sum "$apk"
       - uses: actions/upload-artifact@v6
         with:

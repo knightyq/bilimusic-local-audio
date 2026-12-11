@@ -1,6 +1,6 @@
 import type {PersistStorage, StorageValue} from 'zustand/middleware'
 import {packQueueBase} from '../../domain/contentVisibility'
-import type {Track} from '../../domain/track'
+import {withoutLocalThumbnail, type Track} from '../../domain/track'
 import {isOfflineVideoRow} from './offlinePlayback'
 
 type SnapshotQueue = {queueBase?: Track[]; queue: Track[]; current: Track | null; offlineQueue?: boolean}
@@ -30,7 +30,8 @@ export function createPlayerSnapshotStorage<Draft extends SnapshotQueue>() {
     const {queueBase, offlineQueue, ...state} = pending.value.state
     const base = queueBase ?? state.queue
     const queue = offlineQueue ? queueForOfflineSnapshot(state.queue, base) : state.queue
-    const saved = {...state, ...packQueueBase(queue, base), queue}
+    const {queueOrder, hiddenQueueTracks} = packQueueBase(queue, base)
+    const saved = {...state, queueOrder, hiddenQueueTracks: hiddenQueueTracks.map(withoutLocalThumbnail), queue: queue.map(withoutLocalThumbnail)}
     try {
       localStorage.setItem(pending.key, JSON.stringify({state: saved, version: pending.value.version}))
     } catch {
