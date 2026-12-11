@@ -58,16 +58,23 @@ internal class LocalAudioStorage(private val context: Context) {
         return result
     }
 
-    fun list(parent: String?, recursive: Boolean): JSObject {
+    fun list(parent: String?, recursive: Boolean, filesOnly: Boolean): JSObject {
         val uri = parent ?: preferences.getString("current", null) ?: return JSObject()
         val directory = requireNotNull(entry(allowedUri(uri))) { "找不到文件夹，请重新选择" }
+        if (filesOnly) {
+            require(directory.directory) { "请选择文件夹" }
+            val files = if (directory.uri in excludedPaths()) emptyList() else children(directory.uri).filter(Entry::audio)
+            return JSObject().put("directory", directory.json()).put("entries", JSONArray(files.map(Entry::json)))
+        }
         return browse(directory, recursive && parent == null)
     }
 
     fun thumbnail(value: String): JSObject {
         val uri = allowedUri(value)
-        val cover = if (entry(uri)?.audio == true) readMetadata(uri, ::embeddedCover) else null
-        return JSObject().put("coverUrl", cover.orEmpty())
+        if (entry(uri)?.audio != true) return JSObject()
+        return JSObject()
+            .put("id", identity(uri))
+            .put("coverUrl", readMetadata(uri, ::embeddedCover).orEmpty())
     }
 
     fun setExcluded(value: String, excluded: Boolean): JSObject {
@@ -85,12 +92,13 @@ internal class LocalAudioStorage(private val context: Context) {
         return JSObject()
     }
 
-    fun details(selection: List<String>): JSObject {
+    fun details(selection: List<String>, singleTrack: Boolean): JSObject {
         val selected = LinkedHashMap<String, Entry>()
         val excluded = excludedPaths()
         val lookup = HashMap<Uri, List<Entry>>()
         for (value in selection) {
             val file = requireNotNull(entry(allowedUri(value))) { "找不到所选文件，请刷新目录" }
+            if (singleTrack) require(file.audio) { "请选择一个音频文件" }
             val files = if (file.directory) musicBelow(file.uri, excluded, lookup) else sequenceOf(file).filter { it.audio }
             for (audio in files) {
                 val id = requireNotNull(identity(audio.uri))

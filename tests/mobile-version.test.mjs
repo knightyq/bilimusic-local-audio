@@ -9,12 +9,14 @@ import {pathToFileURL} from 'node:url'
 // Historical release fixtures always use the first platform build.
 process.env.BILIMUSIC_BUILD_NUMBER = '1'
 
-test('Bilimusic fix revision .01 upgrades the original test APK', () => {
+test('Bilimusic fix revisions upgrade the original test APK', () => {
   assert.equal(androidFixVersion('0.5.4', 1), '0.5.4')
   assert.equal(androidFixVersion('0.5.4', 2), '0.5.4.01')
   assert.equal(mobileVersion('0.5.4', 2).androidVersionCode, 50401)
   assert.equal(androidFixVersion('0.5.4', 3), '0.5.4.02')
   assert.equal(mobileVersion('0.5.4', 3).androidVersionCode, 50402)
+  assert.equal(androidFixVersion('0.5.4', 4), '0.5.4.03')
+  assert.equal(mobileVersion('0.5.4', 4).androidVersionCode, 50403)
 })
 test('0.4.0 uses stable platform build numbers and preserves native upgrade order', () => {
   const previous = mobileVersion('0.3.7', 1),

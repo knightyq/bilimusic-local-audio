@@ -130,14 +130,15 @@ export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline
 export type LocalAudioEntry = {uri: string; name: string; directory: boolean; modifiedAt?: number; parent?: string | null}
 type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEntry[]; excluded?: LocalAudioEntry[]; cancelled?: boolean}
 
-export const listLocalAudio = (parent?: string, choose = false, recursive = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose, recursive})
+export const listLocalAudio = (parent?: string, choose = false, recursive = false, filesOnly = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose, recursive, filesOnly})
 export const setLocalAudioExclusion = (uri: string, excluded: boolean) => invoke<void>('local_audio_exclusion', {uri, excluded})
-export const getLocalAudioThumbnail = (uri: string) => invoke<string | null>('local_audio_thumbnail', {uri})
+type LocalAudioPresentation = {id?: string; title?: string | null; artist?: string | null; album?: string | null; coverUrl?: string | null}
+export const getLocalAudioThumbnail = (uri: string) => invoke<LocalAudioPresentation>('local_audio_thumbnail', {uri})
 
 type LocalAudioRegistration = {tracks: StoredTrack[]; playlist: Playlist | null}
 
-export async function registerLocalAudio(selection: string[], playlistId?: string): Promise<Track[]> {
-  const {tracks} = await scopedInvoke<LocalAudioRegistration>('local_audio_register', {selection, playlistId})
+export async function registerLocalAudio(selection: string[], playlistId?: string, singleTrack = false): Promise<Track[]> {
+  const {tracks} = await scopedInvoke<LocalAudioRegistration>('local_audio_register', {selection, playlistId, singleTrack})
   if (playlistId) window.dispatchEvent(new Event('bilimusic-data-changed'))
   return tracks.map(fromStoredTrack)
 }

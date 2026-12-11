@@ -15,15 +15,24 @@ pub async fn local_audio_browse(
     parent: Option<String>,
     choose: bool,
     recursive: Option<bool>,
+    files_only: Option<bool>,
 ) -> Result<Value, CommandError> {
     let command = if choose {
         "choose_local_audio_directory"
     } else {
         "list_local_audio_directory"
     };
-    tauri_plugin_android_player::local_audio(&app, command, json!({ "parent": parent, "recursive": recursive.unwrap_or(false) }))
-        .await
-        .map_err(CommandError::provider)
+    tauri_plugin_android_player::local_audio(
+        &app,
+        command,
+        json!({
+            "parent": parent,
+            "recursive": recursive.unwrap_or(false),
+            "filesOnly": files_only.unwrap_or(false),
+        }),
+    )
+    .await
+    .map_err(CommandError::provider)
 }
 
 #[tauri::command]
@@ -50,8 +59,9 @@ struct Selection {
 #[tauri::command]
 pub async fn local_audio_thumbnail(
     app: AppHandle,
+    database: State<'_, Database>,
     uri: String,
-) -> Result<Option<String>, CommandError> {
+) -> Result<Value, CommandError> {
     let result = tauri_plugin_android_player::local_audio(
         &app,
         "local_audio_thumbnail",
@@ -59,10 +69,24 @@ pub async fn local_audio_thumbnail(
     )
     .await
     .map_err(CommandError::provider)?;
-    Ok(result["coverUrl"]
-        .as_str()
-        .filter(|url| !url.is_empty())
-        .map(str::to_owned))
+    let Some(id) = result["id"].as_str() else {
+        return Ok(json!({}));
+    };
+    let connection = database
+        .0
+        .lock()
+        .map_err(|_| CommandError::database("数据库正忙"))?;
+    let [title, artist, album, cover] = LibraryRepository::metadata_overrides(&connection, id)
+        .map_err(CommandError::database)?
+        .map(|metadata| metadata.values)
+        .unwrap_or_default();
+    Ok(json!({
+        "id": id,
+        "title": title,
+        "artist": artist,
+        "album": album,
+        "coverUrl": cover.as_deref().or_else(|| result["coverUrl"].as_str()),
+    }))
 }
 
 #[derive(Serialize)]
@@ -78,6 +102,7 @@ pub async fn local_audio_register(
     selection: Vec<String>,
     playlist_id: Option<String>,
     playlist_name: Option<String>,
+    single_track: Option<bool>,
     expected_account_session: String,
 ) -> Result<LocalAudioRegistration, CommandError> {
     if selection.is_empty() || selection.len() > 5000 {
@@ -89,10 +114,14 @@ pub async fn local_audio_register(
             return Err(CommandError::validation("请选择已有歌单或创建新歌单"));
         }
     }
+    let single_track = single_track.unwrap_or(false)
+        && selection.len() == 1
+        && playlist_id.is_none()
+        && playlist_name.is_none();
     let result = tauri_plugin_android_player::local_audio(
         &app,
         "local_audio_details",
-        json!({ "selection": selection }),
+        json!({ "singleTrack": single_track, "selection": selection }),
     )
     .await
     .map_err(CommandError::provider)?;
@@ -164,7 +193,7 @@ pub(crate) async fn refresh_local_cover(
     let result = tauri_plugin_android_player::local_audio(
         app,
         "local_audio_details",
-        json!({ "selection": [uri] }),
+        json!({ "selection": [uri], "singleTrack": true }),
     ).await.map_err(CommandError::provider)?;
     let Selection { tracks } = serde_json::from_value(result).map_err(CommandError::provider)?;
     if let Some(track) = tracks.into_iter().find(|track| track.id == track_id) {

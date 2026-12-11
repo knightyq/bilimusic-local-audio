@@ -20,7 +20,7 @@ export function groupQueue(queue: Track[]) {
   return groups
 }
 
-type QueueKind = 'video' | 'season' | 'recommendation'
+type QueueKind = 'video' | 'season' | 'recommendation' | 'local-folder'
 
 export function presentQueue(queue: Track[], kind?: QueueKind) {
   const structured = kind === 'season' || (!kind && queue.some(track => track.resolveParts)) || (kind === 'video' && queue.some(track => track.source.bvid !== queue[0]?.source.bvid))

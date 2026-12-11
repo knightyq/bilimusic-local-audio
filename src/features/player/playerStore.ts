@@ -52,9 +52,10 @@ export type QueueSource = {
   creatorMid?: number
   creatorPage?: number
   creatorTotal?: number
-  kind: 'video' | 'season' | 'recommendation'
+  kind: 'video' | 'season' | 'recommendation' | 'local-folder'
   title: string
   collectionRef?: string
+  localFolder?: {uri: string}
 }
 type PlayerState = {
   queueBase?: Track[]
@@ -82,7 +83,7 @@ type PlayerState = {
   repeatMode: RepeatMode
   play: (track: Track, startAt?: number, refreshing?: boolean, checkpointAt?: number, originPlayback?: boolean, expired?: ReadonlySet<string>) => Promise<void>
   playAll: (tracks: Track[]) => Promise<void>
-  playFromList: (tracks: Track[], trackId: string, source?: QueueSource, startAt?: number, resumeCheckpoint?: boolean) => Promise<void>
+  playFromList: (tracks: Track[], trackId: string, source?: QueueSource, startAt?: number, resumeCheckpoint?: boolean, canStart?: () => boolean) => Promise<void>
   enqueue: (tracks: Track[]) => void
   playNext: (tracks: Track[]) => void
   removeFromQueue: (id: string) => void
@@ -226,6 +227,15 @@ export function updatePlaybackQueue(expected: readonly string[], next: Track[]) 
   ++queueIntent
   usePlayerStore.setState({queue: next, queueBase: reorderVisibleBase(state, next)})
   return true
+}
+
+export function completeLocalFolderQueue(folder: NonNullable<QueueSource['localFolder']>, intent: number, tracks: Track[]) {
+  const state = usePlayerStore.getState()
+  const current = state.current
+  if (intent !== queueIntent || state.queueSource?.localFolder !== folder || !current || !tracks.some(track => track.id === current.id)) return
+  const queueBase = uniqueTracks(tracks.map(track => (track.id === current.id ? current : track)))
+  const queueOrigins = Object.fromEntries(queueBase.map(track => [track.id, listVisibilityOrigins(track, state.queueSource)]))
+  usePlayerStore.setState({queueBase, queueOrigins, queue: projectQueue(queueBase, queueOrigins, useContentVisibility.getState().rules)})
 }
 let positionWrite = Promise.resolve()
 let positionScope: Promise<string | undefined> = Promise.resolve(undefined)
@@ -787,7 +797,7 @@ export const usePlayerStore = create<PlayerState>()(
           if (!recoverPlayback(error)) set({status: 'error', error: issue})
         }
       },
-      playFromList: async (tracks, trackId, queueSource, startAt, resumeCheckpoint = false) => {
+      playFromList: async (tracks, trackId, queueSource, startAt, resumeCheckpoint = false, canStart) => {
         if (accountResetting) return
         if (!isMobile && desktopSleep.check()) return
         const visibilityEpoch = accountEpoch(),
@@ -799,6 +809,7 @@ export const usePlayerStore = create<PlayerState>()(
           await waitForOfflineLibrary()
           if (visibilityEpoch !== accountEpoch() || sleepRevision !== sleepPauseRevision || offlineIntent !== queueIntent) return
         }
+        if (canStart && !canStart()) return
         const queueBase = uniqueTracks(tracks)
         const origins = (track: Track) => listVisibilityOrigins(track, queueSource)
         const queueOrigins = Object.fromEntries(queueBase.map(track => [track.id, origins(track)]))

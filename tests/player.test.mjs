@@ -125,6 +125,26 @@ const deferred = () => {
   return {promise, resolve}
 }
 
+test('a prepared local folder queue keeps the current playback and respects newer queue changes', async () => {
+  const {store, module, audio} = setup()
+  const local = id => ({...track(id), id: 'local:android:' + id, source: {provider: 'local', bvid: 'local:android:' + id, cid: 0, page: 1}})
+  const first = local('1'), second = local('2'), third = local('3')
+  const folder = {uri: 'content://music/album'}
+  const source = {kind: 'local-folder', title: '专辑', localFolder: folder}
+  await store.getState().playFromList([second], second.id, source)
+  store.setState({progressSeconds: 12})
+  const intent = module.playbackIntent()
+  module.completeLocalFolderQueue(folder, intent, [first, second, third])
+  assert.deepEqual(store.getState().queue.map(track => track.id), [first.id, second.id, third.id])
+  assert.equal(store.getState().current.id, second.id)
+  assert.equal(store.getState().progressSeconds, 12)
+  assert.equal(audio[0].plays, 1)
+
+  store.getState().removeFromQueue(third.id)
+  module.completeLocalFolderQueue(folder, intent, [first, second, third])
+  assert.deepEqual(store.getState().queue.map(track => track.id), [first.id, second.id])
+})
+
 test('progress updates coalesce full queue serialization before storage, with immediate queue and exit flushes', t => {
   t.mock.timers.enable({apis: ['setTimeout']})
   const {store, listeners, storage} = setup()

@@ -28,6 +28,7 @@ private const val SYSTEM_THEME_EVENT = "system-theme"
 class LocalAudioBrowseArgs {
     var parent: String? = null
     var recursive: Boolean = false
+    var filesOnly: Boolean = false
 }
 
 @InvokeArg
@@ -44,6 +45,7 @@ class LocalAudioThumbnailArgs {
 @InvokeArg
 class LocalAudioDetailsArgs {
     var selection: List<String> = emptyList()
+    var singleTrack: Boolean = false
 }
 
 @InvokeArg
@@ -154,6 +156,7 @@ class PlayerPlugin(
         java.util.concurrent.Executors
             .newSingleThreadExecutor()
     private val localThumbnailWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    private val localSingleTrackWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
     private var playbackNotificationPermission: PlaybackNotificationPermission? = null
     private var neteaseLogin: NeteaseLoginDialog? = null
 
@@ -298,7 +301,7 @@ class PlayerPlugin(
     @Command
     fun list_local_audio_directory(invoke: Invoke) {
         val args = invoke.parseArgs(LocalAudioBrowseArgs::class.java)
-        localAudioOperation(invoke) { localAudioStorage.list(args.parent, args.recursive) }
+        localAudioOperation(invoke) { localAudioStorage.list(args.parent, args.recursive, args.filesOnly) }
     }
 
     @Command
@@ -310,7 +313,8 @@ class PlayerPlugin(
     @Command
     fun local_audio_details(invoke: Invoke) {
         val args = invoke.parseArgs(LocalAudioDetailsArgs::class.java)
-        localAudioOperation(invoke) { localAudioStorage.details(args.selection) }
+        val worker = if (args.singleTrack) localSingleTrackWorker else downloadWorker
+        localAudioOperation(invoke, worker) { localAudioStorage.details(args.selection, args.singleTrack) }
     }
 
     @Command

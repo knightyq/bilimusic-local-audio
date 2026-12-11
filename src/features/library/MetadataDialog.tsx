@@ -127,17 +127,19 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
           {album && <small>{album}</small>}
         </div>
       </div>
-      <div className="metadata-restore-row">
-        <button className="metadata-restore-button" type="button" disabled={restoring || mutation.isPending} onClick={() => void restore()}>
-          {restoring ? <LoaderCircle size={15} className="spin" /> : <RotateCcw size={15} />}
-          <span>{restoring ? '正在读取…' : '恢复 B 站信息'}</span>
-        </button>
-        {restoreError && (
-          <p className="inline-error" role="alert">
-            {restoreError}
-          </p>
-        )}
-      </div>
+      {track.source.provider === 'bilibili' && (
+        <div className="metadata-restore-row">
+          <button className="metadata-restore-button" type="button" disabled={restoring || mutation.isPending} onClick={() => void restore()}>
+            {restoring ? <LoaderCircle size={15} className="spin" /> : <RotateCcw size={15} />}
+            <span>{restoring ? '正在读取…' : '恢复 B 站信息'}</span>
+          </button>
+          {restoreError && (
+            <p className="inline-error" role="alert">
+              {restoreError}
+            </p>
+          )}
+        </div>
+      )}
       <div className="metadata-fields">
         <label className="metadata-title-field">
           歌曲名
