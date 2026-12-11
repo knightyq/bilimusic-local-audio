@@ -132,11 +132,20 @@ type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEnt
 
 export const listLocalAudio = (parent?: string, choose = false, recursive = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose, recursive})
 export const setLocalAudioExclusion = (uri: string, excluded: boolean) => invoke<void>('local_audio_exclusion', {uri, excluded})
+export const getLocalAudioThumbnail = (uri: string) => invoke<string | null>('local_audio_thumbnail', {uri})
+
+type LocalAudioRegistration = {tracks: StoredTrack[]; playlist: Playlist | null}
 
 export async function registerLocalAudio(selection: string[], playlistId?: string): Promise<Track[]> {
-  const tracks = await scopedInvoke<StoredTrack[]>('local_audio_register', {selection, playlistId})
+  const {tracks} = await scopedInvoke<LocalAudioRegistration>('local_audio_register', {selection, playlistId})
   if (playlistId) window.dispatchEvent(new Event('bilimusic-data-changed'))
   return tracks.map(fromStoredTrack)
+}
+
+export async function createLocalAudioPlaylist(name: string, selection: string[]): Promise<Playlist> {
+  const {playlist} = await write<LocalAudioRegistration>('local_audio_register', {selection, playlistName: name})
+  if (!playlist) throw new Error('未能创建歌单')
+  return playlist
 }
 
 export async function saveLibraryTrack(track: Track): Promise<Track> {

@@ -37,6 +37,11 @@ class LocalAudioExclusionArgs {
 }
 
 @InvokeArg
+class LocalAudioThumbnailArgs {
+    lateinit var uri: String
+}
+
+@InvokeArg
 class LocalAudioDetailsArgs {
     var selection: List<String> = emptyList()
 }
@@ -148,6 +153,7 @@ class PlayerPlugin(
     private val downloadWorker =
         java.util.concurrent.Executors
             .newSingleThreadExecutor()
+    private val localThumbnailWorker by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
     private var playbackNotificationPermission: PlaybackNotificationPermission? = null
     private var neteaseLogin: NeteaseLoginDialog? = null
 
@@ -307,8 +313,14 @@ class PlayerPlugin(
         localAudioOperation(invoke) { localAudioStorage.details(args.selection) }
     }
 
-    private fun localAudioOperation(invoke: Invoke, operation: () -> JSObject) {
-        downloadWorker.execute {
+    @Command
+    fun local_audio_thumbnail(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalAudioThumbnailArgs::class.java)
+        localAudioOperation(invoke, localThumbnailWorker) { localAudioStorage.thumbnail(args.uri) }
+    }
+
+    private fun localAudioOperation(invoke: Invoke, executor: java.util.concurrent.Executor = downloadWorker, operation: () -> JSObject) {
+        executor.execute {
             try {
                 invoke.resolve(operation())
             } catch (error: IllegalArgumentException) {

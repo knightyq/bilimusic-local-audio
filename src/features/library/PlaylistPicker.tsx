@@ -1,11 +1,11 @@
 import {accountQueryKey, accountKeyAt} from '../../services/queryKeys'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Check, Library, Link2, ListPlus, LoaderCircle} from '../../shared/icons'
+import {Check, Library, Link2, ListPlus, LoaderCircle, Plus} from '../../shared/icons'
 import {useState, type ReactNode} from 'react'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {toTrack} from '../../services/collectionTrack'
-import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, registerLocalAudio, saveLibraryTrack} from '../../services/desktopApi'
+import {addTracksToPlaylist, changeLinkedVideo, commandErrorMessage, createLocalAudioPlaylist, FAVORITES_PLAYLIST_ID, getVideoParts, listPlaylists, registerLocalAudio, saveLibraryTrack} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'
 import {linkedFolderKey} from '../../services/linkedFolders'
 import {CollectionDialog} from '../../shared/CollectionDialog'
@@ -28,7 +28,8 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
   const capabilities = playlistCapabilities(selection, counts)
   const resolving = Boolean(lookups.length && details.isPending)
   const eligible = (playlists.data || []).filter(playlist => (playlist.biliFolderId ? capabilities.linked : capabilities.local))
-  const [added, setAdded] = useState<string | null>(null)
+  const [added, setAdded] = useState<Playlist | null>(null)
+  const [playlistName, setPlaylistName] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [completed, setCompleted] = useState<Record<string, Set<string>>>({})
@@ -52,12 +53,17 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
     return saved
   }
 
-  const add = async (playlist: Playlist) => {
+  const add = async (target: Playlist | {name: string; files: string[]}) => {
     if (pending || epoch !== accountEpoch()) return
     setPending(true)
     setError('')
     try {
-      if (playlist.biliFolderId) {
+      const creating = 'files' in target
+      const playlist = creating ? await createLocalAudioPlaylist(target.name, target.files) : target
+      if (epoch !== accountEpoch()) return
+      if (creating) {
+        setPlaylistName(null)
+      } else if (playlist.biliFolderId) {
         const videos = [...new Set(selection.items.map(item => (item.kind === 'video' ? item.bvid : item.track.source.bvid)))]
         for (const bvid of videos) {
           if (epoch !== accountEpoch()) return
@@ -72,8 +78,8 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
         if (epoch !== accountEpoch()) return
         if (playlist.id === FAVORITES_PLAYLIST_ID) for (const track of saved) usePlayerStore.getState().updateTrack({...track, liked: true})
       }
-      setAdded(playlist.id)
-      await Promise.all(['playlists', 'library', 'home-recent'].map(key => client.invalidateQueries({queryKey: [key]})))
+      setAdded(playlist)
+      await Promise.all(['playlists', 'library', 'home-recent'].map(key => client.invalidateQueries({queryKey: accountKeyAt(epoch, key)})))
     } catch (cause) {
       if (epoch === accountEpoch()) setError(commandErrorMessage(cause))
     } finally {
@@ -90,7 +96,31 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
     <>
       <p>{label}</p>
       {pending && selection.localFiles && <p role="status">正在读取本地音频…</p>}
-      {resolving || playlists.isPending ? (
+      {selection.localFiles && (playlistName === null ? (
+        <button type="button" className="ui-btn ui-btn-ghost" disabled={pending} onClick={() => {
+          setError('')
+          setPlaylistName('')
+        }}>
+          <Plus size={17} /> 新建歌单
+        </button>
+      ) : (
+        <form className="playlist-picker-create" onSubmit={event => {
+          event.preventDefault()
+          const name = playlistName.trim()
+          if (selection.localFiles && name) void add({name, files: selection.localFiles})
+        }}>
+          {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the user just opened the playlist name field */}
+          <input autoFocus aria-label="歌单名称" placeholder="歌单名称" maxLength={80} value={playlistName} disabled={pending} onChange={event => setPlaylistName(event.target.value)} />
+          <div>
+            <button type="button" className="ui-btn ui-btn-ghost" disabled={pending} onClick={() => {
+              setError('')
+              setPlaylistName(null)
+            }}>取消</button>
+            <button type="submit" className="ui-btn ui-btn-primary" disabled={pending || !playlistName.trim()}>创建并添加</button>
+          </div>
+        </form>
+      ))}
+      {playlistName === null && (resolving || playlists.isPending ? (
         <p role="status">
           <LoaderCircle className="spin" size={16} />
           正在读取歌单…
@@ -98,7 +128,7 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
       ) : (
         <div className="playlist-destinations">
           {eligible.map(playlist => (
-            <button key={playlist.id} disabled={pending || added === playlist.id} onClick={() => void add(playlist)}>
+            <button key={playlist.id} disabled={pending || added?.id === playlist.id} onClick={() => void add(playlist)}>
               <span className="playlist-destination-art">{playlist.biliFolderId ? <Link2 size={20} /> : <Library size={20} />}</span>
               <span>
                 <strong>{playlist.name}</strong>
@@ -106,12 +136,12 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
                   {playlist.trackCount} {playlist.biliFolderId ? '个视频 · B 站同步' : '首歌曲'}
                 </small>
               </span>
-              {added === playlist.id ? <Check size={18} /> : <ListPlus size={18} />}
+              {added?.id === playlist.id ? <Check size={18} /> : <ListPlus size={18} />}
             </button>
           ))}
         </div>
-      )}
-      {!resolving && !playlists.isPending && !eligible.length && <p className="collection-empty">{capabilities.linked ? '还没有关联歌单，请先导入 B 站收藏夹。' : capabilities.local ? '还没有歌单，请先创建一个。' : '当前选择同时包含整部多 P 视频和单独分 P，请分开收藏。'}</p>}
+      ))}
+      {!selection.localFiles && !resolving && !playlists.isPending && !eligible.length && <p className="collection-empty">{capabilities.linked ? '还没有关联歌单，请先导入 B 站收藏夹。' : capabilities.local ? '还没有歌单，请先创建一个。' : '当前选择同时包含整部多 P 视频和单独分 P，请分开收藏。'}</p>}
       {selection.items.some(item => item.kind === 'video' && counts[item.bvid] > 1) && <small className="playlist-capability-note">整部多 P 视频可收藏到与 B 站同步的歌单；单独分 P 可收藏到本地歌单。</small>}
       {(error || playlists.error || details.error) && (
         <p role="alert" className="inline-error">
@@ -126,7 +156,7 @@ export function PlaylistPicker({selection, onClose, renderDialog}: {selection: P
       {added && (
         <p role="status" className="playlist-added">
           <Check size={16} />
-          已收藏到{playlists.data?.find(item => item.id === added)?.name}
+          已收藏到{added.name}
         </p>
       )}
     </>

@@ -1,11 +1,12 @@
 import {useEffect, useRef, useState, type RefObject} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, ArrowUpDown, CalendarDays, Check, ChevronRight, EyeOff, FolderOpen, FolderPlus, ListChecks, Music2, Play, Type} from '../../shared/icons'
+import {ArrowLeft, ArrowUpDown, CalendarDays, Check, ChevronRight, EyeOff, FolderOpen, FolderPlus, ListChecks, Play, Type} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
+import {Artwork} from '../../shared/Artwork'
 import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
 import {ListSearch, matchesListSearch} from '../../shared/ListSearch'
 import {useListRows} from '../../shared/useListRows'
-import {commandErrorMessage, listLocalAudio, registerLocalAudio, setLocalAudioExclusion, type LocalAudioEntry} from '../../services/desktopApi'
+import {commandErrorMessage, getLocalAudioThumbnail, listLocalAudio, registerLocalAudio, setLocalAudioExclusion, type LocalAudioEntry} from '../../services/desktopApi'
 import {accountEpoch} from '../../services/accountScope'
 import {accountQueryKey} from '../../services/queryKeys'
 import {playbackIntent, usePlayerStore} from '../player/playerStore'
@@ -61,7 +62,37 @@ function LocalSort({sort, onChange}: {readonly sort: Sort; readonly onChange: (f
   )
 }
 
-export function LocalAudioView({active, back}: {readonly active: boolean; readonly back?: RefObject<(() => boolean) | null>}) {
+function LocalAudioCover({entry, index, active}: {readonly entry: LocalAudioEntry; readonly index: number; readonly active: boolean}) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!active || visible || !ref.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([item]) => {
+      if (item.isIntersecting) {
+        setVisible(true)
+        observer.disconnect()
+      }
+    })
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [active, visible])
+
+  const cover = useQuery({
+    queryKey: accountQueryKey('local-audio-thumbnail', entry.uri, entry.modifiedAt),
+    queryFn: () => getLocalAudioThumbnail(entry.uri),
+    enabled: active && (visible || typeof IntersectionObserver === 'undefined'),
+    staleTime: 5 * 60_000,
+    networkMode: 'always',
+    retry: false
+  })
+  return (
+    <span ref={ref} className={`local-audio-cover tone-${index % 4}`} aria-hidden="true">
+      {cover.data && <Artwork src={cover.data} fallback={null} />}
+    </span>
+  )
+}
+
+export function LocalAudioView({active, back}: {readonly active: boolean; readonly back?: RefObject<((fromBack: boolean) => boolean) | null>}) {
   const client = useQueryClient()
   const [parent, setParent] = useState<string>()
   const [filter, setFilter] = useState('')
@@ -100,16 +131,21 @@ export function LocalAudioView({active, back}: {readonly active: boolean; readon
   const {rows, more, tail, manualMore} = useListRows(entries, 'local-audio:' + (parent ?? directory.data?.directory?.uri ?? ''), {active, manualFallback: true})
 
   useEffect(() => {
-    if (!active || !parent || !back) return
-    const returnToRoot = () => {
+    if (!active || !back) return
+    const handleBack = (fromBack: boolean) => {
+      if (fromBack && selecting) {
+        leaveSelection()
+        return true
+      }
+      if (!parent) return false
       changeLocation()
       return true
     }
-    back.current = returnToRoot
+    back.current = handleBack
     return () => {
-      if (back.current === returnToRoot) back.current = null
+      if (back.current === handleBack) back.current = null
     }
-  }, [active, parent, back])
+  }, [active, parent, selecting, back])
 
   function changeLocation(uri?: string) {
     ++operation.current
@@ -270,7 +306,7 @@ export function LocalAudioView({active, back}: {readonly active: boolean; readon
         </div>
       ) : (
         <div className="download-list local-audio-list" data-selecting={selecting || undefined}>
-          {rows.map(entry => (
+          {rows.map((entry, index) => (
             <div className="local-audio-entry" key={entry.uri}>
               <button
                 type="button"
@@ -279,9 +315,13 @@ export function LocalAudioView({active, back}: {readonly active: boolean; readon
                 aria-label={selecting ? '切换选择 ' + entry.name : (entry.directory ? '打开文件夹 ' : '播放 ') + entry.name}
                 onClick={() => (selecting ? toggle(entry.uri) : entry.directory ? changeLocation(entry.uri) : void play(entry))}
               >
-                <span className="local-audio-icon" aria-hidden="true">
-                  {entry.directory ? <FolderOpen size={20} /> : <Music2 size={20} />}
-                </span>
+                {entry.directory ? (
+                  <span className="local-audio-icon" aria-hidden="true">
+                    <FolderOpen size={20} />
+                  </span>
+                ) : (
+                  <LocalAudioCover entry={entry} index={index} active={active} />
+                )}
                 <span className="download-directory-copy">
                   <strong>{entry.name}</strong>
                 </span>

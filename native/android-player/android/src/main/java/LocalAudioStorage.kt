@@ -64,6 +64,12 @@ internal class LocalAudioStorage(private val context: Context) {
         return browse(directory, recursive && parent == null)
     }
 
+    fun thumbnail(value: String): JSObject {
+        val uri = allowedUri(value)
+        val cover = if (entry(uri)?.audio == true) readMetadata(uri, ::embeddedCover) else null
+        return JSObject().put("coverUrl", cover.orEmpty())
+    }
+
     fun setExcluded(value: String, excluded: Boolean): JSObject {
         val root = allowedUri(requireNotNull(preferences.getString("current", null)) { "请先选择音乐文件夹" })
         val uri = allowedUri(value)
@@ -177,26 +183,36 @@ internal class LocalAudioStorage(private val context: Context) {
     }
 
     private fun metadata(id: String, file: Entry): JSObject {
-        val reader = MediaMetadataRetriever()
         val result = JSObject().put("id", id).put("uri", file.uri.toString())
             .put("title", file.name.substringBeforeLast('.').ifBlank { file.name }.take(1000))
             .put("durationSeconds", 0)
             .put("coverUrl", "")
-        try {
-            reader.setDataSource(context, file.uri)
+        readMetadata(file.uri) { reader ->
             fun tag(key: Int) = reader.extractMetadata(key)?.trim()?.take(1000)?.takeIf { it.isNotEmpty() }
             tag(MediaMetadataRetriever.METADATA_KEY_TITLE)?.let { result.put("title", it) }
             tag(MediaMetadataRetriever.METADATA_KEY_ARTIST)?.let { result.put("artist", it) }
             tag(MediaMetadataRetriever.METADATA_KEY_ALBUM)?.let { result.put("album", it) }
             tag(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.let { result.put("durationSeconds", (it / 1000).coerceAtLeast(0)) }
-            runCatching { reader.embeddedPicture?.let(::coverThumbnail) }.getOrNull()?.let { result.put("coverUrl", it) }
-        } catch (_: RuntimeException) {
-            // Some decoders can play formats the system metadata reader cannot inspect.
-        } finally {
-            runCatching { reader.release() }
+            embeddedCover(reader)?.let { result.put("coverUrl", it) }
         }
         return result
     }
+
+    private inline fun <T> readMetadata(uri: Uri, read: (MediaMetadataRetriever) -> T): T? {
+        val reader = MediaMetadataRetriever()
+        return try {
+            reader.setDataSource(context, uri)
+            read(reader)
+        } catch (_: RuntimeException) {
+            // Some decoders can play formats the system metadata reader cannot inspect.
+            null
+        } finally {
+            runCatching { reader.release() }
+        }
+    }
+
+    private fun embeddedCover(reader: MediaMetadataRetriever) =
+        runCatching { reader.embeddedPicture?.let(::coverThumbnail) }.getOrNull()
 
     companion object {
         private val audioExtensions = setOf("aac", "amr", "flac", "m4a", "mp3", "oga", "ogg", "opus", "wav")

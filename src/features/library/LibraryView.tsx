@@ -48,7 +48,7 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/imported
 
 export type LibraryTab = 'saved' | 'recent' | 'downloads' | 'local'
 const libraryTabs: TabOption<LibraryTab>[] = [{id: 'saved', label: '已收藏'}, {id: 'recent', label: '最近播放'}, {id: 'downloads', label: '下载'}, ...(isAndroid ? [{id: 'local', label: '本地'} as const] : [])]
-export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<(() => boolean) | null>}) {
+export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<((fromBack: boolean) => boolean) | null>}) {
   return (
     <div className="music-library">
       <SwipeTabPages

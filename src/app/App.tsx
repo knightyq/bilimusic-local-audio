@@ -165,9 +165,9 @@ export function App() {
   })
   useEffect(() => () => cancelCollectionScroll.current?.(), [])
   const [activeNav, setBaseNav] = useState('此刻')
-  const localAudioBack = useRef<(() => boolean) | null>(null)
-  const setActiveNav = useCallback((nav: string) => {
-    if (nav === '此刻' && localAudioBack.current?.()) return
+  const localAudioBack = useRef<((fromBack: boolean) => boolean) | null>(null)
+  const setActiveNav = useCallback((nav: string, fromBack = false) => {
+    if (nav === '此刻' && localAudioBack.current?.(fromBack)) return
     dismissEmbeddedView(false)
     setBaseNav(nav)
   }, [])
@@ -777,7 +777,7 @@ export function App() {
       }
       if (activeNav !== '此刻') {
         event.preventDefault()
-        setActiveNav('此刻')
+        setActiveNav('此刻', true)
       }
     }
     window.addEventListener('bilimusic-back', back)

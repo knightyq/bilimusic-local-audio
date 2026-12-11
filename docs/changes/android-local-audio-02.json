@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["android"],
+  "summary": "本地音乐支持多选新建歌单，返回键先退出多选，并显示内嵌或渐变封面。"
+}

@@ -74,6 +74,10 @@
 .playlist-destinations small,.playlist-capability-note { color:var(--muted);font-size:var(--text-12);line-height:1.6; }
 .playlist-destination-art { display:grid;place-items:center;width:40px;height:40px;background:var(--line);border-radius:12px;color:var(--cyan); }
 .playlist-added { display:flex;gap:8px;align-items:center;color:var(--cyan);font-size:var(--text-13); }
+.playlist-picker-create { display:grid;gap:10px;margin-block:8px; }
+.playlist-picker-create input { min-width:0;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--base);color:var(--ink);font:inherit;font-size:var(--text-16); }
+.playlist-picker-create input:focus-visible { outline:2px solid var(--cyan);outline-offset:1px; }
+.playlist-picker-create > div { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px; }
 .create-linked-option { display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--ink);font-size:var(--text-14); }
 .create-linked-option input[type=checkbox] { width:17px;height:17px;accent-color:var(--cyan);margin:0; }
 .create-linked-option span { display:grid;gap:4px; }.create-linked-option small{font-size:var(--text-12);color:var(--muted)}

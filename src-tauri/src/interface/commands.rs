@@ -279,15 +279,20 @@ pub fn playlists_list(database: State<'_, Database>) -> Result<Vec<PlaylistRecor
     Ok(playlists)
 }
 
+pub(super) fn validate_playlist_name(name: &str) -> Result<(), CommandError> {
+    if name.trim().is_empty() || name.chars().count() > 80 {
+        return Err(CommandError::validation("歌单名称需为 1 到 80 个字符"));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn playlist_create(
     database: State<'_, Database>,
     expected_account_session: String,
     name: String,
 ) -> Result<PlaylistRecord, CommandError> {
-    if name.trim().is_empty() || name.chars().count() > 80 {
-        return Err(CommandError::validation("歌单名称需为 1 到 80 个字符"));
-    }
+    validate_playlist_name(&name)?;
     let connection = database
         .0
         .lock()

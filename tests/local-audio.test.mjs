@@ -16,7 +16,10 @@ const folder = {uri: 'content://music/album', directory: true, name: '专辑'}
 const song = {uri: 'content://music/song', directory: false, name: '歌曲 2.mp3', parent: folder.uri, modifiedAt: 20}
 const nextSong = {uri: 'content://music/next', directory: false, name: '歌曲 10.mp3', parent: folder.uri, modifiedAt: 10}
 const rootSong = {uri: 'content://music/root-song', directory: false, name: '根目录.mp3', parent: root.uri, modifiedAt: 30}
+const embeddedCover = 'data:image/jpeg;base64,AA=='
 let excluded = false
+let createdPlaylist
+let createAttempts = 0
 const localTrack = {
   id: 'local:android:song',
   bvid: 'local:android:song',
@@ -49,20 +52,30 @@ window.__TAURI_INTERNALS__ = {
       return null
     }
     if (command === 'account_session') return 'test-session'
+    if (command === 'local_audio_thumbnail') return args.uri === nextSong.uri ? embeddedCover : null
     if (command === 'playlists_list')
       return [
+        ...(createdPlaylist ? [createdPlaylist] : []),
         {id: 'mix', name: '混合歌单', trackCount: 1},
         {id: 'bili', name: '关联收藏夹', trackCount: 1, biliFolderId: 4}
       ]
     if (command === 'local_audio_register') {
       assert.equal(args.expectedAccountSession, 'test-session')
+      if (args.playlistName) {
+        assert.equal(args.playlistName, '本地歌单')
+        assert.deepEqual(args.selection, [folder.uri, rootSong.uri])
+        assert.equal(args.playlistId, undefined)
+        if (++createAttempts === 1) throw new Error('暂时无法读取文件')
+        createdPlaylist = {id: 'new', name: args.playlistName, trackCount: 2}
+        return {tracks: [localTrack], playlist: createdPlaylist}
+      }
       if (args.playlistId) {
         assert.equal(args.playlistId, 'mix')
         assert.deepEqual(args.selection, [folder.uri, rootSong.uri])
-        return [localTrack]
+        return {tracks: [localTrack], playlist: null}
       }
       assert.deepEqual(args.selection, [song.uri, nextSong.uri])
-      return [localTrack, nextTrack]
+      return {tracks: [localTrack, nextTrack], playlist: null}
     }
     throw new Error(command)
   }
@@ -107,6 +120,11 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   fireEvent.click(button('选择目录'))
   fireEvent.click(await view.findByRole('button', {name: '打开文件夹 专辑'}))
   await view.findByRole('heading', {name: '专辑'})
+  const coveredRow = button('播放 歌曲 10.mp3')
+  const coverlessRow = button('播放 歌曲 2.mp3')
+  await waitFor(() => assert.equal(coveredRow.querySelector('img')?.getAttribute('src'), embeddedCover))
+  assert.ok(coverlessRow.querySelector('.local-audio-cover.tone-0'))
+  assert.ok(!coverlessRow.querySelector('img'))
   fireEvent.click(button('播放 歌曲 10.mp3'))
   await waitFor(() => assert.equal(played.length, 1))
   assert.deepEqual(
@@ -114,7 +132,12 @@ test('selects a music directory, browses a child, plays a file and chooses sever
     [localTrack.id, nextTrack.id]
   )
   assert.equal(played[0][1], nextTrack.id)
-  act(() => assert.equal(back.current(), true))
+  fireEvent.click(button('多选'))
+  fireEvent.click(view.getByRole('checkbox', {name: '选择 歌曲 2.mp3'}))
+  act(() => assert.equal(back.current(true), true))
+  assert.ok(view.getByRole('heading', {name: '专辑'}))
+  assert.ok(!view.queryByRole('checkbox', {name: '选择 歌曲 2.mp3'}))
+  act(() => assert.equal(back.current(true), true))
   await view.findByRole('heading', {name: 'Music'})
   fireEvent.click(button('搜索本地音乐'))
   fireEvent.change(await view.findByRole('searchbox', {name: '搜索本地音乐'}), {target: {value: '歌曲 2'}})
@@ -130,6 +153,12 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   fireEvent.click(button('多选'))
   assert.ok(button('切换选择 根目录.mp3'))
   fireEvent.click(view.getByRole('checkbox', {name: '选择 专辑'}))
+  act(() => assert.equal(back.current(true), true))
+  assert.ok(view.getByRole('heading', {name: 'Music'}))
+  assert.equal(back.current(true), false)
+  fireEvent.click(button('多选'))
+  assert.equal(view.getByRole('checkbox', {name: '选择 专辑'}).checked, false)
+  fireEvent.click(view.getByRole('checkbox', {name: '选择 专辑'}))
   fireEvent.click(view.getByRole('checkbox', {name: '选择 根目录.mp3'}))
   fireEvent.click(within(view.getByRole('group', {name: '本地音乐批量操作'})).getByRole('button', {name: '加入歌单'}))
   const selection = useTrackActions.getState().adding
@@ -141,6 +170,17 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.equal(picker.queryByRole('button', {name: /关联收藏夹/}), null)
   fireEvent.click(mix)
   await picker.findByText('已收藏到混合歌单')
+  fireEvent.click(picker.getByRole('button', {name: '新建歌单'}))
+  const name = picker.getByRole('textbox', {name: '歌单名称'})
+  fireEvent.change(name, {target: {value: '  本地歌单  '}})
+  fireEvent.click(picker.getByRole('button', {name: '创建并添加'}))
+  await picker.findByText('暂时无法读取文件')
+  assert.equal(name.value, '  本地歌单  ')
+  assert.equal(createdPlaylist, undefined)
+  fireEvent.click(picker.getByRole('button', {name: '创建并添加'}))
+  await picker.findByText('已收藏到本地歌单')
+  const created = await picker.findByRole('button', {name: /本地歌单/})
+  assert.equal(created.disabled, true)
   picker.unmount()
   client.clear()
 })
