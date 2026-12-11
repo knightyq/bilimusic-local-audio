@@ -4,6 +4,7 @@ import {TextSizeSettings} from './TextSizeSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
 import {PluginIconThemeSetting} from './PluginIconThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
+import {LocalAudioSettings} from './LocalAudioSettings'
 import {AutoMatchLinkedSetting} from './AutoMatchLinkedSetting'
 import {PluginSettingsEntry} from './PluginSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
@@ -32,7 +33,13 @@ import {commandErrorMessage, inDesktopShell} from '../../services/desktopApi'
 import {chooseDownloadDirectory, getDownloadDirectory} from '../../services/settings'
 import {syncStatus} from '../../services/sync'
 
-export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSettings}: {readonly embedded?: boolean; readonly onOpenExtensions: () => void; readonly onOpenPluginSettings: () => void}) {
+export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSettings, onLocalDirectoryChanged, onReturnToLocalRoot}: {
+  readonly embedded?: boolean
+  readonly onOpenExtensions: () => void
+  readonly onOpenPluginSettings: () => void
+  readonly onLocalDirectoryChanged: () => void
+  readonly onReturnToLocalRoot: () => void
+}) {
   const runtimeAttention = useSyncAttention(state => state.library || state.statistics)
   const reveal = useSyncAttention(state => state.reveal)
   const desktopDownloadDirectory = !isMobile && inDesktopShell
@@ -79,6 +86,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <div className="settings-group-body">
           <ExtensionSettingsEntry onOpen={onOpenExtensions} />
           <PluginSettingsEntry onOpen={onOpenPluginSettings} />
+          {isAndroid && <LocalAudioSettings onDirectoryChanged={onLocalDirectoryChanged} onReturnToLocalRoot={onReturnToLocalRoot} />}
         </div>
       </section>
       <section className="settings-group" aria-labelledby="settings-playback">

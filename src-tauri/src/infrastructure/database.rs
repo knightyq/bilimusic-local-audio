@@ -75,6 +75,10 @@ impl Database {
                 .map_err(|e| e.to_string())?;
         }
         std::fs::write(&temporary, &profile).map_err(|e| e.to_string())?;
+        if previous.is_empty() && !profile.is_empty() && cookie.is_some() {
+            copy_guest_playlists(&next, &profile_path(&self.1, ""))
+                .map_err(|error| format!("无法保留未登录时的歌单：{error}"))?;
+        }
         let auth = match cookie {
             Some(_) => &next,
             None => {
@@ -94,6 +98,19 @@ impl Database {
         *current = next;
         Ok(())
     }
+}
+
+fn copy_guest_playlists(
+    destination: &Connection,
+    guest_path: &std::path::Path,
+) -> rusqlite::Result<()> {
+    destination.execute("ATTACH DATABASE ?1 AS guest", [guest_path.to_string_lossy().as_ref()])?;
+    let copied = (|| {
+        let tx = destination.unchecked_transaction()?;
+        tx.execute_batch(include_str!("guest_playlists.sql"))?;
+        tx.commit()
+    })();
+    copied.and(destination.execute_batch("DETACH DATABASE guest"))
 }
 
 fn profile_path(directory: &std::path::Path, profile: &str) -> std::path::PathBuf {
@@ -133,18 +150,22 @@ fn finish_interrupted_logout(
 mod tests {
     use super::*;
     #[test]
-    fn switching_accounts_keeps_libraries_separate_and_preserves_guest_data() {
+    fn signing_in_keeps_guest_playlists_without_merging_signed_in_accounts() {
         let dir =
             std::env::temp_dir().join(format!("bilimusic-profile-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         let guest = Connection::open(dir.join("resonance.sqlite3")).unwrap();
+        super::super::migrations::migrate(&guest).unwrap();
+        crate::sync::storage::init(&guest).unwrap();
         guest
-            .execute_batch(include_str!("../../migrations/0001_initial.sql"))
-            .unwrap();
-        guest
-            .execute(
-                "INSERT INTO playlists(id,name) VALUES('guest','Guest data')",
-                [],
+            .execute_batch(
+                "INSERT INTO playlists(id,name) VALUES('guest','Guest data');
+                 INSERT INTO source_items(id,provider,bvid,cid) VALUES('local:android:guest','local','local:android:guest',0);
+                 INSERT INTO tracks(id,source_item_id,title) VALUES('local:android:guest','local:android:guest','访客歌曲');
+                 INSERT INTO local_audio(track_id,path) VALUES('local:android:guest','content://guest/music.mp3');
+                 INSERT INTO metadata_overrides(track_id,title) VALUES('local:android:guest','访客修改后的标题');
+                 INSERT INTO playlist_items(playlist_id,track_id,position) VALUES('guest','local:android:guest',0);
+                 INSERT INTO favorites(track_id) VALUES('local:android:guest');",
             )
             .unwrap();
         let db = Database(Mutex::new(guest), dir.clone());
@@ -155,7 +176,20 @@ mod tests {
             assert_eq!(
                 c.query_row("SELECT COUNT(*) FROM playlists", [], |r| r.get::<_, i64>(0))
                     .unwrap(),
-                0
+                1
+            );
+            assert_eq!(
+                c.query_row(
+                    "SELECT p.name,m.title,a.path FROM playlist_items i
+                     JOIN playlists p ON p.id=i.playlist_id
+                     JOIN local_audio a ON a.track_id=i.track_id
+                     JOIN metadata_overrides m ON m.track_id=i.track_id
+                     JOIN favorites f ON f.track_id=i.track_id",
+                    [],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
+                )
+                .unwrap(),
+                ("Guest data".into(), "访客修改后的标题".into(), "content://guest/music.mp3".into())
             );
             c.execute("INSERT INTO playlists(id,name) VALUES('a','Account A')", [])
                 .unwrap();
@@ -174,11 +208,14 @@ mod tests {
         assert_eq!(
             db.0.lock()
                 .unwrap()
-                .query_row("SELECT name FROM playlists", [], |r| r.get::<_, String>(0))
+                .query_row("SELECT name FROM playlists WHERE id='a'", [], |r| r.get::<_, String>(0))
                 .unwrap(),
             "Account A"
         );
         assert_ne!(first_a, account_session(&db.0.lock().unwrap()).unwrap());
+        db.0.lock().unwrap()
+            .execute_batch("DELETE FROM playlists WHERE id='guest'; DELETE FROM favorites;")
+            .unwrap();
         db.switch(None, None).unwrap();
         assert_ne!(
             guest_session,
@@ -191,6 +228,22 @@ mod tests {
                 .unwrap(),
             "Guest data"
         );
+        db.0.lock().unwrap()
+            .execute("INSERT INTO playlists(id,name) VALUES('new-guest','Second guest list')", [])
+            .unwrap();
+        db.switch(Some(42), Some("SESSDATA=test")).unwrap();
+        assert_eq!(
+            db.0.lock().unwrap()
+                .query_row(
+                    "SELECT (SELECT COUNT(*) FROM playlists WHERE id='guest'),
+                            (SELECT COUNT(*) FROM favorites),
+                            (SELECT COUNT(*) FROM playlists WHERE id='new-guest')",
+                    [],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
+                )
+                .unwrap(),
+            (0, 0, 1),
+        );
         drop(db);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -202,6 +255,7 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let guest = Connection::open(dir.join("resonance.sqlite3")).unwrap();
         super::super::migrations::migrate(&guest).unwrap();
+        crate::sync::storage::init(&guest).unwrap();
         let db = Database(Mutex::new(guest), dir.clone());
         db.switch(Some(42), Some("SESSDATA=original")).unwrap();
         let original = account_session(&db.0.lock().unwrap()).unwrap();

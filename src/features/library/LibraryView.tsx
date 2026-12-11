@@ -48,7 +48,7 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/imported
 
 export type LibraryTab = 'saved' | 'recent' | 'downloads' | 'local'
 const libraryTabs: TabOption<LibraryTab>[] = [{id: 'saved', label: '已收藏'}, {id: 'recent', label: '最近播放'}, {id: 'downloads', label: '下载'}, ...(isAndroid ? [{id: 'local', label: '本地'} as const] : [])]
-export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<((fromBack: boolean) => boolean) | null>}) {
+export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack, localRootRevision}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<((fromBack: boolean) => boolean) | null>; readonly localRootRevision?: number}) {
   return (
     <div className="music-library">
       <SwipeTabPages
@@ -62,7 +62,7 @@ export function MusicLibraryView({tab, onTabChange, fill, active = true, localBa
         fill={fill}
         renderPanel={(pane, selected) => {
           const visible = active && selected
-          if (pane === 'local') return <LocalAudioView active={visible} back={localBack} />
+          if (pane === 'local') return <LocalAudioView active={visible} back={localBack} rootRevision={localRootRevision} />
           if (pane === 'downloads') return <DownloadsView active={visible} />
           return <LibraryView recent={pane === 'recent'} active={visible} />
         }}

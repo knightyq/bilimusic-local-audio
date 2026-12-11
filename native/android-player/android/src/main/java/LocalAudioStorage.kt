@@ -58,9 +58,15 @@ internal class LocalAudioStorage(private val context: Context) {
         return result
     }
 
-    fun list(parent: String?, recursive: Boolean, filesOnly: Boolean): JSObject {
+    fun list(parent: String?, recursive: Boolean, filesOnly: Boolean, settingsOnly: Boolean): JSObject {
         val uri = parent ?: preferences.getString("current", null) ?: return JSObject()
         val directory = requireNotNull(entry(allowedUri(uri))) { "找不到文件夹，请重新选择" }
+        if (settingsOnly) {
+            require(directory.directory) { "请选择文件夹" }
+            return JSObject()
+                .put("directory", directory.json())
+                .put("excluded", JSONArray(excludedEntries(directory.uri).map(Entry::json)))
+        }
         if (filesOnly) {
             require(directory.directory) { "请选择文件夹" }
             val files = if (directory.uri in excludedPaths()) emptyList() else children(directory.uri).filter(Entry::audio)
@@ -138,15 +144,17 @@ internal class LocalAudioStorage(private val context: Context) {
             } else {
                 direct.filter { item -> item.audio || (item.uri !in excluded && musicBelow(item.uri, excluded, lookup).any()) }
             }
-        val tree = treeFor(directory.uri)
-        val excludedEntries = excluded.filter { runCatching { treeFor(it) == tree }.getOrDefault(false) }.map { uri ->
-            runCatching { entry(uri) }.getOrNull()
-                ?: Entry(uri, uri.lastPathSegment.orEmpty().substringAfterLast('/'), Document.MIME_TYPE_DIR)
-        }
         return JSObject()
             .put("directory", directory.json())
             .put("entries", JSONArray(entries.map(Entry::json)))
-            .put("excluded", JSONArray(excludedEntries.map(Entry::json)))
+    }
+
+    private fun excludedEntries(root: Uri): List<Entry> {
+        val tree = treeFor(root)
+        return excludedPaths().filter { runCatching { treeFor(it) == tree }.getOrDefault(false) }.map { uri ->
+            runCatching { entry(uri) }.getOrNull()
+                ?: Entry(uri, uri.lastPathSegment.orEmpty().substringAfterLast('/'), Document.MIME_TYPE_DIR)
+        }
     }
 
     private fun musicBelow(

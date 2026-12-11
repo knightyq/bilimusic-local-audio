@@ -238,6 +238,13 @@ export function App() {
   }, [embeddedView])
   const [feedbackLoginRequested, requestFeedbackLogin] = useState(false)
   const [libraryTab, setLibraryTab] = useState<LibraryTab>('saved')
+  const [localRootRevision, setLocalRootRevision] = useState(0)
+  const localDirectoryChanged = () => setLocalRootRevision(revision => revision + 1)
+  const returnToLocalRoot = () => {
+    localDirectoryChanged()
+    setLibraryTab('local')
+    setActiveNav('音乐库')
+  }
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
   const searchScroll = useRef<HTMLDivElement>(null)
@@ -1369,13 +1376,21 @@ export function App() {
               </RetainedStagePage>
             )}
             <RetainedStagePage key={`music:${pageAccount}`} active={musicActive} className={isMobile ? 'library-stage-pager' : undefined}>
-              <MusicLibraryView tab={libraryTab} onTabChange={setLibraryTab} fill={isMobile} active={musicActive} localBack={localAudioBack} />
+              <MusicLibraryView tab={libraryTab} onTabChange={setLibraryTab} fill={isMobile} active={musicActive} localBack={localAudioBack} localRootRevision={localRootRevision} />
             </RetainedStagePage>
             <RetainedStagePage key={`creators:${pageAccount}`} active={creatorsActive}>
               <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder} />
             </RetainedStagePage>
             <div className="stage-scroll" ref={settingsScroll} hidden={!settingsActive}>
-              {settingsRetained && <MyView loginRequested={feedbackLoginRequested} onOpenExtensions={() => openExtensions()} onOpenPluginSettings={() => openExtensions('插件设置')} />}
+              {settingsRetained && (
+                <MyView
+                  loginRequested={feedbackLoginRequested}
+                  onOpenExtensions={() => openExtensions()}
+                  onOpenPluginSettings={() => openExtensions('插件设置')}
+                  onLocalDirectoryChanged={localDirectoryChanged}
+                  onReturnToLocalRoot={returnToLocalRoot}
+                />
+              )}
             </div>
             {extensionsSelected && (
               <div className={pluginId ? 'stage-scroll plugin-detail-stage' : 'stage-scroll'} ref={pluginScroll} hidden={!extensionsActive}>

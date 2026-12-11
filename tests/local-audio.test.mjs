@@ -77,10 +77,11 @@ window.__TAURI_INTERNALS__ = {
         chosen = true
         return {directory: root, entries: [folder, rootSong]}
       }
+      if (args.settingsOnly) return chosen ? {directory: root, excluded: excluded ? [folder] : []} : {}
       if (!chosen) await new Promise(resolve => setTimeout(resolve, 50))
       if (args.parent === folder.uri) return {directory: folder, entries: args.filesOnly ? [nextSong, song] : [nested, nextSong, song]}
       const entries = args.recursive ? [rootSong, ...(!excluded ? [song, nextSong] : [])] : [...(!excluded ? [folder] : []), rootSong]
-      return chosen ? {directory: root, entries, excluded: excluded ? [folder] : []} : {}
+      return chosen ? {directory: root, entries} : {}
     }
     if (command === 'local_audio_exclusion') {
       assert.equal(args.uri, folder.uri)
@@ -136,7 +137,7 @@ window.__TAURI_INTERNALS__ = {
 const output = await build({
   stdin: {
     contents:
-      "export {LocalAudioView} from './src/features/library/LocalAudioView'; export {PlaylistPicker} from './src/features/library/PlaylistPicker'; export {useTrackActions} from './src/features/library/trackActionStore'; export {offlineEntries} from './src/features/player/offlinePlayback'; export {playlistCapabilities} from './src/features/library/playlistSelection'",
+      "export {LocalAudioView} from './src/features/library/LocalAudioView'; export {LocalAudioSettings} from './src/features/settings/LocalAudioSettings'; export {dispatchBack, installOverlayBack} from './src/shared/overlayStack'; export {PlaylistPicker} from './src/features/library/PlaylistPicker'; export {useTrackActions} from './src/features/library/trackActionStore'; export {offlineEntries} from './src/features/player/offlinePlayback'; export {playlistCapabilities} from './src/features/library/playlistSelection'",
     resolveDir: process.cwd()
   },
   bundle: true,
@@ -166,21 +167,45 @@ const output = await build({
 })
 const module = {exports: {}}
 new Function('require', 'module', 'exports', output.outputFiles[0].text)(require, module, module.exports)
-const {LocalAudioView, PlaylistPicker, useTrackActions, offlineEntries, playlistCapabilities} = module.exports
+const {LocalAudioView, LocalAudioSettings, PlaylistPicker, useTrackActions, offlineEntries, playlistCapabilities, dispatchBack, installOverlayBack} = module.exports
+installOverlayBack()
 
 test('selects a music directory, browses a child, plays a file and chooses several entries for a playlist', async t => {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
   t.after(() => client.clear())
   const back = {current: null}
-  const library = active => h(QueryClientProvider, {client}, h('main', {className: 'mobile-page', hidden: !active}, h(LocalAudioView, {active, back})))
+  let rootRevision = 0
+  let backToRoot = 0
+  const library = active => h(QueryClientProvider, {client}, h('main', {className: 'mobile-page', hidden: !active}, h(LocalAudioView, {active, back, rootRevision})))
   const view = render(library(true))
+  const resetRoot = () => {
+    ++rootRevision
+    view.rerender(library(true))
+  }
+  const settings = render(h(QueryClientProvider, {client}, h(LocalAudioSettings, {
+    onDirectoryChanged: resetRoot,
+    onReturnToLocalRoot: () => {
+      ++backToRoot
+      resetRoot()
+    }
+  })))
   const button = name => view.getByRole('button', {name})
   const openMenu = async title => {
     const name = '更多操作 ' + title
     fireEvent.click(button(name))
     return within(await view.findByRole('menu', {name}))
   }
-  fireEvent.click(button('选择目录'))
+  assert.equal(within(view.container).queryAllByRole('button', {name: /选择目录|更换目录|已排除/}).length, 0)
+  await view.findByText('在「我的 → 功能」中选择音乐文件夹')
+  fireEvent.click(settings.getByRole('button', {name: '选择目录'}))
+  fireEvent.click(await view.findByRole('button', {name: '打开文件夹 专辑'}))
+  await view.findByRole('heading', {name: '专辑'})
+  await settings.findByRole('button', {name: '更换目录'})
+  fireEvent.click(settings.getByRole('button', {name: '已排除文件夹'}))
+  await settings.findByRole('dialog', {name: '已排除文件夹'})
+  act(() => assert.equal(dispatchBack(), true))
+  await view.findByRole('heading', {name: 'Music'})
+  assert.equal(backToRoot, 1)
   fireEvent.click(await view.findByRole('button', {name: '打开文件夹 专辑'}))
   await view.findByRole('heading', {name: '专辑'})
   const coveredRow = button('播放 歌曲 10.mp3')
@@ -229,7 +254,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   act(() => assert.equal(back.current(true), true))
   await view.findByRole('heading', {name: 'Music'})
   const folderMenu = await openMenu(folder.name)
-  assert.deepEqual(folderMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['播放', '保存为歌单'])
+  assert.deepEqual(folderMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['播放', '保存为歌单', '隐藏文件夹'])
   fireEvent.click(folderMenu.getByRole('menuitem', {name: '保存为歌单'}))
   await view.findByText('已保存到歌单「专辑」')
   assert.equal(createdFromFolder.trackCount, 2)
@@ -248,12 +273,15 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   await view.findByRole('button', {name: '播放 改名后的歌曲'})
   assert.ok(view.getByText('本地歌手'))
   fireEvent.click(button('关闭列表搜索'))
-  fireEvent.click(button('排除文件夹 专辑'))
-  fireEvent.click(await view.findByRole('button', {name: '已排除'}))
-  assert.ok(!view.queryByRole('button', {name: '打开文件夹 专辑'}))
-  fireEvent.click(button('恢复显示 专辑'))
-  await view.findByText('没有排除的文件夹')
-  fireEvent.click(button('已排除'))
+  fireEvent.click((await openMenu(folder.name)).getByRole('menuitem', {name: '隐藏文件夹'}))
+  await waitFor(() => assert.ok(!view.queryByRole('button', {name: '打开文件夹 专辑'})))
+  fireEvent.click(settings.getByRole('button', {name: '已排除文件夹'}))
+  const excludedPage = within(await settings.findByRole('dialog', {name: '已排除文件夹'}))
+  fireEvent.click(await excludedPage.findByRole('button', {name: '恢复显示 专辑'}))
+  await excludedPage.findByText('没有排除的文件夹')
+  fireEvent.click(excludedPage.getByRole('button', {name: '返回'}))
+  await view.findByRole('button', {name: '打开文件夹 专辑'})
+  assert.equal(backToRoot, 2)
   fireEvent.click(button('多选'))
   assert.ok(button('切换选择 根目录.mp3'))
   fireEvent.click(view.getByRole('checkbox', {name: '选择 专辑'}))
@@ -269,6 +297,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.deepEqual(selection.localFiles, [folder.uri, rootSong.uri])
   assert.deepEqual(playlistCapabilities(selection, {}), {local: true, linked: false})
   view.unmount()
+  settings.unmount()
   const picker = render(h(QueryClientProvider, {client}, h(PlaylistPicker, {selection, onClose: () => {}, renderDialog: body => body})))
   const mix = await picker.findByRole('button', {name: /混合歌单/})
   assert.equal(picker.queryByRole('button', {name: /关联收藏夹/}), null)

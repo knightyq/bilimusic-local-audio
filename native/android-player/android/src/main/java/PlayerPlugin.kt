@@ -29,6 +29,7 @@ class LocalAudioBrowseArgs {
     var parent: String? = null
     var recursive: Boolean = false
     var filesOnly: Boolean = false
+    var settingsOnly: Boolean = false
 }
 
 @InvokeArg
@@ -301,7 +302,7 @@ class PlayerPlugin(
     @Command
     fun list_local_audio_directory(invoke: Invoke) {
         val args = invoke.parseArgs(LocalAudioBrowseArgs::class.java)
-        localAudioOperation(invoke) { localAudioStorage.list(args.parent, args.recursive, args.filesOnly) }
+        localAudioOperation(invoke) { localAudioStorage.list(args.parent, args.recursive, args.filesOnly, args.settingsOnly) }
     }
 
     @Command

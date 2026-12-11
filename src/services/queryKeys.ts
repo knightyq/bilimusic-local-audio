@@ -5,6 +5,7 @@ import {accountEpoch} from './accountScope'
 // A runtime account session, rather than a UID, also isolates A -> B -> A.
 export const accountKeyAt = (session: number, name: string, ...parts: unknown[]) => [name, {accountSession: session}, ...parts] as const
 export const accountQueryKey = (name: string, ...parts: unknown[]) => accountKeyAt(accountEpoch(), name, ...parts)
+export const localAudioDirectoryKey = (parent?: string, recursive = false) => accountQueryKey('local-audio-directory', parent, recursive)
 export function isAccountQuery(key: QueryKey) {
   return typeof key[1] === 'object' && key[1] !== null && 'accountSession' in key[1]
 }

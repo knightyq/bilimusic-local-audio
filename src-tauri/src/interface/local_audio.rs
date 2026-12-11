@@ -16,6 +16,7 @@ pub async fn local_audio_browse(
     choose: bool,
     recursive: Option<bool>,
     files_only: Option<bool>,
+    settings_only: Option<bool>,
 ) -> Result<Value, CommandError> {
     let command = if choose {
         "choose_local_audio_directory"
@@ -29,6 +30,7 @@ pub async fn local_audio_browse(
             "parent": parent,
             "recursive": recursive.unwrap_or(false),
             "filesOnly": files_only.unwrap_or(false),
+            "settingsOnly": settings_only.unwrap_or(false),
         }),
     )
     .await

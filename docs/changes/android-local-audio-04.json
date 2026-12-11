@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["android"],
+  "summary": "按顺序选取歌单封面，登录后保留游客歌单，并调整本地音乐目录和排除入口。"
+}

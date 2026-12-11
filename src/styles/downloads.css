@@ -155,12 +155,6 @@
 .local-audio-tools { margin-inline-start:auto; }
 .local-audio-tools:has(.list-search.open) { flex:1 0 100%; }
 .local-audio-tools > .list-search.open { max-width:none; }
-.local-audio-excluded-entry {
-  display:flex;
-  align-items:center;
-  min-width:0;
-  gap:4px;
-}
 .local-audio-list[data-selecting] { padding-bottom:70px; }
 .local-audio-view .library-grid .library-track.local-audio-entry { grid-template-columns:minmax(0,1fr) auto; }
 .local-audio-entry > .track-selection-slot { align-self:stretch;display:grid;align-items:center; }

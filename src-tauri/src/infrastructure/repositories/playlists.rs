@@ -17,7 +17,7 @@ const FAVORITE_ORDER_JOIN: &str = "LEFT JOIN desired ON desired.track_id=f.track
 const FAVORITE_ORDER: &str =
     "ORDER BY desired.position IS NOT NULL,desired.position,f.created_at DESC,f.rowid DESC";
 fn playlist_cover() -> String {
-    format!("COALESCE(NULLIF(p.cover_url,''),(SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM playlist_items first_item JOIN tracks t ON t.id=first_item.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE first_item.playlist_id=p.id ORDER BY first_item.position,CASE WHEN first_item.playlist_id NOT LIKE 'import:%' THEN first_item.track_id END,first_item.created_at DESC,first_item.rowid DESC LIMIT 1))")
+    format!("COALESCE(NULLIF(p.cover_url,''),(SELECT COALESCE(m.cover_url,t.cover_url) FROM playlist_items first_item JOIN tracks t ON t.id=first_item.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id WHERE first_item.playlist_id=p.id AND length(trim(COALESCE(m.cover_url,t.cover_url))) != 0 ORDER BY first_item.position,CASE WHEN first_item.playlist_id NOT LIKE 'import:%' THEN first_item.track_id END,first_item.created_at DESC,first_item.rowid DESC LIMIT 1))")
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -69,7 +69,7 @@ impl PlaylistRepository {
                 name: "我喜欢".into(),
                 description: "点击红心收藏的歌曲 · 默认歌单".into(),
                 cover_url: connection.query_row(
-                    &format!("{FAVORITE_ORDER_CTE} SELECT (SELECT NULLIF(COALESCE(m.cover_url,t.cover_url),'') FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id {FAVORITE_ORDER_JOIN} {FAVORITE_ORDER} LIMIT 1)"),
+                    &format!("{FAVORITE_ORDER_CTE} SELECT (SELECT COALESCE(m.cover_url,t.cover_url) FROM favorites f JOIN tracks t ON t.id=f.track_id JOIN source_items s ON s.id=t.source_item_id AND {LIBRARY_TRACK_SOURCE} LEFT JOIN metadata_overrides m ON m.track_id=t.id {FAVORITE_ORDER_JOIN} WHERE length(trim(COALESCE(m.cover_url,t.cover_url))) != 0 {FAVORITE_ORDER} LIMIT 1)"),
                     [favorite_order::positions(connection)?],
                     |row| row.get(0),
                 )?,
@@ -96,8 +96,7 @@ impl PlaylistRepository {
         {
             playlist.cover_url = Self::custom_tracks(connection, &playlist.id, Some(&order))?
                 .into_iter()
-                .next()
-                .and_then(|track| track.cover_url.filter(|url| !url.is_empty()));
+                .find_map(|track| track.cover_url.filter(|url| !url.trim().is_empty()));
         }
         Ok(playlist)
     }
@@ -613,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn covers_follow_the_first_track_and_its_metadata_without_copying_urls() {
+    fn covers_follow_the_first_track_with_artwork_and_respect_manual_covers() {
         let c = Connection::open_in_memory().unwrap();
         crate::infrastructure::migrations::migrate(&c).unwrap();
         for (index, id) in ["a", "b"].iter().enumerate() {
@@ -653,6 +652,22 @@ mod tests {
                 .cover_url
                 .as_deref(),
             Some("https://cover/edited")
+        );
+        c.execute(
+            "UPDATE metadata_overrides SET cover_url='' WHERE track_id='b'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            PlaylistRepository::get(&c, "list").unwrap().cover_url.as_deref(),
+            Some("https://cover/a")
+        );
+        assert_eq!(
+            PlaylistRepository::get(&c, FAVORITES_PLAYLIST_ID)
+                .unwrap()
+                .cover_url
+                .as_deref(),
+            Some("https://cover/a")
         );
         PlaylistRepository::remove_track(&c, "list", "b").unwrap();
         assert_eq!(

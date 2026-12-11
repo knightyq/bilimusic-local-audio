@@ -131,6 +131,7 @@ export type LocalAudioEntry = {uri: string; name: string; directory: boolean; mo
 type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEntry[]; excluded?: LocalAudioEntry[]; cancelled?: boolean}
 
 export const listLocalAudio = (parent?: string, choose = false, recursive = false, filesOnly = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose, recursive, filesOnly})
+export const getLocalAudioSettings = () => invoke<LocalAudioDirectory>('local_audio_browse', {choose: false, settingsOnly: true})
 export const setLocalAudioExclusion = (uri: string, excluded: boolean) => invoke<void>('local_audio_exclusion', {uri, excluded})
 type LocalAudioPresentation = {id?: string; title?: string | null; artist?: string | null; album?: string | null; coverUrl?: string | null}
 export const getLocalAudioThumbnail = (uri: string) => invoke<LocalAudioPresentation>('local_audio_thumbnail', {uri})
