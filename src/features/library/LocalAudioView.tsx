@@ -1,20 +1,79 @@
-import {useRef, useState} from 'react'
+import {useEffect, useRef, useState, type RefObject} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, ChevronRight, FolderOpen, FolderPlus, ListChecks, Music2, Play} from '../../shared/icons'
+import {ArrowLeft, ArrowUpDown, CalendarDays, Check, ChevronRight, EyeOff, FolderOpen, FolderPlus, ListChecks, Music2, Play, Type} from '../../shared/icons'
+import {ActionMenu} from '../../shared/ActionMenu'
 import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
+import {ListSearch, matchesListSearch} from '../../shared/ListSearch'
 import {useListRows} from '../../shared/useListRows'
-import {commandErrorMessage, listLocalAudio, registerLocalAudio, type LocalAudioEntry} from '../../services/desktopApi'
+import {commandErrorMessage, listLocalAudio, registerLocalAudio, setLocalAudioExclusion, type LocalAudioEntry} from '../../services/desktopApi'
 import {accountEpoch} from '../../services/accountScope'
 import {playbackIntent, usePlayerStore} from '../player/playerStore'
 import {chooseLocalAudioPlaylist} from './trackActionStore'
 import {TrackSelectionSlot, TrackSelectionToolbar} from './TrackSelectionToolbar'
 
-const directoryKey = (parent?: string) => ['local-audio-directory', parent] as const
+const directoryKey = (parent?: string, recursive = false) => ['local-audio-directory', parent, recursive] as const
+const collator = new Intl.Collator('zh-CN', {numeric: true, sensitivity: 'base'})
+type SortField = 'name' | 'modifiedAt'
+type Sort = {field: SortField; descending: boolean}
 
-export function LocalAudioView({active}: {readonly active: boolean}) {
+function sortEntries(entries: LocalAudioEntry[], sort: Sort) {
+  return [...entries].sort((a, b) => {
+    if (a.directory !== b.directory) return a.directory ? -1 : 1
+    const byName = collator.compare(a.name, b.name) || collator.compare(a.uri, b.uri)
+    const value = sort.field === 'name' ? byName : (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0) || byName
+    return sort.descending ? -value : value
+  })
+}
+
+function LocalSort({sort, onChange}: {readonly sort: Sort; readonly onChange: (field: SortField) => void}) {
+  return (
+    <span className="list-sort-control">
+      <ActionMenu label="列表排序" icon={<ArrowUpDown size={18} />} panelClassName="list-sort-menu">
+        {close =>
+          [
+            {field: 'name' as const, label: '名称', Icon: Type},
+            {field: 'modifiedAt' as const, label: '修改时间', Icon: CalendarDays}
+          ].map(({field, label, Icon}) => (
+            <button
+              type="button"
+              key={field}
+              role="menuitemradio"
+              aria-checked={sort.field === field}
+              onClick={() => {
+                onChange(field)
+                close()
+              }}
+            >
+              <Icon size={17} />
+              <span>{label}</span>
+              {sort.field === field && (
+                <>
+                  <small>{sort.descending ? '倒序' : '正序'}</small>
+                  <Check size={16} />
+                </>
+              )}
+            </button>
+          ))
+        }
+      </ActionMenu>
+    </span>
+  )
+}
+
+export function LocalAudioView({active, back}: {readonly active: boolean; readonly back?: RefObject<(() => boolean) | null>}) {
   const client = useQueryClient()
-  const [folders, setFolders] = useState<LocalAudioEntry[]>([])
-  const parent = folders.at(-1)?.uri
+  const [parent, setParent] = useState<string>()
+  const [filter, setFilter] = useState('')
+  const [sort, setSort] = useState<Sort>({field: 'name', descending: false})
+  const [showExcluded, setShowExcluded] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [busy, setBusy] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  const [error, setError] = useState('')
+  const operation = useRef(0)
+  const searching = Boolean(filter.trim())
+  const recursive = searching && !parent
   const directory = useQuery({
     queryKey: directoryKey(parent),
     queryFn: () => listLocalAudio(parent),
@@ -22,19 +81,43 @@ export function LocalAudioView({active}: {readonly active: boolean}) {
     enabled: active,
     retry: false
   })
-  const [selecting, setSelecting] = useState(false)
-  const [selected, setSelected] = useState<Set<string>>(() => new Set())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const operation = useRef(0)
-  const entries = directory.data?.entries ?? []
+  const allFiles = useQuery({
+    queryKey: directoryKey(undefined, true),
+    queryFn: () => listLocalAudio(undefined, false, true),
+    networkMode: 'always',
+    enabled: active && recursive,
+    retry: false
+  })
+  const result = recursive ? allFiles : directory
+  const entries = sortEntries(
+    (result.data?.entries ?? []).filter(entry => !searching || (!entry.directory && matchesListSearch(filter, entry.name))),
+    sort
+  )
+  const excludedEntries = directory.data?.excluded ?? []
   const picked = entries.filter(entry => selected.has(entry.uri))
   const allSelected = entries.length > 0 && picked.length === entries.length
   const {rows, more, tail, manualMore} = useListRows(entries, 'local-audio:' + (parent ?? directory.data?.directory?.uri ?? ''), {active, manualFallback: true})
 
-  function openFolder(entry?: LocalAudioEntry) {
+  useEffect(() => {
+    if (!active || !parent || !back) return
+    const returnToRoot = () => {
+      changeLocation()
+      return true
+    }
+    back.current = returnToRoot
+    return () => {
+      if (back.current === returnToRoot) back.current = null
+    }
+  }, [active, parent, back])
+
+  function changeLocation(uri?: string) {
+    ++operation.current
+    setPreparing(false)
     setError('')
-    setFolders(current => (entry ? [...current, entry] : current.slice(0, -1)))
+    setParent(uri)
+    setFilter('')
+    setShowExcluded(false)
+    leaveSelection()
   }
 
   function leaveSelection() {
@@ -57,13 +140,26 @@ export function LocalAudioView({active}: {readonly active: boolean}) {
     try {
       const result = await listLocalAudio(undefined, true)
       if (!result.cancelled) {
-        await client.cancelQueries({queryKey: directoryKey(), exact: true})
+        await client.cancelQueries({queryKey: ['local-audio-directory']})
         client.setQueryData(directoryKey(), result)
-        setFolders([])
-        leaveSelection()
+        await client.invalidateQueries({queryKey: ['local-audio-directory'], refetchType: 'none'})
+        changeLocation()
       }
     } catch (cause) {
       setError(commandErrorMessage(cause, '无法选择音乐文件夹'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateExclusion(entry: LocalAudioEntry, excluded: boolean) {
+    setBusy(true)
+    setError('')
+    try {
+      await setLocalAudioExclusion(entry.uri, excluded)
+      await client.invalidateQueries({queryKey: ['local-audio-directory']})
+    } catch (cause) {
+      setError(commandErrorMessage(cause, '无法保存文件夹排除设置'))
     } finally {
       setBusy(false)
     }
@@ -73,18 +169,32 @@ export function LocalAudioView({active}: {readonly active: boolean}) {
     const request = ++operation.current
     const epoch = accountEpoch()
     const intent = playbackIntent()
+    const current = () => operation.current === request && epoch === accountEpoch() && intent === playbackIntent()
     setError('')
+    setPreparing(true)
     try {
-      const [track] = await registerLocalAudio([entry.uri])
-      if (track && operation.current === request && epoch === accountEpoch() && intent === playbackIntent()) {
-        await usePlayerStore.getState().playFromList([track], track.id)
-      }
+      const folder = entry.parent && entry.parent !== directory.data?.directory?.uri ? await listLocalAudio(entry.parent) : directory.data
+      if (!current()) return
+      const songs = sortEntries(
+        (folder?.entries ?? []).filter(item => !item.directory),
+        sort
+      )
+      const uris = [...new Set(songs.map(item => item.uri))]
+      const index = uris.indexOf(entry.uri)
+      if (index < 0) throw new Error('找不到该歌曲，请刷新目录')
+      const tracks = await registerLocalAudio(uris)
+      const track = tracks[index]
+      if (track && current()) await usePlayerStore.getState().playFromList(tracks, track.id)
     } catch (cause) {
-      if (operation.current === request && epoch === accountEpoch()) setError(commandErrorMessage(cause, '无法播放本地音频'))
+      if (current()) setError(commandErrorMessage(cause, '无法播放本地音频'))
+    } finally {
+      if (operation.current === request) setPreparing(false)
     }
   }
 
-  const message = error || (directory.isError ? commandErrorMessage(directory.error, '无法读取音乐文件夹') : '')
+  const loading = result.isLoading
+  const message = error || (result.isError ? commandErrorMessage(result.error, '无法读取音乐文件夹') : '')
+  const folder = directory.data?.directory
   return (
     <section className="downloads-view library-tab-content local-audio-view" aria-label="本地音乐" data-track-selecting={picked.length > 0 || undefined}>
       <TrackSelectionToolbar
@@ -101,23 +211,36 @@ export function LocalAudioView({active}: {readonly active: boolean}) {
           </div>
         }
       >
-        <div className="downloads-toolbar" role="group" aria-label="本地音乐工具栏">
-          {parent && (
-            <button type="button" className="ui-btn ui-btn-ghost downloads-toolbar-icon" aria-label="返回上级文件夹" disabled={busy} onClick={() => openFolder()}>
-              <ArrowLeft size={18} />
+        <div className="local-audio-toolbar" role="group" aria-label="本地音乐工具栏">
+          <div className="local-audio-directory-actions">
+            {parent && (
+              <button type="button" className="ui-btn ui-btn-ghost" aria-label="返回根目录" disabled={busy} onClick={() => changeLocation()}>
+                <ArrowLeft size={18} />
+              </button>
+            )}
+            {folder && (
+              <h3 className="download-directory-title" title={folder.name}>
+                {folder.name}
+              </h3>
+            )}
+            {(excludedEntries.length > 0 || showExcluded) && (
+              <button type="button" className="ui-btn ui-btn-ghost" aria-pressed={showExcluded} onClick={() => setShowExcluded(!showExcluded)}>
+                已排除
+              </button>
+            )}
+            <button type="button" className="ui-btn ui-btn-ghost download-selection-trigger" disabled={busy} onClick={() => void chooseFolder()}>
+              <FolderOpen size={16} /> {folder ? '更换目录' : '选择目录'}
             </button>
+          </div>
+          {folder && !showExcluded && (
+            <div className="library-toolbar-icons local-audio-tools">
+              <LocalSort sort={sort} onChange={field => setSort(value => ({field, descending: field === value.field ? !value.descending : field === 'modifiedAt'}))} />
+              <ListSearch key={parent ?? ''} query={filter} onChange={setFilter} count={entries.length} label="搜索本地音乐" disabled={busy} />
+              <button type="button" className="ui-btn ui-btn-ghost download-selection-trigger" disabled={busy || !entries.length} onClick={() => setSelecting(true)}>
+                <ListChecks size={16} /> 多选
+              </button>
+            </div>
           )}
-          {directory.data?.directory && (
-            <h3 className="download-directory-title" title={directory.data.directory.name}>
-              {directory.data.directory.name}
-            </h3>
-          )}
-          <button type="button" className="ui-btn ui-btn-ghost download-selection-trigger" disabled={busy || !entries.length} onClick={() => setSelecting(true)}>
-            <ListChecks size={16} /> 多选
-          </button>
-          <button type="button" className="ui-btn ui-btn-ghost download-selection-trigger" disabled={busy} onClick={() => void chooseFolder()}>
-            <FolderOpen size={16} /> {directory.data?.directory ? '更换目录' : '选择目录'}
-          </button>
         </div>
       </TrackSelectionToolbar>
 
@@ -126,32 +249,66 @@ export function LocalAudioView({active}: {readonly active: boolean}) {
           {message}
         </p>
       )}
-      {directory.isLoading && <p role="status">正在读取音乐文件夹…</p>}
-      {directory.isSuccess && !entries.length && <p className="local-audio-empty">{directory.data.directory ? '此文件夹没有音频或子文件夹' : '请选择存放音乐的文件夹'}</p>}
+      {loading && <p role="status">正在读取音乐文件夹…</p>}
+      {preparing && <p role="status">正在准备文件夹播放队列…</p>}
+      {!showExcluded && result.isSuccess && !entries.length && <p className="local-audio-empty">{searching ? '没有匹配的音乐' : folder ? '此文件夹没有可显示的音乐' : '请选择存放音乐的文件夹'}</p>}
 
-      <div className="download-list local-audio-list" data-selecting={selecting || undefined}>
-        {rows.map(entry => (
-          <TrackSelectionSlot key={entry.uri} selecting={selecting} checked={selected.has(entry.uri)} title={entry.name} onSelect={() => toggle(entry.uri)}>
-            <button type="button" className="ui-btn download-directory local-audio-row" disabled={busy} aria-label={entry.directory ? '打开文件夹 ' + entry.name : '播放 ' + entry.name} onClick={() => (entry.directory ? openFolder(entry) : void play(entry))}>
-              <span className="local-audio-icon" aria-hidden="true">
-                {entry.directory ? <FolderOpen size={20} /> : <Music2 size={20} />}
-              </span>
+      {showExcluded ? (
+        <div className="download-list local-audio-list" aria-label="已排除的文件夹">
+          {excludedEntries.map(entry => (
+            <div key={entry.uri} className="local-audio-entry">
               <span className="download-directory-copy">
                 <strong>{entry.name}</strong>
               </span>
-              <span className="download-directory-action" aria-hidden="true">
-                {entry.directory ? <ChevronRight size={18} /> : <Play size={17} />}
-              </span>
+              <button type="button" className="ui-btn ui-btn-ghost" disabled={busy} aria-label={'恢复显示 ' + entry.name} onClick={() => void updateExclusion(entry, false)}>
+                恢复显示
+              </button>
+            </div>
+          ))}
+          {!excludedEntries.length && <p className="local-audio-empty">没有排除的文件夹</p>}
+        </div>
+      ) : (
+        <div className="download-list local-audio-list" data-selecting={selecting || undefined}>
+          {rows.map(entry => (
+            <div className="local-audio-entry" key={entry.uri}>
+              <button
+                type="button"
+                className="ui-btn download-directory local-audio-row"
+                disabled={busy}
+                aria-label={selecting ? '切换选择 ' + entry.name : (entry.directory ? '打开文件夹 ' : '播放 ') + entry.name}
+                onClick={() => (selecting ? toggle(entry.uri) : entry.directory ? changeLocation(entry.uri) : void play(entry))}
+              >
+                <span className="local-audio-icon" aria-hidden="true">
+                  {entry.directory ? <FolderOpen size={20} /> : <Music2 size={20} />}
+                </span>
+                <span className="download-directory-copy">
+                  <strong>{entry.name}</strong>
+                </span>
+                {!selecting && (
+                  <span className="download-directory-action" aria-hidden="true">
+                    {entry.directory ? <ChevronRight size={18} /> : <Play size={17} />}
+                  </span>
+                )}
+              </button>
+              {(selecting || entry.directory) && (
+                <TrackSelectionSlot selecting={selecting} checked={selected.has(entry.uri)} title={entry.name} onSelect={() => toggle(entry.uri)}>
+                  {entry.directory && (
+                    <button type="button" className="ui-btn ui-btn-ghost local-audio-exclude" disabled={busy} title="排除文件夹" aria-label={'排除文件夹 ' + entry.name} onClick={() => void updateExclusion(entry, true)}>
+                      <EyeOff size={18} />
+                    </button>
+                  )}
+                </TrackSelectionSlot>
+              )}
+            </div>
+          ))}
+          {more && <div ref={tail} className="list-render-tail" />}
+          {more && typeof IntersectionObserver === 'undefined' && (
+            <button type="button" className="ui-btn ui-btn-ghost" onClick={() => manualMore?.()}>
+              显示更多
             </button>
-          </TrackSelectionSlot>
-        ))}
-        {more && <div ref={tail} className="list-render-tail" />}
-        {more && typeof IntersectionObserver === 'undefined' && (
-          <button type="button" className="ui-btn ui-btn-ghost" onClick={() => manualMore?.()}>
-            显示更多
-          </button>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {active && selecting && picked.length > 0 && (
         <FloatingListActions label="本地音乐批量操作">

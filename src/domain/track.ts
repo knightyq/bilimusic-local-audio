@@ -36,4 +36,8 @@ export type Track = {
   recommendationBinding?: RecommendationBindingRef
 }
 
+export function withoutLocalThumbnail(track: Track): Track {
+  return track.source.provider === 'local' && track.coverUrl?.startsWith('data:image/jpeg;base64,') ? {...track, coverUrl: undefined} : track
+}
+
 export const sourceIdentity = (source: TrackSource) => `${source.provider}:${source.bvid}:${source.cid}`

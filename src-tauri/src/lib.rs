@@ -303,6 +303,8 @@ pub fn run() {
             #[cfg(target_os = "android")]
             interface::local_audio::local_audio_browse,
             #[cfg(target_os = "android")]
+            interface::local_audio::local_audio_exclusion,
+            #[cfg(target_os = "android")]
             interface::local_audio::local_audio_register,
             #[cfg(target_os = "android")]
             interface::local_audio::local_audio_record_play,

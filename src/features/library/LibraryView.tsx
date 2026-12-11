@@ -9,7 +9,7 @@ import {accountQueryKey} from '../../services/queryKeys'
 import {accountEpoch} from '../../services/accountScope'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
 import {Heart, Library, ListPlus, Play} from '../../shared/icons'
-import {useEffect, useMemo, useRef, useState} from 'react'
+import {useEffect, useMemo, useRef, useState, type RefObject} from 'react'
 import type {Track} from '../../domain/track'
 import {commandErrorMessage, FAVORITES_PLAYLIST_ID, listLibraryTracks, listPlaylistTracks, listRecentTracks, removeTracksFromPlaylist, reorderPlaylist, toggleStoredFavorite} from '../../services/desktopApi'
 import {createPortal} from 'react-dom'
@@ -48,7 +48,7 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/imported
 
 export type LibraryTab = 'saved' | 'recent' | 'downloads' | 'local'
 const libraryTabs: TabOption<LibraryTab>[] = [{id: 'saved', label: '已收藏'}, {id: 'recent', label: '最近播放'}, {id: 'downloads', label: '下载'}, ...(isAndroid ? [{id: 'local', label: '本地'} as const] : [])]
-export function MusicLibraryView({tab, onTabChange, fill, active = true}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean}) {
+export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<(() => boolean) | null>}) {
   return (
     <div className="music-library">
       <SwipeTabPages
@@ -62,7 +62,7 @@ export function MusicLibraryView({tab, onTabChange, fill, active = true}: {reado
         fill={fill}
         renderPanel={(pane, selected) => {
           const visible = active && selected
-          if (pane === 'local') return <LocalAudioView active={visible} />
+          if (pane === 'local') return <LocalAudioView active={visible} back={localBack} />
           if (pane === 'downloads') return <DownloadsView active={visible} />
           return <LibraryView recent={pane === 'recent'} active={visible} />
         }}

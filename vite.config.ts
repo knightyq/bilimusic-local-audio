@@ -100,7 +100,8 @@ export default defineConfig(({mode}) => {
     define: {
       'import.meta.env.VITE_BILIMUSIC_EDITION': JSON.stringify(mode === 'large-screen' ? 'large-screen' : 'standard'),
       'import.meta.env.VITE_BILIMUSIC_EXTERNAL_PLUGINS': JSON.stringify(externalPlugins ? '1' : '0'),
-      __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')
+      __BILIMUSIC_BUILD_NUMBER__: Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1'),
+      __BILIMUSIC_ANDROID_FIX__: platform === 'android' && mode !== 'large-screen'
     },
     clearScreen: false,
     optimizeDeps: {entries: ['index.html']},

@@ -137,14 +137,38 @@
 .downloads-view .download-list > .download-catalog-row[data-offline-unavailable] .download-copy > strong {color:var(--muted);}
 
 .downloads-view { padding-top:0; }
-.local-audio-view .downloads-toolbar { gap:4px; }
-.local-audio-view .downloads-toolbar > * + * { margin-left:0; }
-.local-audio-view .downloads-toolbar > button { flex-shrink:0; }
+.local-audio-toolbar {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:4px 10px;
+  min-height:44px;
+}
+.local-audio-directory-actions,.local-audio-tools {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  gap:4px;
+}
+.local-audio-directory-actions { flex:1;min-width:180px; }
 .local-audio-view .download-directory-title { flex:1; }
+.local-audio-tools { margin-inline-start:auto; }
+.local-audio-tools:has(.list-search.open) { flex:1 0 100%; }
+.local-audio-tools > .list-search.open { max-width:none; }
+.local-audio-entry {
+  display:flex;
+  align-items:center;
+  min-width:0;
+  gap:4px;
+}
+.local-audio-entry > .track-selection-slot { flex:0 0 38px;align-self:stretch;display:grid;align-items:center; }
+.local-audio-entry .track-selection-checkbox { min-width:38px; }
+.local-audio-exclude { width:36px;min-height:40px;color:var(--muted); }
 .local-audio-view .local-audio-row {
   display:flex;
   justify-content:flex-start;
-  width:100%;
+  flex:1;
+  min-width:0;
   min-height:58px;
   padding:8px 12px;
   text-align:left;

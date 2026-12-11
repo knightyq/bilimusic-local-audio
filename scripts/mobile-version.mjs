@@ -38,6 +38,11 @@ export function mobileVersion(version, build = Number(process.env.BILIMUSIC_BUIL
   if (iosBranch > 9999 || minor > 99 || patch > 99) throw new Error('Version exceeds iOS numeric component limits.')
   return {version, build, nativeVersion: stable, androidVersionCode: code, iosBundleVersion: `${iosBranch}.${patch}.${preview ? iteration : revised ? 49 + build : 99}`, preview}
 }
+export function androidFixVersion(version, build = Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')) {
+  const {nativeVersion} = mobileVersion(version, build)
+  return build > 1 ? nativeVersion + '.' + String(build - 1).padStart(2, '0') : nativeVersion
+}
+
 export async function syncMobileVersion(root = new URL('../', import.meta.url), edition) {
   const info = mobileVersion(JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version)
   for (const [file, platform, field, value] of [

@@ -101,6 +101,7 @@ pub struct LocalAudioTrack {
     pub title: String,
     pub artist: Option<String>,
     pub album: Option<String>,
+    pub cover_url: Option<String>,
     pub duration_seconds: i64,
 }
 
@@ -183,11 +184,11 @@ impl LibraryRepository {
             params![track.id, track.title],
         )?;
         connection.execute(
-            "INSERT INTO tracks(id,source_item_id,title,artist,album,duration_seconds)
-             VALUES(?1,?1,?2,?3,?4,?5)
+            "INSERT INTO tracks(id,source_item_id,title,artist,album,cover_url,duration_seconds)
+             VALUES(?1,?1,?2,?3,?4,?5,?6)
              ON CONFLICT(id) DO UPDATE SET title=excluded.title,artist=excluded.artist,
-               album=excluded.album,duration_seconds=excluded.duration_seconds",
-            params![track.id, track.title, track.artist, track.album, track.duration_seconds],
+               album=excluded.album,cover_url=excluded.cover_url,duration_seconds=excluded.duration_seconds",
+            params![track.id, track.title, track.artist, track.album, track.cover_url, track.duration_seconds],
         )?;
         connection.execute(
             "INSERT INTO local_audio(track_id,path) VALUES(?1,?2)
@@ -811,6 +812,7 @@ mod tests {
             title: "Local song".into(),
             artist: None,
             album: None,
+            cover_url: Some("data:image/jpeg;base64,AQID".into()),
             duration_seconds: 90,
         };
         c.execute("INSERT INTO playlists(id,name) VALUES('mixed','mixed')", [])
@@ -827,6 +829,7 @@ mod tests {
         let tracks = PlaylistRepository::tracks(&c, "mixed").unwrap();
         assert_eq!(tracks[0].provider, "bilibili");
         assert_eq!(tracks[1].provider, "local");
+        assert_eq!(tracks[1].cover_url, audio.cover_url);
         assert_eq!(LibraryRepository::local_audio_uri(&c, &audio.id).unwrap(), audio.uri);
         LibraryRepository::record_local_play(&mut c, &audio.id).unwrap();
         assert_eq!(LibraryRepository::recent(&c, 10).unwrap()[0].id, audio.id);

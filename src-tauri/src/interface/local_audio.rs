@@ -1,8 +1,9 @@
 use super::account::check_account_session;
 use super::error::CommandError;
-use crate::infrastructure::database::Database;
+use crate::infrastructure::database::{Database, account_session};
 use crate::infrastructure::repositories::library::{LibraryRepository, LocalAudioTrack, TrackRecord};
 use crate::infrastructure::repositories::playlists::PlaylistRepository;
+use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, State};
@@ -12,15 +13,32 @@ pub async fn local_audio_browse(
     app: AppHandle,
     parent: Option<String>,
     choose: bool,
+    recursive: Option<bool>,
 ) -> Result<Value, CommandError> {
     let command = if choose {
         "choose_local_audio_directory"
     } else {
         "list_local_audio_directory"
     };
-    tauri_plugin_android_player::local_audio(&app, command, json!({ "parent": parent }))
+    tauri_plugin_android_player::local_audio(&app, command, json!({ "parent": parent, "recursive": recursive.unwrap_or(false) }))
         .await
         .map_err(CommandError::provider)
+}
+
+#[tauri::command]
+pub async fn local_audio_exclusion(
+    app: AppHandle,
+    uri: String,
+    excluded: bool,
+) -> Result<(), CommandError> {
+    tauri_plugin_android_player::local_audio(
+        &app,
+        "set_local_audio_exclusion",
+        json!({ "uri": uri, "excluded": excluded }),
+    )
+    .await
+    .map(|_| ())
+    .map_err(CommandError::provider)
 }
 
 #[derive(Deserialize)]
@@ -75,12 +93,51 @@ pub async fn local_audio_register(
     Ok(registered)
 }
 
+pub(crate) async fn refresh_local_cover(
+    app: &AppHandle,
+    database: &Database,
+    track_id: &str,
+    expected_session: Option<&str>,
+) -> Result<(), CommandError> {
+    let (uri, session) = {
+        let connection = database.0.lock().map_err(CommandError::database)?;
+        if let Some(session) = expected_session {
+            check_account_session(&connection, session)?;
+        }
+        let uri: Option<String> = connection.query_row(
+            "SELECT a.path FROM local_audio a JOIN tracks t ON t.id = a.track_id
+             WHERE t.id = ?1 AND t.cover_url IS NULL AND a.path LIKE 'content://%'",
+            [track_id],
+            |row| row.get(0),
+        ).optional().map_err(CommandError::database)?;
+        (uri, account_session(&connection).map_err(CommandError::database)?)
+    };
+    let Some(uri) = uri else { return Ok(()) };
+    let result = tauri_plugin_android_player::local_audio(
+        app,
+        "local_audio_details",
+        json!({ "selection": [uri] }),
+    ).await.map_err(CommandError::provider)?;
+    let Selection { tracks } = serde_json::from_value(result).map_err(CommandError::provider)?;
+    if let Some(track) = tracks.into_iter().find(|track| track.id == track_id) {
+        let connection = database.0.lock().map_err(CommandError::database)?;
+        check_account_session(&connection, &session)?;
+        connection.execute(
+            "UPDATE tracks SET cover_url = ?2 WHERE id = ?1 AND cover_url IS NULL",
+            rusqlite::params![track_id, track.cover_url],
+        ).map_err(CommandError::database)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
-pub fn local_audio_record_play(
+pub async fn local_audio_record_play(
+    app: AppHandle,
     database: State<'_, Database>,
     track_id: String,
     expected_account_session: String,
 ) -> Result<TrackRecord, CommandError> {
+    let _ = refresh_local_cover(&app, &database, &track_id, Some(&expected_account_session)).await;
     let mut connection = database
         .0
         .lock()

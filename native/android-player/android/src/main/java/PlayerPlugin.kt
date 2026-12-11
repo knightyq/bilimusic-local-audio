@@ -27,6 +27,13 @@ private const val SYSTEM_THEME_EVENT = "system-theme"
 @InvokeArg
 class LocalAudioBrowseArgs {
     var parent: String? = null
+    var recursive: Boolean = false
+}
+
+@InvokeArg
+class LocalAudioExclusionArgs {
+    lateinit var uri: String
+    var excluded: Boolean = false
 }
 
 @InvokeArg
@@ -285,7 +292,13 @@ class PlayerPlugin(
     @Command
     fun list_local_audio_directory(invoke: Invoke) {
         val args = invoke.parseArgs(LocalAudioBrowseArgs::class.java)
-        localAudioOperation(invoke) { localAudioStorage.list(args.parent) }
+        localAudioOperation(invoke) { localAudioStorage.list(args.parent, args.recursive) }
+    }
+
+    @Command
+    fun set_local_audio_exclusion(invoke: Invoke) {
+        val args = invoke.parseArgs(LocalAudioExclusionArgs::class.java)
+        localAudioOperation(invoke) { localAudioStorage.setExcluded(args.uri, args.excluded) }
     }
 
     @Command

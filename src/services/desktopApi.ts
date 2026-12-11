@@ -127,10 +127,11 @@ type PlaybackLoudness = {mode: LoudnessMode; revision: number}
 export const configureLoudnessMode = (mode: LoudnessMode, trackId: string | undefined, revision: number) => invoke<{gainDb: number}>('playback_configure_loudness', {mode, trackId, revision})
 export const getTrackPlaybackPlan = (track: Track, refresh = false, preferOnline = false, offlineOnly = false, loudness?: PlaybackLoudness) =>
   invoke<{url: string; upgradeUrl?: string; loudnessGainDb?: number; source?: DiagnosticSource; requestedQuality?: number; actualQuality?: number; codec?: string}>('track_playback_plan', {trackId: track.id, refresh, preferOnline, ...(offlineOnly ? {offlineOnly} : {}), loudness})
-export type LocalAudioEntry = {uri: string; name: string; directory: boolean}
-type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEntry[]; cancelled?: boolean}
+export type LocalAudioEntry = {uri: string; name: string; directory: boolean; modifiedAt?: number; parent?: string | null}
+type LocalAudioDirectory = {directory?: LocalAudioEntry; entries?: LocalAudioEntry[]; excluded?: LocalAudioEntry[]; cancelled?: boolean}
 
-export const listLocalAudio = (parent?: string, choose = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose})
+export const listLocalAudio = (parent?: string, choose = false, recursive = false) => invoke<LocalAudioDirectory>('local_audio_browse', {parent, choose, recursive})
+export const setLocalAudioExclusion = (uri: string, excluded: boolean) => invoke<void>('local_audio_exclusion', {uri, excluded})
 
 export async function registerLocalAudio(selection: string[], playlistId?: string): Promise<Track[]> {
   const tracks = await scopedInvoke<StoredTrack[]>('local_audio_register', {selection, playlistId})

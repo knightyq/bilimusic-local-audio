@@ -2165,6 +2165,17 @@ class PlaybackService : MediaSessionService() {
             artworkExecutor.submit {
                 val image =
                     runCatching {
+                        if (value.startsWith(LOCAL_COVER_PREFIX)) {
+                            val encoded = value.removePrefix(LOCAL_COVER_PREFIX)
+                            require(encoded.length <= ((LOCAL_COVER_MAX_BYTES + 2) / 3) * 4)
+                            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                            require(bytes.size <= LOCAL_COVER_MAX_BYTES)
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                            require(bounds.outWidth in 1..160 && bounds.outHeight in 1..160)
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            return@runCatching bitmap?.let { Artwork(it, bytes) }
+                        }
                         val url = java.net.URL(value)
                         require(url.protocol == "https" || url.protocol == "http")
                         val connection = url.openConnection() as java.net.HttpURLConnection

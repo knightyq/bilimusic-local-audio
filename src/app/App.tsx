@@ -165,7 +165,9 @@ export function App() {
   })
   useEffect(() => () => cancelCollectionScroll.current?.(), [])
   const [activeNav, setBaseNav] = useState('此刻')
+  const localAudioBack = useRef<(() => boolean) | null>(null)
   const setActiveNav = useCallback((nav: string) => {
+    if (nav === '此刻' && localAudioBack.current?.()) return
     dismissEmbeddedView(false)
     setBaseNav(nav)
   }, [])
@@ -203,7 +205,8 @@ export function App() {
   useEffect(() => {
     const clear = () => {
       resetCollection()
-      setActiveNav('此刻')
+      dismissEmbeddedView(false)
+      setBaseNav('此刻')
       setImportOpen(false)
       setRematchPlaylist(undefined)
       setSleepTimerOpen(false)
@@ -1366,7 +1369,7 @@ export function App() {
               </RetainedStagePage>
             )}
             <RetainedStagePage key={`music:${pageAccount}`} active={musicActive} className={isMobile ? 'library-stage-pager' : undefined}>
-              <MusicLibraryView tab={libraryTab} onTabChange={setLibraryTab} fill={isMobile} active={musicActive} />
+              <MusicLibraryView tab={libraryTab} onTabChange={setLibraryTab} fill={isMobile} active={musicActive} localBack={localAudioBack} />
             </RetainedStagePage>
             <RetainedStagePage key={`creators:${pageAccount}`} active={creatorsActive}>
               <CreatorsView followed onOpen={openCollection} onOpenFolder={openCreatorFolder} />

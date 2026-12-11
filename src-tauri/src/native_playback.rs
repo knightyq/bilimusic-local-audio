@@ -419,6 +419,10 @@ async fn resolve_inner(
             }
         }
     }
+    #[cfg(target_os = "android")]
+    if track["source"]["provider"] == "local" {
+        let _ = crate::interface::local_audio::refresh_local_cover(app, &app.state::<Database>(), &entry_id, expected_session).await;
+    }
     let gate = sync.account_gate.lock().await;
     validate_scope(app, Some(&profile), expected_session, &current)?;
     if track["source"]["provider"] == "bilibili"

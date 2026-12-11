@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mobileVersion, syncMobileVersion} from '../scripts/mobile-version.mjs'
+import {androidFixVersion, mobileVersion, syncMobileVersion} from '../scripts/mobile-version.mjs'
 import {mkdtemp, mkdir, writeFile, readFile, rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -8,6 +8,12 @@ import {pathToFileURL} from 'node:url'
 
 // Historical release fixtures always use the first platform build.
 process.env.BILIMUSIC_BUILD_NUMBER = '1'
+
+test('Bilimusic fix revision .01 upgrades the original test APK', () => {
+  assert.equal(androidFixVersion('0.5.4', 1), '0.5.4')
+  assert.equal(androidFixVersion('0.5.4', 2), '0.5.4.01')
+  assert.equal(mobileVersion('0.5.4', 2).androidVersionCode, 50401)
+})
 test('0.4.0 uses stable platform build numbers and preserves native upgrade order', () => {
   const previous = mobileVersion('0.3.7', 1),
     basic = mobileVersion('0.4.0', 1)

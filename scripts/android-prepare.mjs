@@ -1,5 +1,6 @@
 // Run after `tauri android init`. Keep generated Gradle scaffolding reproducible.
 import {readFile, writeFile, mkdir, cp} from 'node:fs/promises'
+import {androidFixVersion} from './mobile-version.mjs'
 import {editionManifest, withPluginRenderer} from './android-manifest.mjs'
 import {checkAndroidTemplate, jniKeepRules, patchRustWebViewFile} from './android-glue.mjs'
 const generated = new URL('../src-tauri/gen/android/', import.meta.url)
@@ -51,6 +52,13 @@ tasks.matching { it.name.startsWith("compile") && it.name.endsWith("Kotlin") }.c
 }
 `
   )
+}
+if (appPackage === 'app.bilimusic.fix') {
+  const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const versionName = androidFixVersion(version)
+  const source = await readFile(appGradle, 'utf8')
+  const oldHook = /\n\/\/ Bilimusic fix Android display version\nandroid\.defaultConfig\.versionName = "[^"\n]+"\n/g
+  await writeFile(appGradle, source.replace(oldHook, '\n') + '\n// Bilimusic fix Android display version\nandroid.defaultConfig.versionName = ' + JSON.stringify(versionName) + '\n')
 }
 console.log('Android: the Kotlin glue is patched before it compiles.')
 const manifest = new URL('AndroidManifest.xml', base)

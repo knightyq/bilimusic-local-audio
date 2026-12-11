@@ -1,12 +1,14 @@
 import {version} from '../../package.json'
 
 declare const __BILIMUSIC_BUILD_NUMBER__: number
+declare const __BILIMUSIC_ANDROID_FIX__: boolean
 
 export function formatReleaseVersion(release: string, build?: number): string {
   return typeof build === 'number' && Number.isInteger(build) && build > 0 ? `${release}.${build}` : release
 }
 
-export const currentDisplayVersion = formatReleaseVersion(version, typeof __BILIMUSIC_BUILD_NUMBER__ === 'number' ? __BILIMUSIC_BUILD_NUMBER__ : undefined)
+const currentBuild = typeof __BILIMUSIC_BUILD_NUMBER__ === 'number' ? __BILIMUSIC_BUILD_NUMBER__ : undefined
+export const currentDisplayVersion = typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__ && currentBuild ? (currentBuild > 1 ? version + '.' + String(currentBuild - 1).padStart(2, '0') : version) : formatReleaseVersion(version, currentBuild)
 
 const versionPattern = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+)|)(?:\+([0-9A-Za-z.-]+)|)$/
 const identifierPattern = /^[0-9A-Za-z-]+$/

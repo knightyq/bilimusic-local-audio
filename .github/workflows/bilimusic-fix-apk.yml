@@ -6,7 +6,7 @@ on:
       build_number:
         description: Android build number (1–50)
         type: number
-        default: 1
+        default: 2
 
 permissions:
   contents: read
@@ -61,7 +61,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           mapfile -t candidates < <(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f)
           test "${#candidates[@]}" -eq 1
-          version=$(node -p "require('./package.json').version")
+          version=$(node --input-type=module -e "import {androidFixVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(androidFixVersion(JSON.parse(readFileSync('package.json')).version))")
+          code=$(node --input-type=module -e "import {mobileVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(mobileVersion(JSON.parse(readFileSync('package.json')).version).androidVersionCode)")
           mkdir -p dist-apk
           apk="dist-apk/Bilimusic-fix-${version}-arm64.apk"
           "$tools/zipalign" -P 16 -f 4 "${candidates[0]}" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
@@ -71,6 +72,8 @@ jobs:
 
           badging=$("$tools/aapt" dump badging "$apk")
           grep -Fq "package: name='app.bilimusic.fix'" <<< "$badging"
+          grep -Fq "versionName='$version'" <<< "$badging"
+          grep -Fq "versionCode='$code'" <<< "$badging"
           grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
           grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
           sha256sum "$apk"

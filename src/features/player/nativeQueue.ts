@@ -1,7 +1,7 @@
 import {invoke} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
 import type {PlayNextEntry} from '../../domain/playNext'
-import type {Track} from '../../domain/track'
+import {withoutLocalThumbnail, type Track} from '../../domain/track'
 import type {ResumeThreshold} from './resumePolicy'
 import {sourceTrack} from '../../domain/importedPresentation'
 
@@ -13,7 +13,7 @@ export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, s
   const accountSession = await invoke<string>('account_session')
   if (epoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
   return {
-    tracks: tracks.map(sourceTrack),
+    tracks: tracks.map(track => withoutLocalThumbnail(sourceTrack(track))),
     entryOrder: source?.entryOrder ?? tracks.map(t => t.id),
     entryOrigins: source?.entryOrigins ?? {},
     ...(source?.playNextEntries?.length ? {playNextEntries: source.playNextEntries} : {}),
