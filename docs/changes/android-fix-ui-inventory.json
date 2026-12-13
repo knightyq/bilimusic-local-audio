@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["android"],
+  "summary": "将 Android 修改版的本地音乐和播放效果登记到界面检查清单。",
+  "detail": "对白色频谱装饰和固定示例插画记录精确的主题例外，不修改应用行为。"
+}

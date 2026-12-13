@@ -450,6 +450,7 @@
       "src/features/library/LinkedFolderView.tsx": "overlay",
       "src/features/library/LinkedMatchControls.tsx": "component",
       "src/features/library/LinkedSelectionActions.tsx": "overlay",
+      "src/features/library/LocalAudioView.tsx": "overlay",
       "src/features/library/MetadataDialog.tsx": "overlay",
       "src/features/library/MobilePartsContent.tsx": "component",
       "src/features/library/MobilePartsPage.tsx": "component",
@@ -514,6 +515,7 @@
       "src/features/lyrics/LyricsChooser.tsx": "overlay",
       "src/features/lyrics/LyricsView.tsx": "overlay",
       "src/features/lyrics/MobilePlaybackRate.tsx": "overlay",
+      "src/features/lyrics/PlaybackCoverWave.tsx": "component",
       "src/features/lyrics/PlaybackSettings.tsx": "component",
       "src/features/lyrics/ScrollingTrackTitle.tsx": "component",
       "src/features/lyrics/SyncedVideo.tsx": "component",
@@ -522,7 +524,8 @@
       "src/features/lyrics/WordLyric.tsx": "component",
       "src/features/lyrics/appleLyricMotion.ts": "dynamic",
       "src/features/lyrics/lyric-match-actions.css": "styles",
-      "src/features/lyrics/lyrics-backdrop.css": "styles"
+      "src/features/lyrics/lyrics-backdrop.css": "styles",
+      "src/features/lyrics/playback-cover-wave.css": "styles"
     },
     "behavior": "逐字播放和媒体背景跟随播放时钟",
     "regression": [
@@ -840,10 +843,12 @@
       "src/features/settings/ListeningArtwork.tsx": "component",
       "src/features/settings/ListeningBars.tsx": "component",
       "src/features/settings/ListeningStatistics.tsx": "overlay",
+      "src/features/settings/LocalAudioSettings.tsx": "component",
       "src/features/settings/LocalDataSettings.tsx": "overlay",
       "src/features/settings/LoudnessSettings.tsx": "component",
       "src/features/settings/MyView.tsx": "component",
       "src/features/settings/PlaybackCacheSettings.tsx": "overlay",
+      "src/features/settings/PlaybackEffectSettings.tsx": "component",
       "src/features/settings/PluginAppearanceDisclosure.tsx": "component",
       "src/features/settings/PluginBlobSettings.tsx": "overlay",
       "src/features/settings/PluginConfiguration.tsx": "component",
@@ -869,6 +874,7 @@
       "src/features/settings/extensions-settings.css": "styles",
       "src/features/settings/feedback-settings.css": "styles",
       "src/features/settings/local-data.css": "styles",
+      "src/features/settings/playback-effect-settings.css": "styles",
       "src/features/settings/plugin-blob-settings.css": "styles",
       "src/features/settings/plugin-settings.css": "styles",
       "src/features/settings/text-size-settings.css": "styles",
@@ -877,7 +883,8 @@
     "behavior": "行表单与悬浮歌词选项按可用宽度换行",
     "regression": [
       "tests/settings-rows.test.mjs",
-      "tests/floating-lyrics-settings-layout.test.mjs"
+      "tests/floating-lyrics-settings-layout.test.mjs",
+      "tests/playback-effects.test.mjs"
     ]
   },
   {

@@ -1938,5 +1938,10 @@
   ["src/styles/global.css","global-selector",":root","--type-control","var(--text-13)","公共控件令牌，按布局和减少动效偏好生效"],
   ["src/styles/global.css","global-selector",":root[data-layout=\"mobile\"], :root[data-layout=\"large\"]","--control-height","var(--control-touch)","公共控件令牌，按布局和减少动效偏好生效"],
   ["src/styles/global.css","global-selector","@media (prefers-reduced-motion:reduce) > :root","--motion-feedback","0ms","公共控件令牌，按布局和减少动效偏好生效"],
-  ["src/styles/global.css","global-selector","@media (prefers-reduced-motion:reduce) > :root","--motion-panel","0ms","公共控件令牌，按布局和减少动效偏好生效"]
+  ["src/styles/global.css","global-selector","@media (prefers-reduced-motion:reduce) > :root","--motion-panel","0ms","公共控件令牌，按布局和减少动效偏好生效"],
+  ["src/features/lyrics/playback-cover-wave.css","theme-color",".playback-cover-wave path","stroke","#fff","Android 修改版频谱在所有主题下保持白色"],
+  ["src/features/lyrics/playback-cover-wave.css","theme-color",".playback-cover-particles","fill","#fff","Android 修改版频谱逸散白点保持白色"],
+  ["src/features/settings/playback-effect-settings.css","theme-color",".playback-effect-art","background","radial-gradient(circle at 48% 12%, #e8d18e 0 23%, transparent 23.5%), linear-gradient(17deg, #1e3f51 0 25%, transparent 25.5%), linear-gradient(#235673 45%, #ef8055 45%)","播放效果缩略图的固定示例封面色彩"],
+  ["src/features/settings/playback-effect-settings.css","theme-color",".playback-effect-spectrum","color","#fff","缩略图中的示例频谱保持与实际频谱一致的白色"],
+  ["src/features/settings/playback-effect-settings.css","theme-color",".playback-effect-thumbnail:is([data-effect=\"default\"], [data-effect=\"glow\"], [data-effect=\"rhythm\"]) .playback-effect-colors","background","radial-gradient(ellipse at 36% 36%, #2a829d80, transparent 35%), radial-gradient(ellipse at 62% 67%, #dc784c80, transparent 35%)","示例封面衍生色彩展示背景动效，不用于控件外观"]
 ]
