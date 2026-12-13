@@ -24,8 +24,7 @@ let createdPlaylist
 let createdFromFolder
 let editedTrack
 let createAttempts = 0
-const matchRequests = []
-const matchedCover = 'data:image/jpeg;base64,AQ=='
+const savedCover = 'https://example.com/saved-cover.jpg'
 const localTrack = {
   id: 'local:android:song',
   bvid: 'local:android:song',
@@ -96,16 +95,9 @@ window.__TAURI_INTERNALS__ = {
       if (args.uri === song.uri) return {id: localTrack.id, title: editedTrack?.title, artist: editedTrack?.artist}
       return {}
     }
-    if (command === 'local_audio_match_cover') {
-      assert.equal(args.expectedAccountSession, 'test-session')
-      matchRequests.push([args.uri, args.missingOnly])
-      if (args.uri !== song.uri) return {status: args.uri === nextSong.uri && args.missingOnly ? 'existing' : 'not-found'}
-      if (args.missingOnly) return {status: 'existing'}
-      return {status: 'matched', track: {...localTrack, ...editedTrack, coverUrl: matchedCover}}
-    }
     if (command === 'library_update_metadata') {
       assert.equal(args.trackId, localTrack.id)
-      editedTrack = {...localTrack, title: args.patch.title, artist: args.patch.artist}
+      editedTrack = {...localTrack, title: args.patch.title, artist: args.patch.artist, coverUrl: args.patch.coverUrl}
       return editedTrack
     }
     if (command === 'playlists_list')
@@ -210,6 +202,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   fireEvent.click(await view.findByRole('button', {name: '打开文件夹 专辑'}))
   await view.findByRole('heading', {name: '专辑'})
   await settings.findByRole('button', {name: '更换目录'})
+  assert.equal(settings.queryByText('为本地音乐补充封面'), null)
   fireEvent.click(settings.getByRole('button', {name: '已排除文件夹'}))
   await settings.findByRole('dialog', {name: '已排除文件夹'})
   act(() => assert.equal(dispatchBack(), true))
@@ -241,7 +234,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.equal(registered.length, registrationCount)
 
   const songMenu = await openMenu('歌曲 2.mp3')
-  assert.deepEqual(songMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['多选', '播放', '下一首播放', '收藏到歌单…', '重新匹配封面', '编辑歌曲信息'])
+  assert.deepEqual(songMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['多选', '播放', '下一首播放', '收藏到歌单…', '编辑歌曲信息'])
   fireEvent.click(songMenu.getByRole('menuitem', {name: '下一首播放'}))
   await waitFor(() => assert.deepEqual(nextUp, [localTrack.id]))
   fireEvent.click((await openMenu('歌曲 2.mp3')).getByRole('menuitem', {name: '收藏到歌单…'}))
@@ -278,20 +271,11 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   const editor = within(await view.findByRole('dialog', {name: '编辑歌曲信息'}))
   fireEvent.change(editor.getByRole('textbox', {name: '歌曲名'}), {target: {value: '改名后的歌曲'}})
   fireEvent.change(editor.getByRole('textbox', {name: '歌手'}), {target: {value: '本地歌手'}})
+  fireEvent.change(editor.getByRole('textbox', {name: '封面地址'}), {target: {value: savedCover}})
   fireEvent.click(editor.getByRole('button', {name: '保存修改'}))
   await view.findByRole('button', {name: '播放 改名后的歌曲'})
-  fireEvent.click((await openMenu('改名后的歌曲')).getByRole('menuitem', {name: '重新匹配封面'}))
-  await view.findByText(/匹配完成：找到 1 首/)
-  assert.equal(button('播放 改名后的歌曲').querySelector('img')?.getAttribute('src'), matchedCover)
-  assert.deepEqual(matchRequests.splice(0), [[song.uri, false]])
-  fireEvent.click((await openMenu('改名后的歌曲')).getByRole('menuitem', {name: '多选'}))
-  fireEvent.click(button('匹配图片'))
-  await view.findByText(/匹配完成：找到 1 首/)
-  assert.deepEqual(matchRequests.splice(0), [[song.uri, false]])
-  fireEvent.click(settings.getByRole('button', {name: '开始补图'}))
-  await settings.findByText(/匹配完成：找到 0 首，跳过 2 首，未匹配 1 首/)
-  assert.deepEqual(matchRequests.splice(0), [[rootSong.uri, true], [song.uri, true], [nextSong.uri, true]])
   assert.ok(view.getByText('本地歌手'))
+  assert.equal(button('播放 改名后的歌曲').querySelector('img')?.getAttribute('src'), savedCover)
   fireEvent.click(button('关闭列表搜索'))
   fireEvent.click((await openMenu(folder.name)).getByRole('menuitem', {name: '隐藏文件夹'}))
   await waitFor(() => assert.ok(!view.queryByRole('button', {name: '打开文件夹 专辑'})))
@@ -312,7 +296,9 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.equal(view.getByRole('checkbox', {name: '选择 专辑'}).checked, false)
   fireEvent.click(view.getByRole('checkbox', {name: '选择 专辑'}))
   fireEvent.click(view.getByRole('checkbox', {name: '选择 根目录.mp3'}))
-  fireEvent.click(within(view.getByRole('group', {name: '本地音乐批量操作'})).getByRole('button', {name: '加入歌单'}))
+  const actions = within(view.getByRole('group', {name: '本地音乐批量操作'}))
+  assert.equal(actions.queryByRole('button', {name: '匹配图片'}), null)
+  fireEvent.click(actions.getByRole('button', {name: '加入歌单'}))
   const selection = useTrackActions.getState().adding
   assert.deepEqual(selection.localFiles, [folder.uri, rootSong.uri])
   assert.deepEqual(playlistCapabilities(selection, {}), {local: true, linked: false})

@@ -309,7 +309,6 @@ pub fn run() {
             #[cfg(target_os = "android")]
             interface::local_audio::local_audio_register,
             #[cfg(target_os = "android")]
-            interface::local_cover::local_audio_match_cover,
             #[cfg(target_os = "android")]
             interface::local_audio::local_audio_record_play,
             interface::commands::library_save_track,

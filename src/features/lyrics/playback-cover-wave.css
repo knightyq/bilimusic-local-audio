@@ -29,6 +29,9 @@
   overflow: visible;
   filter: drop-shadow(0 0 2px #0009);
 }
+/* theme-white: the decorative audio spectrum stays white in both themes. */
 .playback-cover-wave path { fill: none; stroke: #fff; stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.playback-cover-wave .playback-cover-rays { stroke-width: 0.85; stroke-opacity: 0.38; stroke-linecap: round; }
+.playback-cover-particles { fill: #fff; }
 @keyframes playback-cover-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .playback-cover-disc { animation: none; } }

@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ArrowLeft, ArrowUpDown, CalendarDays, Check, EyeOff, FolderOpen, FolderPlus, Image as ImageIcon, ListChecks, ListMusic, MoreHorizontal, Pencil, Play, Type} from '../../shared/icons'
+import {ArrowLeft, ArrowUpDown, CalendarDays, Check, EyeOff, FolderOpen, FolderPlus, ListChecks, ListMusic, MoreHorizontal, Pencil, Play, Type} from '../../shared/icons'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {Artwork} from '../../shared/Artwork'
 import {FloatingListAction, FloatingListActions} from '../../shared/FloatingListActions'
@@ -16,7 +16,7 @@ import {chooseLocalAudioPlaylist} from './trackActionStore'
 import {MetadataDialog} from './MetadataDialog'
 import {TrackSelectionSlot, TrackSelectionToolbar} from './TrackSelectionToolbar'
 
-import {localAudioPresentationKey as presentationKey, matchLocalCovers, stopLocalCoverMatching, useLocalCoverMatching} from './localCoverMatching'
+const presentationKey = (entry: LocalAudioEntry) => accountQueryKey('local-audio-thumbnail', entry.uri, entry.modifiedAt)
 const collator = new Intl.Collator('zh-CN', {numeric: true, sensitivity: 'base'})
 type SortField = 'name' | 'modifiedAt'
 type Sort = {field: SortField; descending: boolean}
@@ -160,7 +160,6 @@ export function LocalAudioView({active, back, rootRevision = 0}: {
   const [editing, setEditing] = useState<{entry: LocalAudioEntry; track: Track}>()
   const [playFolder] = useState(createLocalFolderPlayback)
   const operation = useRef(0)
-  const coverMatching = useLocalCoverMatching()
   const appliedRootRevision = useRef(rootRevision)
   const searching = Boolean(filter.trim())
   const recursive = searching && !parent
@@ -334,7 +333,6 @@ export function LocalAudioView({active, back, rootRevision = 0}: {
         })
       }},
       {label: '收藏到歌单…', icon: <FolderPlus size={15} />, run: () => chooseLocalAudioPlaylist([entry.uri])},
-      ...(!coverMatching.busy ? [{label: '重新匹配封面', icon: <ImageIcon size={15} />, run: () => void matchLocalCovers(client, [entry])}] : []),
       {label: '编辑歌曲信息', icon: <Pencil size={15} />, run: () => void withSong(entry, track => setEditing({entry, track}))}
     ]
   }
@@ -390,12 +388,6 @@ export function LocalAudioView({active, back, rootRevision = 0}: {
       )}
       {loading && <p role="status">正在读取音乐文件夹…</p>}
       {notice && <p role="status" className="local-audio-empty">{notice}</p>}
-      {coverMatching.scope === 'library' && coverMatching.message && (
-        <div className="local-audio-cover-matching">
-          <p role={coverMatching.failed ? 'alert' : 'status'}>{coverMatching.message}</p>
-          {coverMatching.busy && <button type="button" className="ui-btn ui-btn-ghost" disabled={coverMatching.stopping} onClick={stopLocalCoverMatching}>停止匹配</button>}
-        </div>
-      )}
       {!loading && !folder && <p className="local-audio-empty">在「我的 → 功能」中选择音乐文件夹</p>}
       {folder && result.isSuccess && !entries.length && <p className="local-audio-empty">{searching ? '没有匹配的音乐' : '此文件夹没有可显示的音乐'}</p>}
 
@@ -425,7 +417,6 @@ export function LocalAudioView({active, back, rootRevision = 0}: {
       {active && selecting && picked.length > 0 && (
         <FloatingListActions label="本地音乐批量操作">
           <FloatingListAction label="加入歌单" short="加歌单" icon={<FolderPlus />} onClick={() => chooseLocalAudioPlaylist(picked.map(entry => entry.uri))} />
-          <FloatingListAction label="匹配图片" short="匹配图片" icon={<ImageIcon />} disabled={coverMatching.busy || picked.every(entry => entry.directory)} onClick={() => void matchLocalCovers(client, picked)} />
         </FloatingListActions>
       )}
       {active && editing && (
