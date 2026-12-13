@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 tools/android-widget/mk-density.py 生成（scale=1.46、后缀 _roomy）。
+     尺寸改 values/dimens.xml、布局改 widget_music_2x2.xml，然后重新生成，别直接改这个文件。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:id="@+id/widget_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_card"
+        android:padding="@dimen/widget_pad_roomy"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/widget_cover"
+            android:layout_width="@dimen/widget_cover_size_2x2_roomy"
+            android:layout_height="@dimen/widget_cover_size_2x2_roomy"
+            android:layout_marginStart="@dimen/widget_cover_inset_2x2_roomy"
+            android:layout_marginTop="@dimen/widget_cover_inset_2x2_roomy"
+            android:background="@drawable/widget_cover"
+            android:translationX="@dimen/widget_cover_2x2_shift_x_roomy"
+            android:translationY="@dimen/widget_cover_2x2_shift_y_roomy"
+            android:clipToOutline="true"
+            android:contentDescription="@string/widget_cover"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_widget_cover_placeholder" />
+
+        <TextView
+            android:id="@+id/widget_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/widget_title_margin_start_roomy"
+            android:layout_marginTop="@dimen/widget_title_margin_top_roomy"
+            android:layout_marginEnd="@dimen/widget_title_margin_end_roomy"
+            android:ellipsize="end"
+            android:translationX="@dimen/widget_title_2x2_shift_x_roomy"
+            android:translationY="@dimen/widget_title_2x2_shift_y_roomy"
+            android:maxLines="1"
+            android:text="@string/widget_idle_title"
+            android:textColor="@color/widget_text"
+            android:textSize="@dimen/widget_title_2x2_roomy"
+            android:textStyle="bold" />
+
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/widget_button_height_roomy"
+            android:layout_marginBottom="@dimen/widget_row_margin_bottom_2x2_roomy"
+            android:orientation="horizontal"
+            android:translationX="@dimen/widget_row_2x2_shift_x_roomy"
+            android:translationY="@dimen/widget_row_2x2_shift_y_roomy">
+
+            <ImageView
+                android:id="@+id/widget_previous"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_previous"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_previous" />
+
+            <ImageView
+                android:id="@+id/widget_toggle"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_play"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_play" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_next"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_next" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_heart"
+        android:layout_width="@dimen/widget_side_button_height_2x4_roomy"
+        android:layout_height="@dimen/widget_side_button_height_2x4_roomy"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="@dimen/widget_heart_margin_top_2x2_roomy"
+        android:layout_marginEnd="@dimen/widget_heart_margin_end_2x2_roomy"
+        android:alpha="0.6"
+        android:contentDescription="@string/widget_favorite"
+        android:padding="@dimen/widget_button_padding_roomy"
+        android:src="@drawable/ic_widget_heart" />
+</FrameLayout>

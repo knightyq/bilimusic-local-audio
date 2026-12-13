@@ -1,6 +1,6 @@
 import {LoaderCircle, Plus, Trash2} from '../../shared/icons'
 import {useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent} from 'react'
-import {MAX_COMMENT_CHAPTERS, MAX_COMMENT_CHAPTER_TITLE, parseChapterTime, type CommentChapterCandidate, type CommentChapter} from '../../domain/commentChapters'
+import {chapterAdditions, type ChapterSource, MAX_COMMENT_CHAPTERS, MAX_COMMENT_CHAPTER_TITLE, parseChapterTime, type CommentChapterCandidate, type CommentChapter} from '../../domain/commentChapters'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {formatDuration} from '../../shared/time'
 
@@ -14,12 +14,14 @@ const toChapterTime = (startMs: number) => {
 
 export function ChapterEditor({
   initialChapters,
+  mergeSources = [],
   durationSeconds,
   sourceAuthor,
   onSave,
   onCancel,
   isCurrent
 }: {
+  readonly mergeSources?: readonly ChapterSource[]
   readonly initialChapters: readonly CommentChapterCandidate[]
   readonly durationSeconds: number
   readonly sourceAuthor?: string
@@ -55,6 +57,28 @@ export function ChapterEditor({
     addedId.current = id
     setRows(current => [...current, {id, time: '', title: ''}])
     setError('')
+  }
+
+  const [merged, setMerged] = useState(new Set<ChapterSource>())
+  const [notice, setNotice] = useState('')
+  const merge = (source: ChapterSource) => {
+    const current = rows.map(row => ({startMs: parseChapterTime(row.time) ?? -1, title: row.title.trim()}))
+    if (current.some(row => row.startMs < 0 || !row.title)) {
+      setError('请先填完当前章节的时间和标题')
+      return
+    }
+    const {additions, conflicts} = chapterAdditions(current, source.rows)
+    if (rows.length + additions.length > MAX_COMMENT_CHAPTERS) {
+      setError(`合并后超过 ${MAX_COMMENT_CHAPTERS} 段，请先精简章节`)
+      return
+    }
+    if (additions.length) {
+      const added = additions.map(({startMs, ...row}) => ({...row, id: nextId.current++, time: toChapterTime(startMs)}))
+      setRows([...rows, ...added].sort((a, b) => parseChapterTime(a.time)! - parseChapterTime(b.time)!))
+    }
+    setError('')
+    setMerged(previous => new Set([...previous, source]))
+    setNotice(`新增 ${additions.length} 段，共 ${rows.length + additions.length} 段` + (conflicts ? ` · ${conflicts} 处同一时间保留当前标题` : ''))
   }
 
   const submit = async (event: SyntheticEvent) => {
@@ -105,6 +129,20 @@ export function ChapterEditor({
         <span>章节标题</span>
       </div>
       <div className="chapter-edit-scroll">
+        {mergeSources.length > 0 && (
+          <div className="chapter-merge">
+            {mergeSources.map((source, i) => (
+              <button key={i} className="ui-btn ui-btn-ghost" type="button" disabled={busy || merged.has(source)} onClick={() => merge(source)}>
+                <span>
+                  {source.label} · {source.rows.length} 段 · {toChapterTime(source.rows[0].startMs)} {source.rows[0].title}
+                </span>
+                <strong>{merged.has(source) ? '已合并' : '合并'}</strong>
+              </button>
+            ))}
+            {notice && <small role="status">{notice}</small>}
+            {mergeSources.some(s => s.saved && !merged.has(s)) && <small>直接保存将替换已保存的章节</small>}
+          </div>
+        )}
         {rows.map(({id, title, time, author}, index) => (
           <div className="chapter-edit-row" key={id}>
             <input className="chapter-edit-time" type="text" spellCheck={false} autoComplete="off" value={time} disabled={busy} ref={id === addedId.current ? focusAdded : undefined} onChange={event => change(id, 'time', event.target.value)} placeholder="0:00" aria-label={`第 ${index + 1} 段起点`} />

@@ -1,6 +1,115 @@
 .stage-scroll.embedded-extension-view {
+  position: relative;
   padding: 0;
   overflow: hidden;
+  background-color: var(--base);
+}
+
+.embedded-extension-skeleton {
+  --embedded-skeleton-fill: var(--panel-raised);
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  height: 100%;
+  padding: 24px;
+  overflow: hidden;
+}
+
+@supports (color: color-mix(in srgb, white, black)) {
+  .embedded-extension-skeleton {
+    --embedded-skeleton-fill: color-mix(in srgb, var(--ink) 8%, var(--base));
+  }
+}
+
+.embedded-extension-skeleton-hero,
+.embedded-extension-skeleton-art,
+.embedded-extension-skeleton-lines > span {
+  background: var(--embedded-skeleton-fill);
+}
+
+.embedded-extension-skeleton-hero {
+  height: 132px;
+  border-radius: 16px;
+}
+
+.embedded-extension-skeleton-row {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.embedded-extension-skeleton-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.embedded-extension-skeleton-lines {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.embedded-extension-skeleton-lines > span {
+  height: 11px;
+  border-radius: 5px;
+}
+
+.embedded-extension-skeleton-lines > span:last-child {
+  width: 32%;
+  height: 8px;
+}
+
+.embedded-extension-skeleton[data-variant="list"] .embedded-extension-skeleton-hero {
+  height: 24px;
+  width: 48%;
+}
+
+.embedded-extension-skeleton[data-variant="detail"] .embedded-extension-skeleton-hero {
+  height: 196px;
+}
+
+.embedded-extension-skeleton[data-variant="grid"] {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 720px) {
+  .embedded-extension-skeleton[data-variant="grid"] {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.embedded-extension-skeleton[data-variant="grid"] .embedded-extension-skeleton-hero {
+  grid-column: 1 / -1;
+  height: 24px;
+}
+
+.embedded-extension-skeleton[data-variant="grid"] .embedded-extension-skeleton-row {
+  grid-template-columns: 1fr;
+  min-width: 0;
+}
+
+.embedded-extension-skeleton[data-variant="grid"] .embedded-extension-skeleton-art {
+  width: 100%;
+  height: 112px;
+}
+
+.embedded-extension-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.embedded-extension-error > * {
+  margin: 6px;
+}
+
+.embedded-extension-error p {
+  width: 100%;
+  text-align: center;
 }
 
 .embedded-extension-heading {

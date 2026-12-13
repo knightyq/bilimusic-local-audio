@@ -1,0 +1,6 @@
+{
+  "kind": "added",
+  "platforms": ["all"],
+  "summary": "@bilimusic/plugin-ui 增加组件命名导出与懒 DOM 初始化。",
+  "detail": "#165 保留包根入口的 Models 类型导出。每个标准组件都有规范名 displayName 和 Symbol.for('bilimusic.host-component') 标记，构建期无需依赖 Function.name；导入模块不再创建 DOM，首次 element()/defineView() 才初始化 Remote DOM。包改由 src/*.mts 经 tsc 构建，版本升至 1.1.0，manifest components 契约不变。"
+}

@@ -106,6 +106,19 @@ jobs:
             native/android-player/android/build/test-results/test*UnitTest/*.xml
             native/android-player/android/build/reports/lyric-previews/*.png
           if-no-files-found: error
+      - name: Build both large-screen ABIs alongside the phone APK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          rustup target add armv7-linux-androideabi
+          npm run android:large-screen
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: BiliMusic-Android-large-screen-unsigned
+          path: |
+            artifacts/BiliMusic-*-Android-LargeScreen/*.apk
+            artifacts/build/large-screen/source/universal/dist-large-screen/frontend-build.json
+          if-no-files-found: error
       - name: Upload failed native test diagnostics
         if: failure()
         uses: actions/upload-artifact@v6

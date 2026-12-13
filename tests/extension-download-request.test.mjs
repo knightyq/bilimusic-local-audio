@@ -8,6 +8,7 @@ const stubs = {
   './music': "export const queueNextFromWorkspace = () => null; export const musicHandlers = {'catalog.resolve': (...args) => globalThis.testPluginDownload.resolve(...args)}",
   './library': "export const playlistInfo = null; export const pluginPlaylistTracks = null; export const libraryHandlers = {'downloads.request': (...args) => globalThis.testPluginDownload.download(...args)}",
   './context': `
+    export const artworkScope = null
     export const failure = (code, message) => { throw Object.assign(new Error(message), {code}) }
     export const requireAction = call => { if (!call.context.userInitiated) failure('permission_denied', 'Requires activation') }
     export const checkCall = call => { if (call.signal.aborted) failure('cancelled', 'Cancelled') }

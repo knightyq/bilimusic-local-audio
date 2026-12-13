@@ -1,0 +1,167 @@
+.plugin-blob-rows {
+  display: grid;
+  grid-gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plugin-blob-rows > li {
+  display: grid;
+  grid-template-columns: 1fr 9.5rem;
+  grid-gap: 10px 14px;
+  align-items: center;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--base);
+}
+.plugin-blob-copy {
+  display: grid;
+  grid-gap: 4px;
+  min-width: 0;
+}
+.plugin-blob-copy strong {
+  overflow-wrap: anywhere;
+  font-size: var(--text-11);
+}
+.plugin-blob-copy small {
+  color: var(--muted);
+  font-size: var(--text-10);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.plugin-blob-copy progress {
+  width: 100%;
+  height: 5px;
+  margin: 2px 0 0;
+  appearance: none;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--line);
+}
+.plugin-blob-copy progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.plugin-blob-copy progress::-webkit-progress-value {
+  background: var(--cyan);
+  border-radius: 3px;
+}
+.plugin-blob-copy progress::-moz-progress-bar {
+  background: var(--cyan);
+}
+.plugin-blob-clear,
+.plugin-blob-diagnostics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.plugin-blob-clear > .ui-btn,
+.plugin-blob-diagnostics > .ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.plugin-blob-clear > .ui-btn svg,
+.plugin-blob-diagnostics > .ui-btn svg {
+  margin-right: 7px;
+}
+.plugin-blob-diagnostics:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.plugin-blob-message {
+  margin: 12px 0 0;
+}
+.plugin-blob-diagnostics small,
+.plugin-blob-message {
+  color: var(--muted);
+  font-size: var(--text-10);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .plugin-blob-rows > li {
+    grid-template-columns: 1fr;
+  }
+  .plugin-blob-clear,
+  .plugin-blob-diagnostics {
+    grid-template-columns: 1fr;
+  }
+  .plugin-blob-clear > .ui-btn,
+  .plugin-blob-diagnostics > .ui-btn {
+    width: 100%;
+  }
+}
+:root[data-layout='large'] .plugin-blob-rows > li {
+  grid-template-columns: 1fr 16rem;
+  grid-gap: 14px 20px;
+  padding: 16px;
+}
+:root[data-layout='large'] .plugin-blob-copy strong {
+  font-size: var(--text-rem-1);
+}
+:root[data-layout='large'] .plugin-blob-copy small,
+:root[data-layout='large'] .plugin-blob-diagnostics small,
+:root[data-layout='large'] .plugin-blob-message {
+  font-size: var(--text-rem-0-9);
+}
+:root[data-layout='large'] .plugin-blob-copy progress {
+  height: 7px;
+}
+:root[data-layout='large'] .plugin-blob-clear,
+:root[data-layout='large'] .plugin-blob-diagnostics {
+  grid-template-columns: 1fr auto;
+}
+:root[data-layout='large'] .plugin-blob-clear > .ui-btn,
+:root[data-layout='large'] .plugin-blob-diagnostics > .ui-btn {
+  min-height: var(--large-target);
+  font-size: var(--text-rem-0-95);
+}
+
+.plugin-blob-location {
+  display: grid;
+  grid-gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.plugin-blob-location-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-gap: 10px;
+  align-items: start;
+}
+
+.plugin-blob-location-head > svg {
+  margin-top: 2px;
+  color: var(--cyan);
+}
+
+.plugin-blob-path {
+  display: block;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  color: var(--muted);
+}
+
+.plugin-blob-location-actions {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-gap: 10px;
+  justify-content: start;
+  align-items: center;
+}
+
+@media (max-width: 560px) {
+  .plugin-blob-location-actions {
+    grid-template-columns: 1fr;
+  }
+}

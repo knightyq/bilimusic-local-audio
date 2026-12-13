@@ -5,6 +5,7 @@ use rusqlite::{
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SaveLyricsInput {
     #[serde(default = "default_provider")]
@@ -18,6 +19,7 @@ fn default_provider() -> String {
     "lrclib".into()
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LyricBiasSource {
@@ -60,6 +62,7 @@ impl FromSql for LyricBiasSource {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct StoredLyrics {
     pub track_id: String,

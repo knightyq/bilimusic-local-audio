@@ -93,7 +93,7 @@ class DeploymentTests(unittest.TestCase):
 
     def test_remote_error_summary_uses_only_known_safe_messages(self):
         for message in ('Candidate container has unsupported host settings',
-                        'public health check failed for /api/v1/updater',
+                        'public health check failed for /api/updater',
                         'Website cutover failed; rollback verified'):
             self.assertEqual(website.safe_remote_error(message), message)
             self.assertEqual(website.safe_remote_error(message + ' /opt/private'), website.REMOTE_FAILURE)
@@ -156,9 +156,15 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(health.call_args_list, [call('new', expected), call('old', expected)])
         marker.assert_not_called()
 
+    def test_empty_updater_only_expected_when_suspended(self):
+        path = '/api/updater'
+        website.validate_response(path, Mock(status=204), {path: {'platforms': {}}})
+        with self.assertRaises(website.DeploymentError):
+            website.validate_response(path, Mock(status=204), {path: {'platforms': {'darwin-aarch64': {}}}})
+
     def test_health_rejects_stale_manifest_and_unavailable_stats(self):
         response = Mock(status=200)
-        path = '/api/v1/releases'
+        path = '/api/releases'
         live = {'version': '1.0.0', 'platforms': [{'id': 'fixture'}]}
         with patch.object(json, 'load', return_value=live):
             website.validate_response(path, response, {path: live})

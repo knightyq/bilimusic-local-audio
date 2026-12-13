@@ -125,7 +125,7 @@ export function LargeTrackActions({
     setBusy(true)
     try {
       const saved = await prepareEditableTrack(track, current)
-      if (saved && current()) setEditor({track: saved, lyrics})
+      if (saved && current()) setEditor({track: lyrics ? saved : {...saved, importedEntry: track.importedEntry}, lyrics})
     } catch (cause) {
       if (current()) setError(commandErrorMessage(cause))
     } finally {
@@ -143,8 +143,8 @@ export function LargeTrackActions({
           for (const key of ['library', 'home-recent', 'playlists']) void client.invalidateQueries({queryKey: accountQueryKey(key)})
           onClose()
         }}
-        renderDialog={body => (
-          <LargeDialog title="编辑歌曲信息" className="large-metadata-editor" onClose={onClose}>
+        renderDialog={(body, closeEditor) => (
+          <LargeDialog title="编辑歌曲信息" className="large-metadata-editor" onClose={closeEditor}>
             {body}
           </LargeDialog>
         )}

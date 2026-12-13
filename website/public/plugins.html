@@ -8,7 +8,7 @@
   <title>插件市场 · BiliMusic</title>
   <link rel="icon" href="/assets/app-icon.png">
   <link rel="stylesheet" href="/style.css?v=contributors-3">
-  <link rel="stylesheet" href="/plugins.css?v=7">
+  <link rel="stylesheet" href="/plugins.css?v=8">
   <script type="module" src="/plugins.js?v=10"></script>
 </head>
 <body class="plugin-site">
@@ -50,22 +50,101 @@
       <div>
         <p class="eyebrow">BUILD FOR BILIMUSIC</p>
         <h2 id="plugin-developer-title">有好点子？写一个属于自己的插件。</h2>
-        <p class="plugin-developer-intro">一套代码与签名包，支持桌面、移动与大屏七端运行。官方 SDK 与 CLI 原生支持 TS / TSX、npm 依赖与本地热重载；在自己仓库发布 Release 后一键 <code>publish</code> 发起纯元数据 PR，通过自动安全与权限审查即可同步官网市场与国内镜像。</p>
+        <p class="plugin-developer-intro">带页面或用 TypeScript 开发的插件，官方推荐用 Vite 直接生成 <code>.bmplugin</code>，当前可按开发指南从源码使用适配器。纯主题、图标包和简单脚本可以用下方的 CLI 命令创建。将包上传到 GitHub Release 后，用 <code>publish</code> 发起投稿 PR。</p>
       </div>
       <div class="command-copy" data-copy-command>
         <code>npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
 npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
-npx bilimusic-plugin dev my-plugin
-npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;</code>
+npx bilimusic-plugin validate my-plugin
+npx bilimusic-plugin build my-plugin</code>
         <button class="button" type="button">复制命令</button>
         <p class="command-copy-status" role="status"></p>
       </div>
       <div class="plugin-action-links">
         <a class="quiet-link" href="https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/DEVELOPER.md">开发指南 <span aria-hidden="true">↗</span></a>
         <a class="quiet-link" href="https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/SDK.md">SDK 契约 <span aria-hidden="true">↗</span></a>
-        <a class="quiet-link" href="https://www.npmjs.com/package/@bilimusic/plugin-tools">npm 工具包 <span aria-hidden="true">↗</span></a>
+        <a class="quiet-link" href="https://www.npmjs.com/package/@bilimusic/plugin-tools">CLI 工具包 <span aria-hidden="true">↗</span></a>
         <a class="quiet-link" href="https://github.com/licpp/BiliMusic-Plugins">投稿仓库 <span aria-hidden="true">↗</span></a>
       </div>
+      <section class="plugin-examples" id="examples" aria-labelledby="examples-title">
+        <h3 id="examples-title">插件开发示例</h3>
+        <p>适用于 0.6.0 开发版与 SDK 1.2。<a class="quiet-link" href="https://github.com/licpp/BiliMusic-Desktop/blob/main/docs/plugin-platform/DEVELOPER.md#页面与内容入口">查看清单配置 ↗</a></p>
+        <details name="example">
+          <summary>提供歌曲列表</summary>
+          <p>业务入口注册 songs。清单同步声明同名提供者，并授权 extensions.provide 和对应契约。</p>
+          <pre><code data-example="content">export function activate(sdk) {
+  const source = {
+    id: 'songs', version: 1,
+    contract: 'bilimusic.content.browse'
+  }
+  const browse = ({input}) =&gt; ({
+    directory: input.directory,
+    listRevision: 'v1',
+    reread: true,
+    total: 1,
+    items: [{
+      sourceEntryId: 'row-1', title: '小星星',
+      playback: {
+        kind: 'match',
+        title: '小星星',
+        artists: ['童声合唱团']
+      }
+    }]
+  })
+  sdk.extensions.provide(source, browse)
+}</code></pre>
+        </details>
+        <details name="example">
+          <summary>用标准页显示按钮</summary>
+          <p>在标准页入口声明 Button，点击后由业务入口的 refresh 动作返回新状态。</p>
+          <pre><code data-example="standard">import {defineView, element} from '@bilimusic/plugin-ui'
+
+export default defineView((root, state) =&gt; {
+  const update = value =&gt; root.replaceChildren(
+    element('Button', {label: value.title, onPress: () =&gt; 'refresh'})
+  )
+  update(state)
+  return {update}
+})</code></pre>
+        </details>
+        <details name="example">
+          <summary>自定义页读取初始状态</summary>
+          <p>在自定义 HTML 页的模块脚本中调用 mount，把页面标题元素传给它。</p>
+          <pre><code data-example="custom">import {view} from '@bilimusic/plugin-sdk/view'
+
+export async function mount(heading) {
+  const {initialState} = await view.getContext()
+  heading.textContent = initialState.title
+}</code></pre>
+        </details>
+        <details name="example">
+          <summary>使用同名图标</summary>
+          <p>两个插件都可以在 contributes.icons 中声明 chart。各自的 icons/list.json 提供 bars 路径，入口按所属插件取图。</p>
+          <pre><code data-example="icons">export const icons = [
+  {id: 'chart', entry: 'icons/list.json', name: 'bars'}
+]
+export const icon = {kind: 'plugin', id: 'chart'}</code></pre>
+        </details>
+        <details name="example">
+          <summary>从选中行播放整张列表</summary>
+          <p>在用户点击时调用。songs 是目录键，row-1 是本次出现的位置标识。播放需要 player.control 的 play 权限，搜索匹配还需 catalog.search。</p>
+          <pre><code data-example="play">export function play(sdk) {
+  return sdk.player.playList({
+    snapshot: 'songs', sourceEntryId: 'row-1'
+  })
+}</code></pre>
+        </details>
+        <details name="example">
+          <summary>权限不足时保留浏览</summary>
+          <p>用返回值决定是否显示列表播放操作。执行时若用户刚撤销权限，收到 permission_denied 后重新读取状态。</p>
+          <pre><code data-example="fallback">export async function canPlayList(sdk) {
+  const {protocols, capabilities} = await sdk.host.getInfo()
+  const control = capabilities['player.control']
+  return protocols?.['player.queue-entries'] === 1
+    &amp;&amp; control?.available === true &amp;&amp; control.granted
+}</code></pre>
+        </details>
+      </section>
     </section>
     <noscript><p class="plugin-status">请启用 JavaScript 浏览插件。</p></noscript>
   </main>

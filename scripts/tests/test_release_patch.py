@@ -21,6 +21,39 @@ class ReleasePatchTests(unittest.TestCase):
             {'id': 'android-large', 'build': 2}, {'id': 'android-large-armv7', 'build': 1},
             {'id': 'android', 'build': 4}, {'id': 'mac', 'build': 50}]}
 
+    def test_reuse_binds_failed_main_run_and_exact_unexpired_targets(self):
+        run = {'head_repository': {'full_name': 'licpp/BiliMusic-Desktop'}, 'head_branch': 'main',
+               'path': '.github/workflows/release-publish.yml', 'event': 'workflow_dispatch',
+               'conclusion': 'failure', 'head_sha': 'a' * 40}
+        assets = [{'name': 'patch-ios', 'expired': False}, {'name': 'release-publication-report', 'expired': False}]
+
+        def reuse(info, artifacts):
+            with patch('release_patch.subprocess.check_output', side_effect=[
+                    json.dumps(info), json.dumps({'artifacts': artifacts})]):
+                return release_patch.reuse_release_source('123', ('ios',))
+
+        self.assertEqual(reuse(run, assets), run['head_sha'])
+        for field, value in [('head_branch', 'dev'), ('event', 'pull_request'), ('path', 'other.yml'),
+                             ('conclusion', 'success'), ('head_repository', {'full_name': 'other/repo'}),
+                             ('head_sha', 'bad')]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                reuse({**run, field: value}, assets)
+        for bad in [[], [{**assets[0], 'expired': True}], [*assets, {'name': 'patch-mac', 'expired': False}]]:
+            with self.subTest(artifacts=bad), self.assertRaises(ValueError):
+                reuse(run, bad)
+        with self.assertRaises(ValueError):
+            release_patch.reuse_release_source('../bad', ('ios',))
+
+    def test_reuse_never_relabels_an_unrelated_commit(self):
+        env = {'GITHUB_ACTIONS': 'true', 'GITHUB_SHA': 'a' * 40, 'PLANNED_PACKAGE_SOURCE': 'b' * 40}
+        with patch.dict(os.environ, env), patch('release_patch.source_commit', return_value='a' * 40), \
+                patch('release_patch.read_json', return_value={'version': self.version}), \
+                patch('release_patch.public_manifest', return_value=self.manifest), \
+                patch('release_patch.subprocess.run', return_value=Mock(returncode=1)), \
+                patch('release_patch.collect_artifacts') as collect, self.assertRaisesRegex(ValueError, 'previously built'):
+            release_patch.main(release_patch.parse_args(['--prebuilt-dir', 'packages', '--baseline-digest', 'digest']))
+        collect.assert_not_called()
+
     def test_presets_and_explicit_target_ids(self):
         car = ('android-large',)
         self.assertEqual(release_patch.target_ids('car'), car)
@@ -207,16 +240,15 @@ class ReleasePatchTests(unittest.TestCase):
 
     def test_dry_run_uses_preflight_and_never_writes_feedback(self):
         args = release_patch.parse_args(['--dry-run', '--feedback', str(uuid.uuid4())])
-        capacity = {'releaseAttachmentBytes': 20, 'additionalBytes': 5, 'projectedBytes': 25}
         with patch('release_patch.deployment', return_value=('host.example.test', 'deploy', '/opt/site')), \
                 patch('release_patch.feedback_preview', return_value={'reply': 'preview'}), \
                 patch('release_patch.feedback_writeback') as feedback, \
-                patch('release_patch.publish_release.local_main', return_value=capacity) as publisher, \
+                patch('release_patch.publish_release.local_main', return_value={"binaries": 2}) as publisher, \
                 patch('release_patch.summarize'):
             release_patch.publish_patch(args, Path('bundle'))
         parsed = publisher.call_args.args[0]
         self.assertTrue(parsed.preflight_only)
-        self.assertFalse(parsed.prune_gitee_stale)
+        self.assertNotIn('prune_gitee_stale', vars(parsed))
         self.assertIsNone(parsed.ssh_host)
         feedback.assert_called_once_with('host.example.test', 'deploy', {'reply': 'preview'}, True)
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_card_bg">#D91B262E</color>
+    <color name="widget_cover_bg">#33FFFFFF</color>
+    <color name="widget_text">#FFF1F6F9</color>
+    <color name="widget_subtitle">#FFA8B6BF</color>
+    <color name="widget_icon">#FFF1F6F9</color>
+    <color name="widget_progress">#FFF1F6F9</color>
+    <color name="widget_progress_track">#33FFFFFF</color>
+    <color name="widget_ripple">#33FFFFFF</color>
+</resources>

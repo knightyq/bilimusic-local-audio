@@ -1,12 +1,16 @@
 import {invoke} from '@tauri-apps/api/core'
 import {emit, listen} from '@tauri-apps/api/event'
 import {create} from 'zustand'
-import {EVENTS, FILE_CHUNK_BYTES, HOST_API_VERSION, METHODS, validateArgs} from '../../../packages/plugin-sdk/contract.mjs'
-import type {MethodName} from '../../../packages/plugin-sdk/sdk.mjs'
+import {EVENTS, FILE_CHUNK_BYTES, HOST_API_VERSION, HOST_CONTRACTS, PROTOCOL_VERSIONS, permissionsForCall, validateArgs} from '../../../packages/plugin-sdk/contract.mjs'
+import type {BlobUsage, MethodName} from '../../../packages/plugin-sdk/sdk.mjs'
 import {inDesktopShell} from '../../services/desktopApi'
+import {networkServeCapability} from '../../services/hostCapabilities'
 import {isAndroid, isIOS, isMobile, isOHOS} from '../../services/platform'
 import {isPluginActive, pluginCapability, readPluginSnapshot, supportsPluginPermission, usePluginStore} from '../../services/pluginRegistry'
 import {createExtensionIconTheme, ICON_THEME_CHANGED, useExtensionIconTheme} from '../../services/extensionIconTheme'
+import {STANDARD_COMPONENTS} from '../../../packages/plugin-sdk/contract.mjs'
+import {entryHandlers} from './entryHandlers'
+import {createContentRegistry} from './contentProviders'
 import {accountEpoch} from '../../services/accountScope'
 import {usePlayerStore} from '../player/playerStore'
 import {musicHandlers, playerSnapshot, trackInfo, type Handler} from './music'
@@ -37,14 +41,15 @@ export type SlotModel = {
   more?: SlotAction
 }
 
-export type InstalledExtension = {manifest: PluginManifest; grants: Grant[]}
-export const useDesktopExtensions = create<{extensions: InstalledExtension[]; slots: Record<string, SlotModel | undefined>; errors: Record<string, string | undefined>; selectedTheme?: {plugin: string; id: string}}>(() => ({extensions: [], slots: {}, errors: {}}))
+export type InstalledExtension = Pick<import('../../shared/icons').IconOwner, 'digest' | 'iconDocuments'> & {manifest: PluginManifest; grants: Grant[]}
+export const useDesktopExtensions = create<{extensions: InstalledExtension[]; slots: Record<string, SlotModel | undefined>; errors: Record<string, string | undefined>; themeBackdrop?: 'app' | 'nowPlaying'; selectedTheme?: {plugin: string; id: string}}>(() => ({extensions: [], slots: {}, errors: {}}))
 export const hasExtensionHost = inDesktopShell && (isAndroid || isIOS || isOHOS || !isMobile)
 export const slotKey = (plugin: string, slot: string) => `${plugin}:${slot}`
 
 const REQUEST_EVENT = 'bilimusic-extension-request'
 const REQUEST_CANCELLED_EVENT = 'bilimusic-extension-request-cancelled'
 const STOPPED_EVENT = 'bilimusic-extension-stopped'
+const BLOB_CHANGED_EVENT = 'plugin-blob-changed'
 const RECOVERED_EVENT = 'bilimusic-extension-recovered'
 type IncomingRequest = Omit<Call, 'signal'>
 type RequestIdentity = Pick<Call, 'request' | 'instance'>
@@ -55,6 +60,8 @@ const sequence = new Map<string, number>()
 let refreshDownloadEvents = () => {}
 let epoch = 0
 
+export const contentProviders = createContentRegistry(invokeExtension, accountEpoch)
+
 export function findPluginSession(instance: string) {
   return sessions.get(instance)
 }
@@ -63,7 +70,7 @@ export function slotArtwork(plugin: string, ref?: string) {
   if (!ref) return undefined
   const session = [...sessions.values()].find(item => item.manifest.id === plugin)
   try {
-    return session?.read<string>('artwork', ref)
+    return session?.artworkRequest(ref, {kind: 'slot', id: plugin})
   } catch {
     return undefined
   }
@@ -80,6 +87,7 @@ function dispose(instance: string) {
   session.stop()
   sessions.delete(instance)
   subscriptions.delete(instance)
+  pendingStorage.delete(session)
   sequence.delete(instance)
   disposeHostedState(session, ports)
   useDesktopExtensions.setState(state => ({slots: Object.fromEntries(Object.entries(state.slots).filter(([key]) => !key.startsWith(`${session.manifest.id}:`)))}))
@@ -104,7 +112,10 @@ const platformHandlers: Record<string, Handler> = {
       appVersion: snapshot.appVersion,
       hostApiVersion: HOST_API_VERSION,
       locale: navigator.language,
-      capabilities: Object.fromEntries(capabilities),
+      protocols: {...HOST_CONTRACTS, 'standard-ui': PROTOCOL_VERSIONS['standard-ui'], 'standard-navigation': PROTOCOL_VERSIONS['standard-navigation'], ...(handlers['player.playList'] && handlers['player.getQueueEntries'] ? {'player.queue-entries': PROTOCOL_VERSIONS['player.queue-entries']} : {})},
+      components: Object.keys(STANDARD_COMPONENTS),
+      features: Object.keys(handlers).filter(key => !key.startsWith('$')),
+      capabilities: {...Object.fromEntries(capabilities), 'network.serve': networkServeCapability},
       limits: {fileChunkBytes: FILE_CHUNK_BYTES, audioDurationMs: 15000}
     }
   },
@@ -133,8 +144,8 @@ const platformHandlers: Record<string, Handler> = {
       if ((declared.template === 'rankedList') !== Array.isArray(data.rows)) {
         failure('invalid_argument', '内容与声明的插槽类型不一致')
       }
-      for (const row of data.rows ?? []) if (row.artwork) session.read('artwork', row.artwork)
-      if (data.artwork) session.read('artwork', data.artwork)
+      for (const row of data.rows ?? []) if (row.artwork) session.artworkSource(row.artwork, undefined)
+      if (data.artwork) session.artworkSource(data.artwork, undefined)
       publishSlot(session, id, data)
     } else publishSlot(session, id, undefined)
     return null
@@ -154,6 +165,7 @@ const platformHandlers: Record<string, Handler> = {
   '$unsubscribe'(session, call) {
     const name = string(call.args[0], 100)
     subscriptions.get(session.instance)?.delete(name)
+    if (name === 'storage.changed') pendingStorage.delete(session)
     if (name === 'host.permissionChanged') permissionListeners.delete(session.manifest.id)
     if (name === 'downloads.changed') refreshDownloadEvents()
     return null
@@ -172,8 +184,8 @@ const ports = {
   send(session: PluginSession, event: string, value: unknown) {
     if (subscriptions.get(session.instance)?.has(event)) {
       const payload = {event, payload: eventValue(session.instance, value)}
-      if (event === 'settings.changed') {
-        void invoke('extension_dispatch', {pluginId: session.manifest.id, kind: 'event', payload, expectedInstance: session.instance}).catch(() => undefined)
+      if (event === 'settings.changed' || event === 'storage.changed') {
+        return invoke<void>('extension_dispatch', {pluginId: session.manifest.id, kind: 'event', payload, expectedInstance: session.instance}).catch(() => undefined)
       } else {
         void dispatchExtension(session.manifest.id, 'event', payload)
       }
@@ -181,22 +193,77 @@ const ports = {
   },
   broadcast: pluginEvent,
   run: invokeExtension,
+  contentProviders,
   installed: () => useDesktopExtensions.getState().extensions,
   isInstalled: (id: string) => useDesktopExtensions.getState().extensions.some(item => item.manifest.id === id)
 }
+type StorageChange = 'write' | 'delete' | 'quota' | 'cleanup' | 'gc' | 'migration'
+type StorageBatch = {next?: StorageChange}
+const pendingStorage = new WeakMap<PluginSession, StorageBatch>()
+
+// Keep at most one quota read and one pending change per subscriber. Unsubscribing
+// invalidates the batch even if the same instance subscribes again immediately.
+async function notifyStorageChanged(session: PluginSession, change: StorageChange) {
+  if (!subscriptions.get(session.instance)?.has('storage.changed')) return
+  const pending = pendingStorage.get(session)
+  if (pending) {
+    pending.next = change
+    return
+  }
+  const batch: StorageBatch = {next: change}
+  pendingStorage.set(session, batch)
+  while (batch.next && pendingStorage.get(session) === batch) {
+    const kind = batch.next
+    batch.next = undefined
+    try {
+      session.check()
+      const usage = await invoke<BlobUsage>('plugin_blob_quota', {id: session.manifest.id})
+      session.check()
+      if (batch.next || pendingStorage.get(session) !== batch) continue
+      await ports.send(session, 'storage.changed', {kind, ...usage})
+    } catch {
+      // A failed snapshot must not drop a change queued during the read.
+    }
+  }
+  if (pendingStorage.get(session) === batch) pendingStorage.delete(session)
+}
+
+/// Tells every running instance of a plugin that its Blob grant or data
+/// changed. The settings page calls this after `plugin_blob_grant` and
+/// `plugin_blob_clear`; plugins without the subscription cost no query.
+export async function notifyPluginBlobChanged(plugin: string, kind: 'quota' | 'cleanup') {
+  await Promise.all([...sessions.values()].filter(item => item.manifest.id === plugin).map(session => notifyStorageChanged(session, kind)))
+}
+
 export function notifyPluginSettingsChanged(plugin: string, snapshot: unknown) {
   const session = [...sessions.values()].find(item => item.manifest.id === plugin)
   if (!session) return
   try {
     session.check()
-    ports.send(session, 'settings.changed', snapshot)
+    void ports.send(session, 'settings.changed', snapshot)
   } catch (error) {
     if (!(error instanceof PluginCallError)) throw error
   }
 }
 
 const applicationHandlers = createApplicationHandlers(ports)
-const handlers: Record<string, Handler> = {...musicHandlers, ...libraryHandlers, ...ioHandlers, ...applicationHandlers, ...notificationHandlers, ...platformHandlers}
+const handlers: Record<string, Handler> = {...musicHandlers, ...libraryHandlers, ...ioHandlers, ...applicationHandlers, ...notificationHandlers, ...platformHandlers, ...entryHandlers(contentProviders)}
+
+function checkPermissions(session: PluginSession, call: Call) {
+  // Commits report a rejection per action. Their grants are checked in
+  // planAction, before any part of the batch can be applied.
+  if (call.method === 'library.commit') return
+  const permissions = permissionsForCall(call.method as MethodName, call.args)
+  for (const permission of permissions) {
+    const snapshot = usePluginStore.getState().snapshot
+    const declared = session.manifest.permissions.find(item => item.name === permission)
+    const capability = declared && pluginCapability(snapshot, declared, session.manifest, false)
+    if (capability && !capability.available && capability.reason !== 'platform_excluded') {
+      return failure('unsupported', '当前设备未提供此插件能力')
+    }
+    session.grant(permission)
+  }
+}
 
 async function request(call: Call) {
   checkCall(call)
@@ -210,23 +277,19 @@ async function request(call: Call) {
   session.check()
   if (!call.method.startsWith('$')) {
     validateArgs(call.method, call.args)
-    const permission = METHODS[call.method as MethodName]?.permission
-    if (permission) {
-      const snapshot = usePluginStore.getState().snapshot
-      const declared = session.manifest.permissions.find(item => item.name === permission)
-      const capability = declared && pluginCapability(snapshot, declared, session.manifest, false)
-      if (capability && !capability.available && capability.reason !== 'platform_excluded') {
-        return failure('unsupported', '当前设备未提供此插件能力')
-      }
-      session.grant(permission)
-    }
+    checkPermissions(session, call)
   }
   const disconnected = call.method === 'accounts.disconnect' ? disconnectedAccountView(session, call.args[0]) : undefined
   const result = await handler(session, call)
   session.check()
   checkCall(call)
-  if (call.method === 'accounts.connect') ports.send(session, 'accounts.connectionChanged', result)
-  if (disconnected) ports.send(session, 'accounts.connectionChanged', disconnected)
+  if (call.method === 'accounts.connect') void ports.send(session, 'accounts.connectionChanged', result)
+  if (disconnected) void ports.send(session, 'accounts.connectionChanged', disconnected)
+  if (call.method === 'blob.put' || call.method === 'blob.finish') void notifyStorageChanged(session, 'write')
+  if (call.method === 'blob.delete') {
+    if (result === true) void notifyStorageChanged(session, 'delete')
+    return null
+  }
   return result ?? null
 }
 
@@ -284,7 +347,7 @@ export function pluginEvent(name: string, value: (session: PluginSession) => unk
       session.check()
       if (subscriptions.get(session.instance)?.has(name)) {
         const payload = value(session)
-        if (payload !== undefined) ports.send(session, name, payload)
+        if (payload !== undefined) void ports.send(session, name, payload)
       }
     } catch (error) {
       if (!(error instanceof PluginCallError)) throw error
@@ -308,8 +371,8 @@ export function installExtensionHost() {
       const snapshot = usePluginStore.getState().snapshot
       return Boolean(snapshot && !snapshot.installed.some(row => row.package.id === plugin && row.enabled))
     },
-    changed(selectedTheme) {
-      useDesktopExtensions.setState({selectedTheme})
+    changed(selectedTheme, themeBackdrop) {
+      useDesktopExtensions.setState({selectedTheme, themeBackdrop})
       const value = appearance()
       pluginEvent('workspace.appearanceChanged', () => value)
       void invoke('extension_view_appearance', {appearance: value}).catch(() => undefined)
@@ -340,6 +403,7 @@ export function installExtensionHost() {
       .then(extensions => {
         if (current !== snapshot || epoch !== physical) return
         const previous = useDesktopExtensions.getState().extensions
+        if (!accountChanging) contentProviders.reconcile(extensions)
         useDesktopExtensions.setState({extensions})
         appearanceReady = true
         themes.refresh()
@@ -409,6 +473,9 @@ export function installExtensionHost() {
         .finally(() => inFlight.delete(payload.request))
     }),
     listen<string>(STOPPED_EVENT, ({payload}) => stopInstance(payload)),
+    listen<{plugin: string; kind: 'gc' | 'migration'}>(BLOB_CHANGED_EVENT, ({payload}) => {
+      for (const session of sessions.values()) if (session.manifest.id === payload.plugin) void notifyStorageChanged(session, payload.kind)
+    }),
     listen<{plugin: string; version: string}>(RECOVERED_EVENT, ({payload}) => {
       const before = usePluginStore.getState().snapshot
       const current = ++recoverySnapshot
@@ -426,6 +493,7 @@ export function installExtensionHost() {
     if (current.snapshot !== previous.snapshot) refresh()
   })
   const closeSessions = (reason: 'accountChanged' | 'shutdown') => {
+    contentProviders.clear()
     dismissEmbeddedView(false)
     suspendScheduledTasks()
     for (const pending of inFlight.values()) pending.controller.abort()
@@ -451,12 +519,18 @@ export function installExtensionHost() {
   const disposePlayer = usePlayerStore.subscribe((current, previous) => {
     if (current.current?.id !== previous.current?.id) pluginEvent('player.trackChanged', session => (current.current ? trackInfo(session, current.current) : null))
     if (current.status !== previous.status) pluginEvent('player.stateChanged', playerSnapshot)
-    if (current.queue !== previous.queue) pluginEvent('player.queueChanged', session => ({revision: playerSnapshot(session).queueRevision}))
+    if (current.queue !== previous.queue || current.queueId !== previous.queueId || current.occurrences?.revision !== previous.occurrences?.revision) pluginEvent('player.queueChanged', session => ({revision: playerSnapshot(session).queueRevision}))
     if (Math.floor(current.progressSeconds) !== Math.floor(previous.progressSeconds)) pluginEvent('player.positionChanged', () => ({positionMs: Math.round(current.progressSeconds * 1000), durationMs: Math.round(current.durationSeconds * 1000)}))
   })
+  const purgePages = () => {
+    void invoke('extension_page_acceleration', {purge: true}).catch(() => undefined)
+  }
+  window.addEventListener('memorypressure', purgePages)
+  window.addEventListener('pagehide', purgePages)
   const visibility = () => pluginEvent('workspace.visibilityChanged', () => ({visible: document.visibilityState === 'visible'}))
   document.addEventListener('visibilitychange', visibility)
   const refreshSafeMode = () => {
+    contentProviders.clear()
     icons.refresh()
     refresh()
   }
@@ -476,9 +550,12 @@ export function installExtensionHost() {
     stopIconUpdates()
     icons.refresh()
     themes.stop()
+    useDesktopExtensions.setState({themeBackdrop: undefined})
     permissionListeners.clear()
     downloadEvents.stop()
     refreshDownloadEvents = () => {}
+    window.removeEventListener('memorypressure', purgePages)
+    window.removeEventListener('pagehide', purgePages)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('bilimusic-account-changing', account)
     window.removeEventListener('bilimusic-account-changed', accountChanged)

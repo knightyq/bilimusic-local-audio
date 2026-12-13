@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件可以通过 storage.blob 读写私有二进制存储。",
+  "detail": "宿主实现 put/get/stat/list/delete/usage：内容按 1 MiB 分块、SHA-256 内容寻址去重、对象级覆盖写与 revision 校验、逻辑配额与物理用量。SDK 新增 sdk.blob 命名空间和 storage.blob 权限（@bilimusic/plugin-sdk 1.2.0），错误码新增 storage_full、storage_too_large、blob_revision_conflict、storage_migrating、storage_insufficient_space。上传流、读租约、GC 宽限与根迁移按 #126 的实现顺序继续。 关联 #152。"
+}

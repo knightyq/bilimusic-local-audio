@@ -4,11 +4,27 @@
 
 签名目录说明某个包可以在哪些平台运行、会申请什么能力。用户的授权、当前账号及设备提供的能力由本机宿主实时判断。平台、签名、授权和调用上下文全部满足时，插件才可以执行相应操作。
 
+## 按调用参数判权
+
+开发工具可从 `@bilimusic/plugin-sdk/contract` 导入 `validateArgs` 和 `permissionsForCall`。先校验参数，再查询这次调用需要的权限。固定权限保留在 `METHODS[method].permission`，附加条件通过 `PARAMETER_LEVEL_PERMISSIONS` 导出。路径从第一个参数开始，遇到数组时逐项检查。`@bilimusic/plugin-sdk/permissions` 中的 `STANDALONE_PERMISSIONS` 列出未作为方法固定权限的名称。
+
+| 调用 | 需要的权限和条件 |
+| --- | --- |
+| `views.referenceArtwork` | `views.open` 和 `http.request`。当前页面持有引用，申请和读取时都要满足 HTTPS 来源、路径及 GET 授权。关闭页面后引用失效 |
+| `player.run`、`player.editQueue` | 分别检查 `player.control`、`player.queue.write` 的动作范围。提供补全资料时按字段追加 `metadata.write` 或 `lyrics.write` |
+| `player.getQueue` | `player.read`。每次只为返回的 50 项或剩余项分配引用 |
+| `catalog.matchExternal`、`catalog.resolve` | `catalog.search` 允许视频类别和 B 站来源。单首最多 48 名歌手 |
+| `downloads.request` | 使用已解析的曲目时需要 `downloads.request`。传入视频来源还要有 `catalog.search`。请求与管理每次最多 200 项 |
+| `library.commit` | 逐项检查曲库、资料和歌词的写入授权，整批预检通过后才执行 |
+| `blob.*` | `storage.blob`（宿主 0.6.0 起）。读写本插件命名空间内的不透明字节，受配额、对象数和单次载荷上限约束 |
+
+播放或添加已解析曲目时每次最多 2,000 项。宿主仍会核对用户操作、授权范围、账号会话和资源归属。在宿主菜单中选择操作时，按用户选中的动作检查权限。
+
 ## 适用范围声明
 
 - **作者决定发布版本的目标。** `platforms` 从 `macos`、`windows`、`linux`、`ios`、`android`、`car`、`harmony` 中选取非空集合。只在 Windows 生效的包可以只写 `windows`。需要分别适配时，同一个插件 ID 可以发布支持不同目标的版本，并沿用作者、评分和市场记录。
 - **权限可以限定平台。** 同一个权限名只声明一次，`platforms` 可选，缺省等于该包的目标平台。限定范围必须是包目标的非空子集，只在命中的平台参与兼容校验和授权。一个插件可以在所有桌面端提供编辑和查看，在已适配的平台才申请某项系统能力。
-- **运行时能力独立检测。** `host.getInfo()` 区分宿主未内置能力、应用未授权、系统未授权、没有设备及可用。不可用能力应有可以向用户展示的原因。临时设备缺失、麦克风权限尚未允许或账号已退出，不影响编辑、查看等其他可运行功能。依赖这些条件的调用返回契约中的状态，页面根据实际情况给出可执行入口。
+- **运行时能力独立检测。** `host.getInfo()` 区分宿主未内置能力、应用未授权、系统未授权、没有设备及可用。不可用能力应有可以向用户展示的原因。临时设备缺失、麦克风权限尚未允许或账号已退出，不影响编辑、查看等其他可运行功能。依赖这些条件的调用返回契约中的状态，页面根据实际情况给出可执行入口。`capabilities['network.serve']` 是保留的 post-v0 能力标记：v0 只监听回环，`lan` 与 `public` 为 `false`，`reserved` 为 `['lan']`；它不进入权限信源，插件不能声明或申请。
 
 ### 各环节的判定
 

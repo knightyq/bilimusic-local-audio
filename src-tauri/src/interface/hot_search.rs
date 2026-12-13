@@ -6,6 +6,7 @@ use crate::infrastructure::providers::hot_search::{
 use tauri::State;
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn hot_search_chart(
     provider: State<'_, HotSearchProvider>,
     bilibili: State<'_, BilibiliProvider>,

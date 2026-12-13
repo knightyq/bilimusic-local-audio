@@ -19,6 +19,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -32,16 +34,44 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run test:plugin-tools
+      - run: npm run test:plugin-integration
+      - name: Validate benchmark statistics and release evidence checks
+        run: |
+          npm run bench:plugin-ui -- --help
+          npm run verify:ui-plugin -- --help
+          node --test tests/ui-delivery.test.mjs
       - run: npm run check:css-compat
       - run: npm run format:check
       - run: npm run security
       - run: npm run audit:deps
       - run: npm run cpd
       - run: npm test
+      - run: npm run test:queue-scenarios
+      - run: node scripts/plugins/content-scenarios.mjs
       - run: npm run build
       - run: npm run build:large-screen
       - run: node scripts/verify-frontend-build.mjs dist standard safari13
       - run: node scripts/verify-frontend-build.mjs dist-large-screen large-screen chrome66
+      - run: npx playwright install chromium --only-shell
+      - run: npm run build:storybook
+        env:
+          STORYBOOK_DISABLE_TELEMETRY: '1'
+      - name: Check UI inventory, styles and rendered surfaces
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            npm run check:ui -- --built --base "$BASE"
+          else
+            npm run check:ui -- --built --all
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ui-check
+          path: artifacts/ui-plugin/check/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v6
         with:
           name: frontend-build-targets
@@ -53,6 +83,7 @@ jobs:
       - run: rustfmt --check --edition 2024 src-tauri/src/infrastructure/plugins/permissions_generated.rs
       - run: npm run check:rust:lint
       - run: npm run test:rust
+      - run: npm run bindings:check
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
@@ -91,6 +122,11 @@ jobs:
             bundle: dmg
             artifact: bilimusic-macos
             path: src-tauri/target/release/bundle/dmg/*.dmg
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundle: deb
+            artifact: bilimusic-linux
+            path: src-tauri/target/release/bundle/deb/*.deb
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundle: nsis
@@ -110,6 +146,11 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - name: Install Linux desktop and headless window dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libasound2-dev libssl-dev xvfb dbus-x11 gstreamer1.0-plugins-good pulseaudio
       - name: Build desktop preview installer
         run: npm run tauri build -- --bundles ${{ matrix.bundle }}
       - name: Verify the packaged frontend target
@@ -136,6 +177,9 @@ jobs:
           $subsystem = [BitConverter]::ToUInt16($binary, $peOffset + 92)
           if ($subsystem -ne 2) { throw "Expected Windows GUI subsystem (2), got $subsystem" }
           Write-Output 'Windows GUI subsystem verified: no release console window'
+      - name: Verify Linux package metadata
+        if: runner.os == 'Linux'
+        run: dpkg-deb --info ${{ matrix.path }}
       - run: node scripts/release-notices.mjs ${{ matrix.target }} release-notices-${{ runner.os }}.json
       - uses: actions/upload-artifact@v6
         with:
@@ -144,4 +188,23 @@ jobs:
             ${{ matrix.path }}
             release-notices-${{ runner.os }}.json
             dist/frontend-build.json
+          if-no-files-found: error
+      - name: Build independent packages and run desktop queue in an isolated window
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          npm run build:plugin-tools
+          if [ "$RUNNER_OS" = Linux ]; then
+            pulseaudio --start --exit-idle-time=-1
+            dbus-run-session -- xvfb-run -a npm run test:plugin-integration -- --desktop
+          else
+            npm run test:plugin-integration -- --desktop
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always() && github.event_name == 'workflow_dispatch'
+        with:
+          name: desktop-queue-${{ runner.os }}
+          path: |
+            artifacts/plugin-framework-optimization/m3/native/*/native-report.json
+            artifacts/ui-plugin/packages/report.json
           if-no-files-found: error

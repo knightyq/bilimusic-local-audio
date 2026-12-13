@@ -1,3 +1,4 @@
+import {EntryList} from './EntryList'
 import {ConfirmRemovalDialog} from '../../shared/ConfirmRemovalDialog'
 import {createPortal} from 'react-dom'
 import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
@@ -24,8 +25,15 @@ type StartDrag = ReturnType<typeof useQueueDrag>['start']
 type QueueListProps = {readonly open: boolean; readonly visible: boolean; readonly sorting: boolean; readonly locateHost: HTMLElement | null}
 
 export function QueueList(props: QueueListProps) {
+  const occurrences = usePlayerStore(state => state.occurrences)
   const source = usePlayerStore(state => state.queueSource)
   const key = source ? JSON.stringify([source.kind, source.collectionRef, source.creatorMid, source.creatorKeyword, source.title]) : ''
+  if (occurrences)
+    return props.visible ? (
+      <div className="queue-list" data-virtual-scroll="">
+        <EntryList key={occurrences.queueId} queue={occurrences} sorting={props.sorting} locateHost={props.locateHost} />
+      </div>
+    ) : null
   return <QueueListLifetime key={key} {...props} />
 }
 

@@ -15,7 +15,7 @@ const compiled = await build({
         b.onResolve({filter: /playerStore$|desktopApi$|accountScope$|^@tauri-apps\/api\/core$/}, a => ({path: a.path, namespace: 'fixture'}))
         b.onLoad({filter: /.*/, namespace: 'fixture'}, ({path}) => ({
           contents: path.endsWith('playerStore')
-            ? 'export const usePlayerStore={getState:()=>globalThis.prefetchFixture.state,subscribe(fn){const fixture=globalThis.prefetchFixture;fixture.listener=fn;return ()=>{fixture.listener=undefined}}};export const prepareSeasonQueueEntry=(t,current)=>globalThis.prefetchFixture.resolve(t,current)'
+            ? 'export const entryPlayer={peek:()=>globalThis.prefetchFixture.state.occurrences?.next};export const usePlayerStore={getState:()=>globalThis.prefetchFixture.state,subscribe(fn){const fixture=globalThis.prefetchFixture;fixture.listener=fn;return ()=>{fixture.listener=undefined}}};export const prepareSeasonQueueEntry=(t,current)=>globalThis.prefetchFixture.resolve(t,current)'
             : path.endsWith('desktopApi')
               ? 'export const inDesktopShell=true'
               : path.endsWith('accountScope')
@@ -68,6 +68,15 @@ test('only one predictable next track is warmed after playback settles, includin
   f.update({progressSeconds: 4})
   await f.fire()
   assert.equal(f.calls.length, 1)
+})
+test('managed shuffle warms the selected occurrence only after it is resolved', async () => {
+  const f = setup({shuffled: true, occurrences: {}, progressSeconds: 4})
+  await f.fire()
+  assert.deepEqual(f.calls, [])
+  f.update({occurrences: {next: {track: f.state.queue[2]}}})
+  await f.fire()
+  assert.deepEqual(f.calls, [['bili_warm_playback', {bvid: 'BVtest', cid: 3}]])
+  f.stop()
 })
 test('pause, shuffle and repeat-one cancel scheduled prefetch', async () => {
   for (const patch of [{status: 'paused'}, {shuffled: true}, {repeatMode: 'one'}]) {

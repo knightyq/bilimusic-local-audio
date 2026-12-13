@@ -8,6 +8,7 @@ import {SettingsDisclosure} from '../features/settings/SettingsDisclosure'
 import {AndroidDownloadDestinationField} from '../features/downloads/AndroidDownloadDestination'
 import {isAndroid, isMobile, isIOS} from '../services/platform'
 import {PluginSettingsEntry} from '../features/settings/PluginSettings'
+import {PluginBlobSettings} from '../features/settings/PluginBlobSettings'
 import {ExtensionSettingsEntry} from '../features/settings/ExtensionsSettings'
 import {LoudnessSettings} from '../features/settings/LoudnessSettings'
 import {AudioFocusSettings} from '../features/settings/AudioFocusSettings'
@@ -41,6 +42,7 @@ export function LargeSettings({onOpenExtensions, onOpenPluginSettings, loginRequ
       <div className="large-settings-common">
         <ExtensionSettingsEntry onOpen={onOpenExtensions} />
         <PluginSettingsEntry onOpen={onOpenPluginSettings} />
+        <PluginBlobSettings />
         <UpdateSettings large />
         <DiagnosticsSettings large />
         <FeedbackSettings />

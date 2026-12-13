@@ -13,6 +13,7 @@ struct RemoteAction {
     seconds: f64,
 }
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSnapshot {
     #[serde(flatten)]
@@ -87,6 +88,7 @@ pub fn initialize(app: &tauri::AppHandle) {
     app.manage(DesktopMedia(Mutex::new(controls)));
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn desktop_media_update(app: tauri::AppHandle, snapshot: MediaSnapshot) -> Result<(), String> {
     let handle = app.clone();
     app.run_on_main_thread(move || {

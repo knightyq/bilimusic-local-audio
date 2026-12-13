@@ -8,6 +8,7 @@ use crate::infrastructure::repositories::auth::AuthRepository;
 use tauri::State;
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn account_session(database: State<'_, Database>) -> Result<String, CommandError> {
     let c = database.0.lock().map_err(CommandError::database)?;
     crate::infrastructure::database::account_session(&c).map_err(CommandError::database)
@@ -41,6 +42,7 @@ pub(super) async fn authenticated_provider(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_qr_login_generate(
     provider: State<'_, BilibiliProvider>,
 ) -> Result<QrLogin, CommandError> {
@@ -51,6 +53,7 @@ pub async fn bili_qr_login_generate(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_qr_login_poll(
     app: tauri::AppHandle,
     provider: State<'_, BilibiliProvider>,
@@ -95,6 +98,7 @@ pub async fn bili_qr_login_poll(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_account_profile(
     provider: State<'_, BilibiliProvider>,
 ) -> Result<AccountProfile, CommandError> {
@@ -105,6 +109,7 @@ pub async fn bili_account_profile(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_favorite_folders(
     provider: State<'_, BilibiliProvider>,
 ) -> Result<Vec<FavoriteFolder>, CommandError> {
@@ -115,6 +120,7 @@ pub async fn bili_favorite_folders(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_subscribed_seasons(
     database: State<'_, Database>,
     expected_account_session: String,
@@ -131,6 +137,7 @@ pub async fn bili_subscribed_seasons(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_favorite_videos(
     provider: State<'_, BilibiliProvider>,
     folder_id: i64,
@@ -146,6 +153,7 @@ pub async fn bili_favorite_videos(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_logout(
     app: tauri::AppHandle,
     provider: State<'_, BilibiliProvider>,

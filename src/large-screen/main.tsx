@@ -58,10 +58,15 @@ const stopRuntime = installMainWindowRuntime(client)
 import.meta.hot?.dispose(stopRuntime)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={client}>
-      <SubtitleController />
-      <LargeScreenApp />
-      <DiagnosticBoot />
-    </QueryClientProvider>
+    <ViewportProvider>
+      <QueryClientProvider client={client}>
+        <SubtitleController />
+        <LargeScreenApp />
+        <DiagnosticBoot />
+      </QueryClientProvider>
+    </ViewportProvider>
   </StrictMode>
 )
+
+import {ViewportProvider} from '../shared/ViewportProvider'
+import '../shared/viewport.css'

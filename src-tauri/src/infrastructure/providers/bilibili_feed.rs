@@ -8,6 +8,7 @@ const PAGE_SIZE: u32 = 20;
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct FeedPage {
     items: Vec<SearchItem>,

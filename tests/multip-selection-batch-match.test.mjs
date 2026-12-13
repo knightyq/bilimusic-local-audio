@@ -31,7 +31,7 @@ const {
       export {TrackActionsHost} from './src/features/library/TrackActions'
       export {useOfflinePlayback} from './src/features/player/offlinePlayback'
       export {LinkedFolderView} from './src/features/library/LinkedFolderView'
-      export {LargeCollection} from './src/large-screen/Library'
+      export {LargeCollection, LargePlaylist} from './src/large-screen/Library'
       export {usePlayerStore} from './src/features/player/playerStore'
       export {useTrackActions} from './src/features/library/trackActionStore'
       export {useDownloadRequest} from './src/features/downloads/downloadRequest'
@@ -55,7 +55,7 @@ const {
 })
 const module = {exports: {}}
 new Function('exports', 'require', 'module', bundle.text)(module.exports, require, module)
-const {CollectionDetail, LinkedFolderView, VideoPartsList, TrackActionsHost, LargeCollection, usePlayerStore, useOfflinePlayback, useTrackActions, useDownloadRequest, accountQueryKey, linkedFolderKey, loadCollectionCatalog, toTrack, rememberVideoPages, advanceAccountEpoch} = module.exports
+const {CollectionDetail, LinkedFolderView, VideoPartsList, TrackActionsHost, LargeCollection, LargePlaylist, usePlayerStore, useOfflinePlayback, useTrackActions, useDownloadRequest, accountQueryKey, linkedFolderKey, loadCollectionCatalog, toTrack, rememberVideoPages, advanceAccountEpoch} = module.exports
 
 const page = document.querySelector('.mobile-page')
 const client = new QueryClient({defaultOptions: {queries: {staleTime: Infinity, retry: false, gcTime: Infinity}}})
@@ -174,6 +174,12 @@ test('the standalone parts list matches every selected part, saves new tracks, a
   const fixture = native({matchTracks: true})
   const view = mount(VideoPartsList, {tracks: first.parts.map(part => toTrack(first, part))})
   enter(view)
+  assert.ok(view.getByText('已选 0 首'))
+  fireEvent.click(check(view, '城市漫游'))
+  assert.equal(check(view, '海边来信').checked, false)
+  assert.equal(check(view, '城市漫游').checked, true)
+  assert.equal(check(view, '夜车').checked, false)
+  assert.ok(view.getByText('已选 1 首'))
   fireEvent.click(view.getByRole('button', {name: '全选'}))
   assert.ok(view.getByText('已选 3 首'))
   assert.equal(matchButton().textContent.includes('匹配'), true)
@@ -541,6 +547,26 @@ test('late part resolution after an account switch cannot start matching tracks'
     finish(second)
   })
   assert.deepEqual(fixture.snapshots, [])
+})
+
+test('a local car playlist exposes selection and restores focus in its sticky toolbar', () => {
+  native()
+  const playlist = {id: 'local-car-list', name: '车机歌单', trackCount: 3}
+  client.setQueryData(
+    accountQueryKey('library', playlist.id),
+    first.parts.map(part => toTrack(first, part))
+  )
+  const view = mount(LargePlaylist, {playlist, onMore() {}, navigate() {}})
+  const toolbar = view.container.querySelector('.large-sticky-list-toolbar')
+  assert.equal(toolbar.contains(view.getByRole('heading', {name: playlist.name})), false)
+  fireEvent.click(within(toolbar).getByRole('button', {name: '多选'}))
+  assert.equal(document.activeElement, within(toolbar).getByRole('button', {name: '全选'}))
+  fireEvent.click(view.getByRole('checkbox', {name: /海边来信/}))
+  assert(within(toolbar).getByText('已选 1 首'))
+  assert(within(page).getByRole('group', {name: '曲目批量操作'}))
+  fireEvent.click(within(toolbar).getByRole('button', {name: '完成'}))
+  assert.equal(document.activeElement, within(toolbar).getByRole('button', {name: '多选'}))
+  assert.equal(within(page).queryByRole('group', {name: '曲目批量操作'}), null)
 })
 
 test('large screen collections can batch match multiple individual parts', async () => {

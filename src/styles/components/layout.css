@@ -54,7 +54,7 @@
  :root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-controls>.play-toggle { width:38px;height:38px; }
  :root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .progress { grid-area:2/1/3/-1;width:100%;padding:0; }
  :root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools { display:flex;grid-area:1/3;align-items:center;width:auto;gap:0; }
- :root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools>svg,:root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools>input { display:none; }
+ :root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools>svg,:root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools>input,:root[data-platform="desktop"] :is(.app-shell,.desktop-lyrics-surface) .dock-tools>.dock-mute-toggle { display:none; }
  :root[data-platform="desktop"] .app-shell .queue-drawer { bottom:calc(92px + var(--desktop-nav-height)); }
 }
 @media(max-width:600px) {
@@ -73,6 +73,19 @@
 .playlist-destinations strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-14); }
 .playlist-destinations small,.playlist-capability-note { color:var(--muted);font-size:var(--text-12);line-height:1.6; }
 .playlist-destination-art { display:grid;place-items:center;width:40px;height:40px;background:var(--line);border-radius:12px;color:var(--cyan); }
+.playlist-destination-create { color:var(--cyan); }
+.playlist-destination-create .playlist-destination-art { border:1px dashed var(--line);background:transparent; }
+/* 表单用 grid：flex 的 gap 在 chrome66 / safari13 上不生效，macOS 端会把输入框和按钮挤在一起。 */
+.playlist-create-inline { display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:12px; }
+/* 只作用于文本框：勾选框在 label 内部，不是表单的直接子元素。 */
+.playlist-create-inline > input { grid-column:1/-1;min-width:0;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--base);color:var(--ink);font-size:var(--text-14); }
+.playlist-create-inline > .ui-btn { white-space:nowrap; }
+.playlist-create-inline > .ui-btn-ghost { grid-column:2; }
+.playlist-create-inline > .ui-btn-primary { grid-column:3; }
+/* 同步勾选框独占一行，复用歌单页 .create-linked-option 的样式。
+   gap 在 chrome66 / safari13 上不生效，这里改用 margin 提供间距。 */
+.playlist-create-inline > .create-linked-option { grid-column:1/-1;gap:0;margin:2px 0 4px;font-size:var(--text-13); }
+.playlist-create-inline > .create-linked-option input[type=checkbox] { margin:0 10px 0 0; }
 .playlist-added { display:flex;gap:8px;align-items:center;color:var(--cyan);font-size:var(--text-13); }
 .playlist-picker-create { display:grid;gap:10px;margin-block:8px; }
 .playlist-picker-create input { min-width:0;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--base);color:var(--ink);font:inherit;font-size:var(--text-16); }

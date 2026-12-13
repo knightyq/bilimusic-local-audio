@@ -1,0 +1,6 @@
+{
+  "kind": "added",
+  "platforms": ["all"],
+  "summary": "标准页可以使用宿主提供的 Preact，插件包无需重复携带框架核心。",
+  "detail": "标准页和插件业务代码分别限制可导入模块。新增 Preact、原生 JavaScript、Svelte 和 Vue 模板从独立打包、市场扫描到桌面宿主安装、点击和关闭的联测。修复 Windows 上队列匹配脚本的构建路径。关联 #148。"
+}

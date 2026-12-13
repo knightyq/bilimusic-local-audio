@@ -38,6 +38,11 @@ pub fn collect_unreferenced(c: &Connection, ids: &[String]) -> rusqlite::Result<
     let mut metadata = c.prepare("DELETE FROM metadata_overrides WHERE track_id=?1")?;
     let mut lyrics = c.prepare("DELETE FROM lyrics WHERE track_id=?1")?;
     let mut positions = c.prepare("DELETE FROM playback_positions WHERE track_id=?1")?;
+    let mut songs = c.prepare(
+        "DELETE FROM chapter_songs WHERE (bvid,cid)=(
+             SELECT s.bvid,s.cid FROM tracks t JOIN source_items s ON s.id=t.source_item_id
+             WHERE t.id=?1 AND s.provider='bilibili')",
+    )?;
     let mut chapters = c.prepare(
         "DELETE FROM saved_chapters WHERE (bvid,cid)=(
              SELECT s.bvid,s.cid FROM tracks t JOIN source_items s ON s.id=t.source_item_id
@@ -49,6 +54,7 @@ pub fn collect_unreferenced(c: &Connection, ids: &[String]) -> rusqlite::Result<
             lyrics.execute([id])?;
             positions.execute([id])?;
             chapters.execute([id])?;
+            songs.execute([id])?;
         }
     }
     Ok(())

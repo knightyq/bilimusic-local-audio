@@ -1,0 +1,1 @@
+{"kind":"fixed","platforms":["android-large","android-large-armv7"],"summary":"车机和 TV 独立构建补齐插件 UI 源码，在类型检查前生成声明，修复标准页导航导致的构建失败。"}

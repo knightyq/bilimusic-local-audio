@@ -14,13 +14,13 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: https: data:; media-src 'self' asset: https: blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http://127.0.0.1:*"
+      "csp": "default-src 'self'; img-src 'self' asset: https: data: blob:; media-src 'self' asset: https: blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http://127.0.0.1:*"
     }
   },
   "bundle": {
     "android": {
       "minSdkVersion": 26,
-      "versionCode": 50404
+      "versionCode": 60101
     }
   }
 }

@@ -20,7 +20,8 @@
       "@bilimusic/plugin-sdk": ["../../plugin-sdk/sdk.d.mts"],
       "@bilimusic/plugin-sdk/contract": ["../../plugin-sdk/contract.d.mts"],
       "@bilimusic/plugin-sdk/theme": ["../../plugin-sdk/theme.d.mts"],
-      "@bilimusic/plugin-sdk/permissions": ["../../plugin-sdk/permissions.d.mts"]
+      "@bilimusic/plugin-sdk/permissions": ["../../plugin-sdk/permissions.d.mts"],
+      "@bilimusic/plugin-sdk/limits": ["../../plugin-sdk/limits.d.mts"]
     }
   },
   "include": ["./**/*.ts"],

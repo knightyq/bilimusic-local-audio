@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use tauri::Manager;
 
 pub(crate) mod lyrics;
+mod occurrence;
 
 #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
 pub fn save_position(
@@ -252,8 +253,11 @@ fn validate_scope(
 }
 
 #[cfg(any(target_os = "android", target_os = "ios"))]
-pub(crate) async fn resolve(app: &tauri::AppHandle, payload: Value) -> Result<Value, CommandError> {
-    resolve_with_guard(app, payload, || true).await
+pub(crate) fn begin_transition() -> impl Fn() -> bool + Sync {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
+    let captured = GENERATION.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    move || GENERATION.load(Ordering::SeqCst) == captured
 }
 pub(crate) async fn resolve_with_guard(
     app: &tauri::AppHandle,
@@ -263,7 +267,7 @@ pub(crate) async fn resolve_with_guard(
     let mut trace = None;
     let result = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        resolve_inner(app, payload, current, &mut trace),
+        occurrence::transition(app, payload, current, &mut trace),
     )
     .await
     .unwrap_or_else(|_| Err(resolution_timeout()));

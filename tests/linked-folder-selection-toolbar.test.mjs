@@ -62,6 +62,7 @@ test('linked-folder selection preserves its toolbar and cards and portals action
   client.setQueryData(linkedFolderKey(42), {folderId: 42, name: '通勤电台', refreshedAt: Math.floor(Date.now() / 1000), videos})
   const view = mount(LinkedFolderView, {playlist: {id: 'linked:42', name: '通勤电台', biliFolderId: 42, trackCount: 2}, onUnlink() {}})
   const toolbar = view.container.querySelector('.track-selection-toolbar')
+  assert(toolbar.closest('.playlist-sticky-toolbar'))
   const cards = view.getAllByRole('article')
   const cover = cards[0].querySelector('.result-cover')
   const title = view.getByText(videos[0].title)
@@ -105,8 +106,13 @@ test('linked-folder selection preserves its toolbar and cards and portals action
 
 test('shared track batch actions appear after select all and disappear after clearing the selection', () => {
   const track = {id: 'song', title: '海边来信', source: {provider: 'bilibili', bvid: 'BV001', cid: 1, page: 1}, partCount: 1, durationSeconds: 220}
-  const view = mount(VideoPartsList, {tracks: [track]})
-  fireEvent.click(view.getByRole('button', {name: '多选'}))
+  const view = mount(VideoPartsList, {tracks: [track], stickyToolbar: true, toolbarSearch: createElement('input', {type: 'search', 'aria-label': '搜索分 P'})})
+  const toolbar = view.container.querySelector('.playlist-sticky-toolbar')
+  const search = view.getByRole('searchbox', {name: '搜索分 P'})
+  const enter = within(toolbar).getByRole('button', {name: '多选'})
+  fireEvent.click(enter)
+  assert.equal(within(toolbar).getByRole('searchbox', {name: '搜索分 P'}), search)
+  assert.equal(search.closest('[inert]'), null)
   assert(view.getByText('已选 0 首'))
   assert.equal(pill(), null)
   fireEvent.click(view.getByRole('button', {name: '全选'}))
@@ -116,6 +122,31 @@ test('shared track batch actions appear after select all and disappear after cle
   assert.equal(pill(), null)
   assert(view.getByText('已选 0 首'))
   assert(view.getByRole('button', {name: '完成'}))
+})
+
+test('a compact playlist keeps its active search when selection is completed', t => {
+  const media = window.matchMedia
+  t.mock.method(window, 'matchMedia', query => ({...media(query), matches: true}))
+  const playlist = {id: 'compact-playlist', name: '通勤歌单', trackCount: 2}
+  const tracks = ['海边来信', '城市漫游'].map((title, index) => ({
+    id: `track-${index}`,
+    title,
+    durationSeconds: 200,
+    source: {provider: 'bilibili', bvid: `BV000000000${index}`, cid: index + 1, page: 1}
+  }))
+  client.setQueryData(accountQueryKey('library', 'saved', playlist.id), tracks)
+  const view = mount(LibraryView, {playlist})
+  const toolbar = within(view.container.querySelector('.playlist-sticky-toolbar'))
+  fireEvent.click(toolbar.getByRole('button', {name: '搜索列表中的音乐'}))
+  const search = toolbar.getByRole('searchbox')
+  fireEvent.change(search, {target: {value: '来信'}})
+  fireEvent.click(toolbar.getByRole('button', {name: '多选'}))
+  fireEvent.click(toolbar.getByRole('button', {name: '全选'}))
+  assert(toolbar.getByText('已选 1 首'))
+  fireEvent.click(toolbar.getByRole('button', {name: '完成'}))
+  assert.equal(toolbar.getByRole('searchbox'), search)
+  assert.equal(search.value, '来信')
+  assert.equal(view.queryByText('城市漫游'), null)
 })
 
 test('floating grid wraps six visible actions and keeps progress outside the action group', () => {

@@ -267,7 +267,7 @@ class PlaybackService : MediaSessionService() {
         val oldControls = notificationControls()
         queue.update(JSONObject(data))
         if (owner == queue.owner && version == queue.version) return
-        if (resolvingNative && (owner != queue.owner || account != queue.accountSession || queue.find(id) == null)) control("pause")
+        if (resolvingNative && (owner != queue.owner || account != queue.accountSession || !queue.accepts(nativeTrack))) control("pause")
         if (account != queue.accountSession) {
             favoriteRequest = null
             favoriteChange = null
@@ -282,11 +282,28 @@ class PlaybackService : MediaSessionService() {
                 FloatingLyricsOverlay.setTimeline(JSONObject())
             }
         }
-        queue.find(id)?.let { nativeTrack = it }
+        liked = queue.favoriteFor(id, listeningAccount) ?: liked
+        // An in-app metadata edit republishes the queue with new display fields; mirror them
+        // here or widget, notification and media session keep the title/artist/cover from playback start.
+        var metadataChanged = false
+        queue.find(id)?.let { track ->
+            nativeTrack = track
+            val nextTitle = track.mediaText("title").ifBlank { "BiliMusic" }
+            val nextArtist = track.mediaText("artist")
+            val nextAlbum = track.mediaText("album")
+            val nextCover = track.mediaText("coverUrl")
+            if (nextTitle != title || nextArtist != artist || nextAlbum != album || (artworkUrl ?: "") != nextCover) metadataChanged = true
+            title = nextTitle
+            artist = nextArtist
+            album = nextAlbum
+            prepareArtwork(nextCover)
+        }
         if (id.isNotEmpty()) {
             updateMetadata()
-            if (couldSkip != hasOtherTracks() || oldControls != notificationControls()) updateSystemPlayback() else updateSessionPlaybackState()
+            if (metadataChanged || couldSkip != hasOtherTracks() || oldControls != notificationControls()) updateSystemPlayback() else updateSessionPlaybackState()
         }
+        // The queue may also carry a new play mode; repaint the widget unless the metadata path already did.
+        if (!metadataChanged) refreshWidget()
     }
 
     private fun currentProfile(): String? {
@@ -363,7 +380,30 @@ class PlaybackService : MediaSessionService() {
     private fun cancelResolution() {
         nativeRequest = resolutionRequests.incrementAndGet()
         resolvingNative = false
+        resolutionSeekPosition = null
         releaseTransitionWakeLock()
+    }
+
+    /** Taps the widget forwards to the in-app player; the queue is the single source of truth. */
+    internal fun widgetAction(action: String) {
+        // Play mode lives in the in-app queue: forward the tap and repaint once it is written back.
+        when (action) {
+            "cyclemode", "favorite" -> emitAction(action)
+        }
+    }
+
+    /**
+     * Widget broadcasts when the player is alive; returns false when the tap needs the app instead.
+     * Called on the main thread from [WidgetActionReceiver].
+     */
+    internal fun handleWidgetAction(action: String): Boolean {
+        if (id.isEmpty() && player == null) return false
+        when (action) {
+            "next", "previous", "toggle" -> controlFromMediaSession(action, notification = true)
+            "cyclemode", "favorite" -> if (id.isEmpty()) return false else widgetAction(action)
+            else -> return false
+        }
+        return true
     }
 
     private fun advance(
@@ -372,7 +412,7 @@ class PlaybackService : MediaSessionService() {
     ) {
         if (expireSleepIfNeeded()) return
         val target = queue.target(id, direction, ended)
-        if (direction < 0 && (target == null || target.optString("id") == id)) {
+        if (direction < 0 && (target == null || target.queueKey() == queue.currentKey(id))) {
             samplePlaybackPosition()
             if (lastPosition > 0) control("seek", 0.0)
             return
@@ -384,7 +424,10 @@ class PlaybackService : MediaSessionService() {
         resolveTrack(target, restart = queue.restart(ended))
     }
 
-    private fun hasOtherTracks() = id.isNotEmpty() && queue.tracks.any { it.optString("id") != id }
+    private fun hasOtherTracks(): Boolean {
+        val current = queue.currentKey(id)
+        return current.isNotEmpty() && queue.tracks.any { it.queueKey() != current }
+    }
 
     internal fun handleMediaButton(key: KeyEvent): Boolean {
         val handled = mediaButtons.handle(key)
@@ -417,7 +460,7 @@ class PlaybackService : MediaSessionService() {
         if (!fixNotificationControls || id.isEmpty()) return null
         val track = nativeTrack?.takeIf { it.optString("id") == id } ?: queue.find(id)
         val favoriteAllowed = queue.accountSession.isNotEmpty() && queue.accountSession == playbackLyricsAccount
-        return NotificationControls(favoriteAllowed && track?.optBoolean("liked") == true, queue.repeatMode, queue.shuffled, favoriteAllowed)
+        return NotificationControls(favoriteAllowed && track?.optBoolean("liked") == true, queue.repeat, queue.isShuffled, favoriteAllowed)
     }
 
     private fun toggleNotificationFavorite() {
@@ -436,8 +479,8 @@ class PlaybackService : MediaSessionService() {
         // Keep the service's resume envelope up to date even with a suspended WebView.
         queueData = queueData?.let { data ->
             JSONObject(data).takeIf { it.optString("accountSession") == queue.accountSession }?.apply {
-                put("repeatMode", queue.repeatMode)
-                put("shuffled", queue.shuffled)
+                put("repeatMode", queue.repeat)
+                put("shuffled", queue.isShuffled)
                 put("notificationModeRevision", queue.notificationModeRevision)
             }?.toString() ?: data
         }
@@ -499,7 +542,10 @@ class PlaybackService : MediaSessionService() {
         player = null
         prepared = false
         seeking = false
+        queue.select(track)
         nativeTrack = track
+        // Auto-advanced tracks come from the queue, so carry their favourite flag; otherwise the widget heart keeps the previous state.
+        liked = track.optBoolean("liked")
         id = track.getString("id")
         title = track.mediaText("title").ifBlank { "BiliMusic" }
         lyricRequests.supersede()
@@ -549,6 +595,7 @@ class PlaybackService : MediaSessionService() {
             favoriteRequest = null
             if (!result.has("liked") || currentProfile() != pending.profile || queue.accountSession != pending.account) return
             val liked = result.getBoolean("liked")
+            if (id == pending.trackId && listeningAccount == pending.account) this.liked = liked
             queue.find(pending.trackId)?.put("liked", liked)
             nativeTrack?.takeIf { it.optString("id") == pending.trackId }?.put("liked", liked)
             favoriteChange = JSONObject().put("revision", request).put("trackId", pending.trackId).put("accountSession", pending.account).put("liked", liked)
@@ -598,6 +645,7 @@ class PlaybackService : MediaSessionService() {
             return
         }
         queue.resolved(result)
+        val explicitPosition = resolutionSeekPosition.takeIf { track.getString("id") == id }
         nativeTrack = track
         val intent =
             Intent(this, PlaybackService::class.java)
@@ -605,6 +653,7 @@ class PlaybackService : MediaSessionService() {
                 .putExtra("id", track.getString("id"))
                 .putExtra("title", track.mediaText("title"))
                 .putExtra("artist", track.mediaText("artist"))
+                .putExtra("liked", track.optBoolean("liked", liked))
                 .putExtra("album", track.mediaText("album"))
                 .putExtra("coverUrl", track.mediaText("coverUrl"))
                 .putExtra("durationSeconds", track.optDouble("durationSeconds", 0.0))
@@ -612,7 +661,8 @@ class PlaybackService : MediaSessionService() {
                 .putExtra("upgradeUrl", result.optString("upgradeUrl").takeIf { it.startsWith("http://127.0.0.1:") })
                 .putExtra("playbackSource", result.optString("source"))
                 .putExtra("loudnessGainDb", result.optDouble("loudnessGainDb", 0.0))
-                .putExtra("position", result.optDouble("position", 0.0))
+                .putExtra("position", explicitPosition ?: result.optDouble("position", 0.0))
+                .putExtra("userPositionSeek", explicitPosition != null)
                 .putExtra("volume", volume.toDouble())
                 .putExtra("rate", playbackRate.toDouble())
                 .putExtra("playing", true)
@@ -629,7 +679,7 @@ class PlaybackService : MediaSessionService() {
                     durationSeconds = it.optDouble("durationSeconds", 0.0)
                 }
             } ?: resumeDuringResolution
-        automatic?.let {
+        automatic?.takeIf { explicitPosition == null }?.let {
             intent
                 .putExtra("automaticResume", true)
                 .putExtra("resumeEnabled", it.enabled)
@@ -745,7 +795,13 @@ class PlaybackService : MediaSessionService() {
     private var lastFloatingStyle = -1L
     private var seekRevision = 0L
     private var lastPosition = 0.0
+    private var resolutionSeekPosition: Double? = null
     private var lastDuration = 0.0
+
+    /** Duration for the widget and media session; the player's report wins once it is known. */
+    private val playbackDuration: Double get() = lastDuration.takeIf { it > 0 } ?: metadataDuration
+
+    private var liked = false
     private var playbackRate = 1f
     private var outputGain = OutputGain()
     private var focusDucked = false
@@ -804,6 +860,10 @@ class PlaybackService : MediaSessionService() {
             if (instance === this) updateSystemPlayback()
         }
     private var lastSystemPosition = -10.0
+
+    // The widget rebinds about every five seconds; its progress line is refreshed separately, once
+    // per whole second of playback, so the bar does not jump.
+    private var lastWidgetSecond = -1L
     private var lastSystemStatus = ""
     private var mediaAdvancedAt = SystemClock.elapsedRealtime()
     private var watchdogPosition = -1L
@@ -845,6 +905,13 @@ class PlaybackService : MediaSessionService() {
                     publish()
                 } else {
                     publish(false)
+                }
+                if (status == "playing" && prepared && !seeking) {
+                    val second = lastPosition.toLong()
+                    if (second != lastWidgetSecond) {
+                        lastWidgetSecond = second
+                        PlaybackWidget.refreshProgress(this@PlaybackService, lastPosition, playbackDuration)
+                    }
                 }
                 if (status == "playing" || status == "buffering") handler.postDelayed(this, 500)
             }
@@ -1050,10 +1117,11 @@ class PlaybackService : MediaSessionService() {
                 lyricRequests.supersede()
                 FloatingLyricsOverlay.setTimeline(JSONObject())
                 artist = intent.getStringExtra("artist") ?: ""
+                liked = intent.getBooleanExtra("liked", false)
                 requestedStartPosition = intent.getDoubleExtra("position", 0.0)
                 album = intent.getStringExtra("album").orEmpty()
                 metadataDuration = intent.getDoubleExtra("durationSeconds", 0.0)
-                lastPosition = 0.0
+                lastPosition = requestedStartPosition
                 lastDuration = 0.0
                 positionObservedAt = 0L
                 userPositionSeek = false
@@ -1074,8 +1142,23 @@ class PlaybackService : MediaSessionService() {
                 load(intent)
             }
 
+            "cyclemode", "favorite" -> {
+                if (id.isEmpty()) {
+                    stopSelf(startId)
+                } else {
+                    widgetAction(intent.action!!)
+                }
+            }
+
             "next", "previous", "toggle", "resume", "pause", "stop", NOTIFICATION_FAVORITE, NOTIFICATION_MODE -> {
-                controlFromMediaSession(intent.action!!, notification = true)
+                if (id.isEmpty() && player == null) {
+                    // The widget may still show a stale card after the process died, so bring the app up
+                    // instead of swallowing the tap.
+                    if (intent.action == "toggle" || intent.action == "resume") launchApp()
+                    stopSelf(startId)
+                } else {
+                    controlFromMediaSession(intent.action!!, notification = true)
+                }
             }
 
             else -> {
@@ -1139,6 +1222,7 @@ class PlaybackService : MediaSessionService() {
         // Keep the transition wake lock until the engine has prepared and sought.
         nativeRequest = resolutionRequests.incrementAndGet()
         resolvingNative = false
+        resolutionSeekPosition = null
         if (!intent.getBooleanExtra("nativeRecovery", false)) resetRecovery()
         playbackSource = intent.getStringExtra("playbackSource")
         val nextDiagnostic =
@@ -1166,7 +1250,7 @@ class PlaybackService : MediaSessionService() {
         accountListening(true)
         resumeCheckpointReply = null
         positionObservedAt = 0L
-        userPositionSeek = false
+        userPositionSeek = intent.getBooleanExtra("userPositionSeek", false)
         if (!intent.getBooleanExtra("nativeRecovery", false) &&
             (id != intent.getStringExtra("id") || intent.getDoubleExtra("position", 0.0) < 1.0)
         ) {
@@ -1201,6 +1285,7 @@ class PlaybackService : MediaSessionService() {
         diagnostic("start", "started")
         nativeTrack = queue.find(id) ?: nativeTrack?.takeIf { it.optString("id") == id }
         artist = intent.getStringExtra("artist") ?: ""
+        liked = queue.favoriteFor(id, listeningAccount) ?: intent.getBooleanExtra("liked", false)
         volume = intent.getDoubleExtra("volume", 1.0).coerceIn(0.0, 1.0).toFloat()
         album = intent.getStringExtra("album").orEmpty()
         metadataDuration = intent.getDoubleExtra("durationSeconds", 0.0)
@@ -1245,7 +1330,7 @@ class PlaybackService : MediaSessionService() {
                     null
                 }
             initialResumePolicy = resumePolicy
-            bindMedia(media, intent.getDoubleExtra("position", 0.0), resumePolicy)
+            bindMedia(media)
             media.prepare(requireNotNull(intent.getStringExtra("url")))
             publish()
             handler.removeCallbacks(ticker)
@@ -1260,16 +1345,12 @@ class PlaybackService : MediaSessionService() {
 
     private fun newAudioEngine() = audioEngineFactory?.invoke(this, handler) ?: ExoAudioEngine(this, handler)
 
-    private fun bindMedia(
-        media: AndroidAudioEngine,
-        initialPosition: Double,
-        resumePolicy: AutomaticResumePolicy? = null,
-    ) {
+    private fun bindMedia(media: AndroidAudioEngine) {
         media.onStateChanged = state@{
             if (player !== media) return@state
             when (media.state) {
                 Player.STATE_READY -> {
-                    if (!prepared && !prepareTimeline(media, initialPosition, resumePolicy)) return@state
+                    if (!prepared && !prepareTimeline(media)) return@state
                     finishSeek()
                     val duration = media.duration / 1000.0
                     if (duration > 0 && duration != lastDuration) {
@@ -1345,15 +1426,11 @@ class PlaybackService : MediaSessionService() {
     }
 
     // Returns false when the initial seek needs another READY event.
-    private fun prepareTimeline(
-        media: AndroidAudioEngine,
-        initialPosition: Double,
-        resumePolicy: AutomaticResumePolicy?,
-    ): Boolean {
+    private fun prepareTimeline(media: AndroidAudioEngine): Boolean {
         diagnostic("media-ready", "succeeded")
         lastDuration = media.duration.takeIf { it > 0 }?.div(1000.0) ?: metadataDuration
         val position =
-            runCatching { playbackStartPosition(initialPosition, lastDuration, resumePolicy) }.getOrElse {
+            runCatching { playbackStartPosition(requestedStartPosition, lastDuration, initialResumePolicy) }.getOrElse {
                 fail(it.message ?: "无法读取视频总时长", "duration_unavailable")
                 return false
             }
@@ -1363,8 +1440,8 @@ class PlaybackService : MediaSessionService() {
         upgradeAfterPosition = position + 0.75
         updateMetadata()
         val offset = (position * 1000).toLong()
+        seeking = offset > 0 || userPositionSeek
         if (offset <= 0) return true
-        seeking = true
         media.seekTo(offset)
         return false
     }
@@ -1454,7 +1531,7 @@ class PlaybackService : MediaSessionService() {
             listeningPosition = null
             lastPosition = candidate.currentPosition / 1000.0
             lastDuration = candidate.duration.takeIf { it > 0 }?.div(1000.0) ?: lastDuration
-            bindMedia(candidate, 0.0)
+            bindMedia(candidate)
             gainDb?.let { outputGain.plan(it, gainRevision) }
             applyOutput(smooth = outputGain.active(SystemClock.elapsedRealtime()))
             resetPlaybackWatchdog()
@@ -1657,8 +1734,10 @@ class PlaybackService : MediaSessionService() {
                 .Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(playbackAttributes)
                 .setAcceptsDelayedFocusGain(true)
+                // Request focus callbacks so one owner controls both Media3 gain and boost.
+                .setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener({ change ->
-                    if (focus === request) onFocusChange(change)
+                    if (instance === this && focus === request) onFocusChange(change)
                 }, handler)
                 .build()
         return request
@@ -1698,7 +1777,6 @@ class PlaybackService : MediaSessionService() {
         mixWithOthers = enabled
         val active = isPlaybackActive()
         abandonFocus()
-        applyOutput()
         if (active && !requestFocus(renew = true)) pause()
     }
 
@@ -1743,17 +1821,19 @@ class PlaybackService : MediaSessionService() {
         val request = focus
         focus = null
         hasAudioFocus = false
-        focusDucked = false
         focusResume.cancel()
         callInterrupted = false
         handler.removeCallbacks(legacyCallCheck)
         request?.let(audioManager::abandonAudioFocusRequest)
+        if (focusDucked) {
+            focusDucked = false
+            applyOutput()
+        }
     }
 
     private fun requestFocus(renew: Boolean = false): Boolean {
         if (mixWithOthers) {
             abandonFocus()
-            applyOutput()
             watchLegacyCallMode()
             if (isCallAudioMode(audioManager.mode)) {
                 callInterrupted = true
@@ -1834,6 +1914,13 @@ class PlaybackService : MediaSessionService() {
         handler.removeCallbacks(ticker)
         if (media != null) handler.post(ticker)
         publish()
+    }
+
+    private fun launchApp() {
+        packageManager
+            .getLaunchIntentForPackage(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            ?.let { runCatching { startActivity(it) } }
     }
 
     private fun emitAction(action: String) {
@@ -1981,6 +2068,17 @@ class PlaybackService : MediaSessionService() {
                 if (requestFocus(renew = true)) resumeWithFocus() else pause()
             }
 
+            "liked" -> {
+                if (id.isNotEmpty() && expectedId == id && expectedSession == lyricSession() && listeningAccount == queue.accountSession) {
+                    liked = value != 0.0
+                    refreshWidget()
+                }
+            }
+
+            "cyclemode" -> {
+                widgetAction("cyclemode")
+            }
+
             "seek" -> {
                 val resumePending = resumeCheckpointReply != null
                 resumeCheckpointReply = null
@@ -1994,6 +2092,15 @@ class PlaybackService : MediaSessionService() {
                     seekRevision += 1
                     lastPosition = value.coerceAtLeast(0.0).coerceAtMost(if (lastDuration > 0) lastDuration else value.coerceAtLeast(0.0))
                     player?.seekTo((lastPosition * 1000).toLong())
+                    publish()
+                } else if (value.isFinite() && (resolvingNative || player != null)) {
+                    val target = value.coerceAtLeast(0.0).let { if (lastDuration > 0) it.coerceAtMost(lastDuration) else it }
+                    seekRevision += 1
+                    userPositionSeek = true
+                    requestedStartPosition = target
+                    lastPosition = target
+                    initialResumePolicy = null
+                    if (resolvingNative) resolutionSeekPosition = target
                     publish()
                 }
                 if (resumePending && prepared) control("resume")
@@ -2116,7 +2223,7 @@ class PlaybackService : MediaSessionService() {
                 .put("sleepDuration", sleepDuration)
                 .put("sleepExpired", sleepExpired)
         if (fixNotificationControls && queue.notificationModeRevision > 0 && queue.accountSession == playbackLyricsAccount) {
-            snapshot.put("notificationMode", JSONObject().put("revision", queue.notificationModeRevision).put("repeatMode", queue.repeatMode).put("shuffled", queue.shuffled))
+            snapshot.put("notificationMode", JSONObject().put("revision", queue.notificationModeRevision).put("repeatMode", queue.repeat).put("shuffled", queue.isShuffled))
         }
         favoriteChange?.let { snapshot.put("notificationFavorite", it) }
         if (error != null) {
@@ -2174,6 +2281,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun updateSystemPlayback() {
+        refreshWidget()
         val notifications = getSystemService(NotificationManager::class.java)
         if (id.isEmpty() || stopping) {
             notifications?.cancel(NOTIFICATION)
@@ -2187,6 +2295,28 @@ class PlaybackService : MediaSessionService() {
         if (current == lastNotification) return
         notifications?.notify(NOTIFICATION, notification(current))
         lastNotification = current
+    }
+
+    internal fun refreshWidget() {
+        val state =
+            if (id.isEmpty()) {
+                null
+            } else {
+                WidgetPlayback(
+                    title = title.ifBlank { "BiliMusic" },
+                    artist = artist,
+                    lyric = mediaLyric().orEmpty(),
+                    cover = artwork?.bitmap,
+                    playing = status == "playing" || status == "buffering",
+                    canSkip = hasOtherTracks(),
+                    liked = liked,
+                    mode = WidgetPlayback.Mode.fromQueue(queue),
+                    position = lastPosition,
+                    duration = playbackDuration,
+                )
+            }
+        PlaybackWidget.refresh(this, state)
+        lastWidgetSecond = if (state == null) -1L else lastPosition.toLong()
     }
 
     private fun updateSessionPlaybackState() {
@@ -2219,13 +2349,13 @@ class PlaybackService : MediaSessionService() {
             id.takeIf(String::isNotEmpty)?.let {
                 val queued = nativeTrack?.takeIf { track -> track.optString("id") == id }
                 SystemTrack(
-                    id,
+                    queue.currentKey(id),
                     title,
                     artist,
                     album.ifBlank { queued?.mediaText("album").orEmpty() },
                     (
                         (
-                            lastDuration.takeIf { it > 0 } ?: metadataDuration.takeIf { it > 0 } ?: queued?.optDouble(
+                            playbackDuration.takeIf { it > 0 } ?: queued?.optDouble(
                                 "durationSeconds",
                                 0.0,
                             ) ?: 0.0
@@ -2469,6 +2599,7 @@ class PlaybackService : MediaSessionService() {
         controller = null
         unregisterReceiver(unplugged)
         instance = null
+        PlaybackWidget.refresh(this, null)
         removePlaybackNotification()
         super.onDestroy()
     }

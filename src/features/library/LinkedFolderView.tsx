@@ -130,13 +130,16 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             <TrackSelectionToolbar selecting={selection.selecting} actions={actions}>
               <div className="library-list-toolbar">
                 <div className="collection-actions">
-                  <button type="button" className="collection-primary" disabled={busy} onClick={() => setAdding(value => !value)}>
+                  <button type="button" className="collection-primary" aria-label="添加视频" title="添加视频" disabled={busy} onClick={() => setAdding(value => !value)}>
                     <Plus size={16} />
-                    添加视频
+                    <span>添加视频</span>
                   </button>
                   <button
                     type="button"
-                    className="collection-flat-button"
+                    className="collection-flat-button library-select-action"
+                    aria-label="多选"
+                    title="多选"
+                    data-focus="linked-multiselect"
                     disabled={!visibleTracks.length || busy}
                     onClick={() => {
                       setAdding(false)
@@ -144,14 +147,14 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
                     }}
                   >
                     <ListChecks size={16} />
-                    多选
+                    <span>多选</span>
                   </button>
-                  <PlaylistMenu playlist={playlist} onRefresh={refresh} onRemoved={onUnlink} />
                 </div>
                 <div className="library-toolbar-icons">
                   <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />
                   <ListSort entity={sortEntity} />
                   <ListSearch query={filter} onChange={setFilter} count={visibleVideos.length} label="搜索歌单中的视频" />
+                  <PlaylistMenu playlist={playlist} onRefresh={refresh} onRemoved={onUnlink} />
                 </div>
               </div>
             </TrackSelectionToolbar>
@@ -295,7 +298,7 @@ function LinkedVideoRow({
   const rowTitle = entry.title || video.bvid
   const disclosure = useMultipartDisclosure(rowTitle, expanded, onOpen, `expand-${entry.id}`)
   const playing = current && !expanded
-  const actions = {openParts: multiple ? onOpen : undefined, play, linkedVideo: {onRemove, multipart: multiple}, editLyrics: true, startSelection: () => selection.enterWith(entry.id)}
+  const actions = {openParts: multiple ? onOpen : undefined, play, linkedVideo: {onRemove, multipart: multiple}, editLyrics: true}
   return (
     <article ref={ref} data-offline-unavailable={unavailable || undefined} className="result-card">
       <div className={expanded || selecting ? 'search-result-heading' : 'search-result-heading playing-row'} data-selecting={selecting || undefined} data-current-row={current ? video.bvid : undefined} onContextMenu={selecting ? undefined : event => showTrackMenu(event, entry, undefined, queue, actions)}>

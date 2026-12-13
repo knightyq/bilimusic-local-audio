@@ -13,6 +13,7 @@ use std::sync::atomic::Ordering;
 use tauri::{State, WebviewWindow};
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_settings(
     window: WebviewWindow,
     host: State<'_, PluginHost>,

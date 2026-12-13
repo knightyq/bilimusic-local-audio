@@ -1,0 +1,58 @@
+{
+  "ResourceIcon": {
+    "source": "src/shared/icons.tsx",
+    "example": "tests/fixtures/ui-plugin/library.jsx"
+  },
+  "ActionMenu": {
+    "source": "src/shared/ActionMenu.tsx",
+    "example": "tests/ui/Tools.stories.tsx"
+  },
+  "SegmentedTabs": {
+    "source": "src/shared/SegmentedTabs.tsx",
+    "example": "tests/ui/Tools.stories.tsx"
+  },
+  "ListSearch": {
+    "source": "src/shared/ListSearch.tsx",
+    "example": "tests/ui/Tools.stories.tsx"
+  },
+  "Select": {
+    "source": "src/shared/Select.tsx",
+    "example": "tests/ui/Tools.stories.tsx"
+  },
+  "ListSkeleton": {
+    "source": "src/shared/ListSkeleton.tsx",
+    "example": "tests/ui/Tools.stories.tsx"
+  },
+  "CollectionDialog": {
+    "source": "src/shared/CollectionDialog.tsx",
+    "example": "tests/collection-dialog.test.mjs"
+  },
+  "Artwork": {
+    "source": "src/shared/Artwork.tsx",
+    "example": "tests/extension-artwork.test.mjs"
+  },
+  "OverlayRoot": {
+    "source": "src/shared/Frames.tsx",
+    "example": "scripts/ui/geometry.mjs"
+  },
+  "Dialog": {
+    "source": "src/shared/Frames.tsx",
+    "example": "scripts/ui/geometry.mjs"
+  },
+  "Sheet": {
+    "source": "src/shared/Frames.tsx",
+    "example": "src/shared/Frames.tsx"
+  },
+  "PageFrame": {
+    "source": "src/shared/Frames.tsx",
+    "example": "src/shared/MobilePage.tsx"
+  },
+  "Popover": {
+    "source": "src/shared/Frames.tsx",
+    "example": "tests/select-menu.test.mjs"
+  },
+  "LargeDialog": {
+    "source": "src/large-screen/LargeDialog.tsx",
+    "example": "tests/large-screen.test.mjs"
+  }
+}

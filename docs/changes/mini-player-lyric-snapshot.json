@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["windows", "windows-arm64", "mac", "mac-intel", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "修复调整歌词、偏移或清除歌词后，切回迷你播放器仍显示之前歌词的问题。",
+  "detail": "迷你播放器使用当前播放会话保存的歌词和时间轴，切歌时保持字幕与歌曲对应。"
+}

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use tauri::{Manager, State};
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn collection_progress(
     database: State<'_, Database>,
     reference: String,
@@ -30,6 +31,7 @@ pub fn collection_progress(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playback_position(
     app: tauri::AppHandle,
     database: State<'_, Database>,
@@ -74,6 +76,7 @@ pub(crate) fn emit_collection_progress(app: &tauri::AppHandle, references: Vec<S
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playback_checkpoint(
     database: State<'_, Database>,
     track_id: String,
@@ -290,6 +293,7 @@ fn global_gain(descriptor: Option<&LoudnessDescriptor>) -> f64 {
     descriptor.map_or(0.0, LoudnessDescriptor::gain_db)
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoudnessGain {
@@ -297,6 +301,7 @@ pub struct LoudnessGain {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playback_configure_loudness(
     database: State<'_, Database>,
     loudness: State<'_, LoudnessSession>,
@@ -342,6 +347,7 @@ struct PlanLoudness<'a> {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackPlan {
     pub url: String,
@@ -378,6 +384,7 @@ enum PlaybackStartup {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn track_playback_url(
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
@@ -400,6 +407,7 @@ pub async fn track_playback_url(
     .map(|plan| plan.url)
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackLoudnessOptions {
@@ -408,6 +416,7 @@ pub struct PlaybackLoudnessOptions {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn track_playback_plan(
     app: tauri::AppHandle,
     track_id: String,

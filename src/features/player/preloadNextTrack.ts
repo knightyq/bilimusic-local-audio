@@ -2,8 +2,17 @@ import {useOfflinePlayback} from './offlinePlayback'
 import {invoke} from '@tauri-apps/api/core'
 import {inDesktopShell} from '../../services/desktopApi'
 import {accountEpoch} from '../../services/accountScope'
-import {prepareSeasonQueueEntry, usePlayerStore} from './playerStore'
+import {entryPlayer, prepareSeasonQueueEntry, usePlayerStore} from './playerStore'
 
+function successor(state: ReturnType<typeof usePlayerStore.getState>) {
+  const {current, queue, occurrences, status, shuffled, repeatMode, progressSeconds, durationSeconds} = state
+  if (useOfflinePlayback.getState().offline || !current || status !== 'playing' || durationSeconds <= 0 || repeatMode === 'one') return
+  if (progressSeconds < 3 && durationSeconds - progressSeconds > 20) return
+  if (occurrences) return entryPlayer.peek()?.track
+  if (shuffled) return
+  const index = queue.findIndex(track => track.id === current.id)
+  if (index >= 0) return queue[index + 1] ?? (repeatMode === 'all' ? queue[0] : undefined)
+}
 export function startPreloadingNextTrack() {
   if (!inDesktopShell) return
   let active = true
@@ -12,12 +21,9 @@ export function startPreloadingNextTrack() {
 
   function update() {
     if (!active) return
-    const {current, queue, status, shuffled, repeatMode, progressSeconds, durationSeconds} = usePlayerStore.getState()
-    let next
-    if (!useOfflinePlayback.getState().offline && current && status === 'playing' && durationSeconds > 0 && (progressSeconds >= 3 || durationSeconds - progressSeconds <= 20) && !shuffled && repeatMode !== 'one') {
-      const index = queue.findIndex(track => track.id === current.id)
-      if (index >= 0) next = queue[index + 1] ?? (repeatMode === 'all' ? queue[0] : undefined)
-    }
+    const state = usePlayerStore.getState()
+    const current = state.current
+    const next = successor(state)
     const source = next?.id !== current?.id && next?.source.provider === 'bilibili' ? next.source : undefined
     const key = source ? `${current?.id}:${source.bvid}:${source.cid}` : ''
     if (scheduled === key) return
@@ -40,7 +46,16 @@ export function startPreloadingNextTrack() {
   }
 
   const unsubscribePlayer = usePlayerStore.subscribe((state, previous) => {
-    if (state.current?.id !== previous.current?.id || state.queue !== previous.queue || state.status !== previous.status || state.repeatMode !== previous.repeatMode || state.shuffled !== previous.shuffled || Math.floor(state.progressSeconds) !== Math.floor(previous.progressSeconds)) update()
+    if (
+      state.occurrences !== previous.occurrences ||
+      state.current?.id !== previous.current?.id ||
+      state.queue !== previous.queue ||
+      state.status !== previous.status ||
+      state.repeatMode !== previous.repeatMode ||
+      state.shuffled !== previous.shuffled ||
+      Math.floor(state.progressSeconds) !== Math.floor(previous.progressSeconds)
+    )
+      update()
   })
   const unsubscribeOffline = useOfflinePlayback.subscribe((state, previous) => {
     if (state.offline !== previous.offline) update()

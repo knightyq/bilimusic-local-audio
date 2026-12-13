@@ -158,6 +158,7 @@ fn scan_local_playlist(directory: &Path) -> Result<ExternalPlaylist, CommandErro
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn local_playlist_pick(
     window: tauri::Window,
 ) -> Result<Option<ExternalPlaylist>, CommandError> {

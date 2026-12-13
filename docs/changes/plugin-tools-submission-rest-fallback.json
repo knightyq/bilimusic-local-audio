@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件投稿在 GitHub GraphQL 短暂故障时改用 REST 接口重试一次，故障持续时保留投稿分支。",
+  "detail": "投稿命令创建 PR 遇到 5xx 或 GraphQL 瞬时错误时只重试一次 REST v3。REST 仍遇到瞬时错误时再次按 head 查重，查不到 PR 就保留分支、提交号和重试命令。4xx 在确认没有 PR 后才清理分支，清理失败时同时报告投稿错误和清理错误。",
+  "pr": 141
+}

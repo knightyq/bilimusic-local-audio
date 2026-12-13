@@ -40,10 +40,6 @@ export function useTrackSelection(tracks: Track[]) {
       setIds(existing => new Set([...existing].filter(id => !tracks.some(track => track.id === id && exclude.has(track.source.bvid)))))
     },
     enter: () => setSelecting(true),
-    enterWith: (id: string) => {
-      setSelecting(true)
-      setIds(new Set([id]))
-    },
     all: () => setIds(selected.length === tracks.length ? new Set() : new Set(tracks.map(track => track.id)))
   }
 }

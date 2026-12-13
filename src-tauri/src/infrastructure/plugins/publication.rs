@@ -478,6 +478,7 @@ impl PluginRegistry {
             .is_none_or(|(_, before)| before != payload)
         {
             write_atomic(&self.path.join(DESKTOP), &bytes).map_err(|_| PluginError::Storage)?;
+            self.clear_verified_packages();
             self.desktop_authority.send_replace(());
         }
         Ok(true)

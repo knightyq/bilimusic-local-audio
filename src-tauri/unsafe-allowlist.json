@@ -2,6 +2,7 @@
   "global_shortcuts.rs": "Win32 RegisterHotKey/UnregisterHotKey FFI for the desktop global-shortcut bridge",
   "global_shortcuts/carbon.rs": "macOS Carbon hotkey registration FFI",
   "global_shortcuts/macos.rs": "macOS event-tap callback invoked by Carbon",
+  "infrastructure/plugins/blob/root.rs": "Win32 GetDriveTypeW/GetDiskFreeSpaceExW FFI on a NUL-terminated host-built volume path; used only to validate a user-picked Blob root before migration",
   "interface/diagnostics.rs": "WebView2 COM calls and WebView handle access used only by diagnostics",
   "ios_playback.rs": "C ABI bridge called by the Swift iOS player",
   "plugin_runtime/android_page.rs": "Kotlin JNI capability callback uses only the boolean argument to update an atomic flag and never dereferences JNI handles",

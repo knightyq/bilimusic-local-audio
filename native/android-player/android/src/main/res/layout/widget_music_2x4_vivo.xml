@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Generated from layout/widget_music_2x4.xml for hosts that draw widgets smaller than nominal
+    (vivo 原子组件, ~0.82). Only @dimen and @drawable references differ: they point at the *_vivo set in
+    values/dimens.xml, which is the 1:1 design multiplied by 1.22. Keep the structure identical to the base.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_card_vivo"
+    android:padding="@dimen/widget_pad_vivo"
+    android:clipToPadding="false">
+
+    <!-- 0dp-high measure hint (see widget_card_width_2x4_vivo): vivo decides the column span from
+         the width the RemoteViews measure returns. Must be a RemoteViews-supported ViewGroup,
+         android.view.View is rejected by LayoutInflater inside RemoteViews. -->
+    <LinearLayout
+        android:layout_width="@dimen/widget_card_width_2x4_vivo"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_cover"
+                android:layout_width="@dimen/widget_cover_size_vivo"
+                android:layout_height="@dimen/widget_cover_size_vivo"
+                android:layout_marginStart="@dimen/widget_cover_inset_2x4_vivo"
+                android:layout_marginTop="@dimen/widget_cover_inset_2x4_vivo"
+                android:background="@drawable/widget_cover_vivo"
+                android:translationX="@dimen/widget_cover_2x4_shift_x_vivo"
+                android:translationY="@dimen/widget_cover_2x4_shift_y_vivo"
+                android:clipToOutline="true"
+                android:contentDescription="@string/widget_cover"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_widget_cover_placeholder" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="@dimen/widget_cover_text_gap_vivo"
+                android:layout_marginTop="@dimen/widget_cover_inset_2x4_vivo"
+                android:translationX="@dimen/widget_text_2x4_shift_x_vivo"
+                android:translationY="@dimen/widget_text_2x4_shift_y_vivo"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_idle_title"
+                    android:textColor="@color/widget_text"
+                    android:textSize="@dimen/widget_title_2x4_vivo"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/widget_artist_margin_top_vivo"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_idle_subtitle"
+                    android:textColor="@color/widget_subtitle"
+                    android:textSize="@dimen/widget_artist_vivo" />
+
+                <TextView
+                    android:id="@+id/widget_lyric"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/widget_lyric_margin_top_2x4_vivo"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_subtitle"
+                    android:textSize="@dimen/widget_lyric_2x4_vivo" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/widget_button_height_vivo"
+            android:layout_marginBottom="@dimen/widget_row_margin_bottom_2x4_vivo"
+            android:orientation="horizontal"
+            android:translationX="@dimen/widget_row_2x4_shift_x_vivo"
+            android:translationY="@dimen/widget_row_2x4_shift_y_vivo">
+
+            <ImageView
+                android:id="@+id/widget_mode"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_side_button_height_2x4_vivo"
+                android:layout_gravity="bottom"
+                android:layout_weight="1"
+                android:alpha="0.6"
+                android:contentDescription="@string/widget_mode"
+                android:translationY="@dimen/widget_side_button_2x4_lift_vivo"
+                android:padding="@dimen/widget_button_padding_vivo"
+                android:src="@drawable/ic_widget_repeat" />
+
+            <ImageView
+                android:id="@+id/widget_previous"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_vivo"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_previous"
+                android:padding="@dimen/widget_button_padding_vivo"
+                android:src="@drawable/ic_widget_previous" />
+
+            <ImageView
+                android:id="@+id/widget_toggle"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_vivo"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_play"
+                android:padding="@dimen/widget_button_padding_vivo"
+                android:src="@drawable/ic_widget_play" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_vivo"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_next"
+                android:padding="@dimen/widget_button_padding_vivo"
+                android:src="@drawable/ic_widget_next" />
+
+            <ImageView
+                android:id="@+id/widget_heart"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_side_button_height_2x4_vivo"
+                android:layout_gravity="bottom"
+                android:layout_weight="1"
+                android:alpha="0.6"
+                android:contentDescription="@string/widget_favorite"
+                android:translationY="@dimen/widget_side_button_2x4_lift_vivo"
+                android:padding="@dimen/widget_button_padding_vivo"
+                android:src="@drawable/ic_widget_heart" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,5 +1,5 @@
 import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
-import {useListRows} from '../../shared/useListRows'
+import {WindowedRows} from '../../shared/WindowedRows'
 import {afterListMotion} from '../../shared/navigationListMotion'
 import {useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
 import {ListSkeleton} from '../../shared/ListSkeleton'
@@ -8,7 +8,7 @@ import {trackSubtitle} from '../../domain/sourceTitle'
 import {accountQueryKey} from '../../services/queryKeys'
 import {accountEpoch} from '../../services/accountScope'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {Heart, Library, ListPlus, Play} from '../../shared/icons'
+import {Heart, Library, ListChecks, ListPlus, Play} from '../../shared/icons'
 import {useEffect, useMemo, useRef, useState, type RefObject} from 'react'
 import type {Track} from '../../domain/track'
 import {commandErrorMessage, FAVORITES_PLAYLIST_ID, listLibraryTracks, listPlaylistTracks, listRecentTracks, removeTracksFromPlaylist, reorderPlaylist, toggleStoredFavorite} from '../../services/desktopApi'
@@ -48,6 +48,8 @@ import type {ImportedEntry, ImportedEntriesSnapshot} from '../../domain/imported
 
 export type LibraryTab = 'saved' | 'recent' | 'downloads' | 'local'
 const libraryTabs: TabOption<LibraryTab>[] = [{id: 'saved', label: '已收藏'}, {id: 'recent', label: '最近播放'}, {id: 'downloads', label: '下载'}, ...(isAndroid ? [{id: 'local', label: '本地'} as const] : [])]
+const trackIdentity = (track: Track) => track.id
+
 export function MusicLibraryView({tab, onTabChange, fill, active = true, localBack, localRootRevision}: {readonly tab: LibraryTab; readonly onTabChange: (tab: LibraryTab) => void; readonly fill?: boolean; readonly active?: boolean; readonly localBack?: RefObject<((fromBack: boolean) => boolean) | null>; readonly localRootRevision?: number}) {
   return (
     <div className="music-library">
@@ -104,6 +106,7 @@ export function LibraryView({
   const currentId = usePlayerStore(state => state.current?.id)
   const grid = useRef<HTMLDivElement>(null)
   const [filter, setFilter] = useState('')
+  const playLabel = filter.trim() ? '播放搜索结果' : '播放全部'
   const sortEntity = playlist ? playlistEntity(playlist) : 'view:saved'
   const listSort = useListSort(sortEntity)
   const isFavorites = playlist?.id === FAVORITES_PLAYLIST_ID
@@ -155,7 +158,6 @@ export function LibraryView({
   const displayTracks = organizer.order(visibleTracks, track => track.id)
   const playingIndex = playlist ? displayTracks.findIndex(track => track.id === currentId) : -1
   const locateCurrent = useLocateCurrentRow(grid, Boolean(playlist) && active, playingIndex >= 0 ? currentId : undefined)
-  const rendered = useListRows(displayTracks, sortEntity, {active, through: playingIndex, manualFallback: true, all: organizer.editing})
   const duplicates = usePlaylistDuplicateNotice(editable && active ? playlist!.id : undefined, trackRows ?? [])
   useEffect(() => {
     organizer.cancel()
@@ -211,7 +213,7 @@ export function LibraryView({
         </div>
       </header>
 
-      <div className={playlist ? 'playlist-sticky-toolbar' : undefined}>
+      <div className="playlist-sticky-toolbar">
         <TrackSelectionToolbar
           selecting={selection.selecting}
           actions={
@@ -240,16 +242,15 @@ export function LibraryView({
             />
           }
         >
-          <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}${playingIndex >= 0 ? ' with-locate-current' : ''}`}>
+          <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}`}>
             <div className="collection-actions">
-              {!compact && (
-                <button disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
-                  多选
-                </button>
-              )}
-              <button className="collection-primary" disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
+              <button className="collection-primary" aria-label={playLabel} title={playLabel} disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
                 <Play size={16} />
-                {filter.trim() ? '播放搜索结果' : '播放全部'}
+                <span>{playLabel}</span>
+              </button>
+              <button type="button" className="collection-flat-button library-select-action" aria-label="多选" title="多选" data-focus="library-multiselect" disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
+                <ListChecks size={16} />
+                <span>多选</span>
               </button>
               {!compact && (
                 <button disabled={!visibleTracks.length} onClick={() => playNext(visibleTracks)}>
@@ -274,7 +275,6 @@ export function LibraryView({
                   listActions={
                     compact
                       ? {
-                          select: selection.enter,
                           play: () => {
                             void playAll(visibleTracks)
                           },
@@ -288,27 +288,16 @@ export function LibraryView({
                 compact && (
                   <ActionMenu sheet label="列表操作">
                     {close => (
-                      <>
-                        <button
-                          disabled={!visibleTracks.length}
-                          onClick={() => {
-                            close()
-                            selection.enter()
-                          }}
-                        >
-                          多选歌曲
-                        </button>
-                        <button
-                          disabled={!visibleTracks.length}
-                          onClick={() => {
-                            close()
-                            playNext(visibleTracks)
-                          }}
-                        >
-                          <ListPlus size={16} />
-                          下一首播放
-                        </button>
-                      </>
+                      <button
+                        disabled={!visibleTracks.length}
+                        onClick={() => {
+                          close()
+                          playNext(visibleTracks)
+                        }}
+                      >
+                        <ListPlus size={16} />
+                        下一首播放
+                      </button>
                     )}
                   </ActionMenu>
                 )
@@ -347,18 +336,19 @@ export function LibraryView({
           />
         )}
         {Boolean(trackRows?.length) && (
-          <div className="library-grid" ref={grid} {...organizer.listProps}>
-            {rendered.rows.map((source, index) => {
+          <WindowedRows rows={displayTracks} identity={trackIdentity} className="library-grid" container={grid} attributes={organizer.listProps} enabled={!organizer.editing}>
+            {(source, index, measure) => {
               const track = favoriteOverrides[source.id] === undefined ? source : {...source, liked: favoriteOverrides[source.id]}
               const unavailable = offlineUnavailable(track, offline)
               const entry = imported.byTrack.get(track.id)
               const originalSong = track.titleOverridden ? undefined : entry?.song
               const rowActions = {
-                startSelection: () => selection.enterWith(track.id),
                 replaceVideo: editable && track.source.provider === 'bilibili' ? () => (entry ? setReplacement(entry) : setReplaceTrack(track)) : undefined
               }
               return (
                 <article
+                  {...measure}
+                  data-row-id={track.id}
                   className={selection.selecting ? 'library-track selecting' : 'library-track playing-row'}
                   {...organizer.rowProps(track.id)}
                   data-offline-unavailable={unavailable || undefined}
@@ -423,17 +413,8 @@ export function LibraryView({
                   </TrackSelectionSlot>
                 </article>
               )
-            })}
-            {rendered.manualMore ? (
-              <div className="library-load-more" ref={rendered.tail}>
-                <button type="button" className="collection-flat-button" onClick={rendered.manualMore}>
-                  加载更多
-                </button>
-              </div>
-            ) : (
-              rendered.more && <div ref={rendered.tail} className="list-render-tail" aria-hidden="true" />
-            )}
-          </div>
+            }}
+          </WindowedRows>
         )}
       </div>
       {active && playlist && !organizer.editing && <ListBackToTop key={playlist.id} />}

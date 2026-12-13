@@ -1,0 +1,7 @@
+{
+  "order": ["slot-0", "slot-1", "slot-2", "slot-3", "slot-4", "slot-5", "slot-6", "slot-7", "slot-8", "slot-9", "slot-10", "slot-11"],
+  "media": ["a", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
+  "next": ["slot-1", "slot-2", "slot-3", "slot-4", "slot-5", "slot-6", "slot-7", "slot-8", "slot-9", "slot-10", "slot-11"],
+  "queueId": "fixture",
+  "revision": 7
+}

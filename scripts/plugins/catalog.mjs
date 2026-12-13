@@ -5,7 +5,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url'
 import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {assetLimit, catalogLimit, executablePackageLimit, getAssetPaths, getPackagePath, packageLimit, trustLimit, validateAuthor, validateCatalog, validateCatalogV2, validateCatalogV3, validatePackageForRelease, validatePluginEntry, validateServiceReferences, validateTrustMetadata} from './schema.mjs'
 import {desktopSnapshotLifetime, resolveOrganization, sourcePluginPublisher, validateCatalogV4, validateDesktopTrust, validateIndexOrganization, validateOrganizations, validateOwnership} from './schema.mjs'
-import {downloadReleaseAsset, validateReleaseUrl} from '../../packages/plugin-tools/release-asset.mjs'
+import {downloadReleaseAsset, validateReleaseUrl} from '../../packages/plugin-tools/dist/release-asset.js'
 
 const registryRoot = fileURLToPath(new URL('../../plugins/', import.meta.url))
 const maxPayload = Math.floor((catalogLimit * 3) / 4) - 128
@@ -217,7 +217,7 @@ function executableProjection(catalog) {
 }
 
 export async function verifyExecutableManifest(bytes, plugin, release) {
-  const {readPluginArchive} = await import('../../packages/plugin-tools/archive.mjs')
+  const {readPluginArchive} = await import('../../packages/plugin-tools/dist/archive.js')
   const archive = readPluginArchive(bytes)
   const {manifest} = archive
   if (

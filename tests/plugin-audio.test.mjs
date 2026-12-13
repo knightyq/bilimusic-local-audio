@@ -233,6 +233,7 @@ test('the desktop host renders a labelled sampling status and Stop action', asyn
           sampling: {plugin: 'test-author.audio', detail: '麦克风 · 5 秒', stop() {}}
         })
       }
+    if (name === '../../shared/useModalFocus') return {useModalFocus() {}}
     if (name === '../../shared/useOverlayDismiss') return {useOverlayDismiss() {}}
     if (name.startsWith('.')) return {}
     return require(name)

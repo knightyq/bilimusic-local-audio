@@ -57,6 +57,307 @@
       "durationMs": ["dt", "duration"]
     }
   },
+  "netease.account-profile": {
+    "label": "网易云音乐账号资料",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/nuser/account/get",
+    "fields": ["profile.userId", "profile.nickname", "profile.avatarUrl"]
+  },
+  "netease.cloud-songs": {
+    "label": "网易云音乐云盘曲目",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/cloud/get",
+    "parameters": {"limit": "100", "offset": "0"},
+    "paramParameters": {
+      "limit": {"type": "uint", "min": 1, "max": 200},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "count", "hasMore", "data.songId", "data.songName", "data.artist", "data.album", "data.simpleSong.id",
+      "data.simpleSong.name", "data.simpleSong.dt", "data.simpleSong.duration", "data.simpleSong.ar.name",
+      "data.simpleSong.artists.name", "data.simpleSong.al.name", "data.simpleSong.al.picUrl",
+      "data.simpleSong.album.name", "data.simpleSong.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["data"],
+      "id": ["simpleSong.id", "songId"],
+      "title": ["simpleSong.name", "songName"],
+      "artists": ["simpleSong.ar", "simpleSong.artists", "artist"],
+      "album": ["simpleSong.al.name", "simpleSong.album.name", "album"],
+      "cover": ["simpleSong.al.picUrl", "simpleSong.album.picUrl"],
+      "durationMs": ["simpleSong.dt", "simpleSong.duration"]
+    }
+  },
+  "netease.user-playlists": {
+    "label": "网易云音乐个人歌单列表",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/user/playlist",
+    "parameters": {"includeVideo": "false", "limit": "200", "offset": "0"},
+    "paramParameters": {
+      "limit": {"type": "uint", "min": 1, "max": 200},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "accountParameters": {"uid": "providerUid"},
+    "fields": [
+      "more", "playlist.id", "playlist.name", "playlist.coverImgUrl", "playlist.picUrl",
+      "playlist.trackCount", "playlist.playCount", "playlist.subscribed", "playlist.specialType"
+    ]
+  },
+  "netease.liked-songs": {
+    "label": "网易云音乐我喜欢的音乐",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/song/like/get",
+    "accountParameters": {"uid": "providerUid"},
+    "fields": ["ids"]
+  },
+  "netease.recent-songs": {
+    "label": "网易云音乐听歌排行",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/play/record",
+    "parameters": {"type": "0"},
+    "paramParameters": {
+      "type": {"type": "enum", "values": ["0", "1"]}
+    },
+    "accountParameters": {"uid": "providerUid"},
+    "fields": [
+      "weekData.score", "weekData.playCount", "weekData.song.id", "weekData.song.name", "weekData.song.dt",
+      "weekData.song.duration", "weekData.song.ar.name", "weekData.song.artists.name",
+      "weekData.song.al.name", "weekData.song.al.picUrl", "weekData.song.album.name",
+      "weekData.song.album.picUrl", "allData.score", "allData.playCount", "allData.song.id",
+      "allData.song.name", "allData.song.dt", "allData.song.duration", "allData.song.ar.name",
+      "allData.song.artists.name", "allData.song.al.name", "allData.song.al.picUrl",
+      "allData.song.album.name", "allData.song.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["weekData", "allData"],
+      "id": ["song.id"],
+      "title": ["song.name"],
+      "artists": ["song.ar", "song.artists"],
+      "album": ["song.al.name", "song.album.name"],
+      "cover": ["song.al.picUrl", "song.album.picUrl"],
+      "durationMs": ["song.dt", "song.duration"]
+    }
+  },
+  "netease.sub-artists": {
+    "label": "网易云音乐收藏的歌手",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/artist/sublist",
+    "parameters": {"total": "true", "limit": "50", "offset": "0"},
+    "paramParameters": {
+      "limit": {"type": "uint", "min": 1, "max": 200},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "count", "hasMore", "data.id", "data.name", "data.picUrl", "data.img1v1Url", "data.musicSize",
+      "data.albumSize"
+    ]
+  },
+  "netease.sub-albums": {
+    "label": "网易云音乐收藏的专辑",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/album/sublist",
+    "parameters": {"total": "true", "limit": "50", "offset": "0"},
+    "paramParameters": {
+      "limit": {"type": "uint", "min": 1, "max": 200},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "count", "hasMore", "data.id", "data.name", "data.picUrl", "data.artists.name", "data.artist.name",
+      "data.size", "data.publishTime"
+    ]
+  },
+  "netease.playlist-detail": {
+    "label": "网易云音乐歌单曲目",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v6/playlist/detail",
+    "parameters": {"n": "200", "s": "0"},
+    "paramParameters": {
+      "id": {"type": "uint", "min": 1, "max": 9007199254740991}
+    },
+    "fields": [
+      "playlist.id", "playlist.name", "playlist.coverImgUrl", "playlist.picUrl", "playlist.trackCount",
+      "playlist.playCount", "playlist.trackIds.id", "playlist.tracks.id", "playlist.tracks.name",
+      "playlist.tracks.dt", "playlist.tracks.duration", "playlist.tracks.ar.name",
+      "playlist.tracks.artists.name", "playlist.tracks.al.name", "playlist.tracks.al.picUrl",
+      "playlist.tracks.album.name", "playlist.tracks.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["playlist.tracks"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.song-detail": {
+    "label": "网易云音乐歌曲详情",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v3/song/detail",
+    "paramParameters": {
+      "c": {"type": "neteaseSongIds"}
+    },
+    "fields": [
+      "songs.id", "songs.name", "songs.dt", "songs.duration", "songs.ar.name", "songs.artists.name",
+      "songs.al.name", "songs.al.picUrl", "songs.album.name", "songs.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["songs"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.album-detail": {
+    "label": "网易云音乐专辑详情",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/album/{id}",
+    "pathParameters": {"id": {"type": "uint", "min": 1, "max": 9007199254740991}},
+    "fields": [
+      "album.id", "album.name", "album.picUrl", "album.artists.name", "album.artist.name", "album.size",
+      "album.publishTime", "songs.id", "songs.name", "songs.dt", "songs.duration", "songs.ar.name",
+      "songs.artists.name", "songs.al.name", "songs.al.picUrl", "songs.album.name", "songs.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["songs"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.artist-songs": {
+    "label": "网易云音乐歌手曲目",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/artist/songs",
+    "parameters": {"order": "hot", "limit": "100", "offset": "0"},
+    "paramParameters": {
+      "id": {"type": "uint", "min": 1, "max": 9007199254740991},
+      "order": {"type": "enum", "values": ["hot", "time"]},
+      "limit": {"type": "uint", "min": 1, "max": 200},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "total", "more", "songs.id", "songs.name", "songs.dt", "songs.duration", "songs.ar.name",
+      "songs.artists.name", "songs.al.name", "songs.al.picUrl", "songs.album.name", "songs.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["songs"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.daily-playlists": {
+    "label": "网易云音乐每日推荐歌单",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/discovery/recommend/resource",
+    "fields": [
+      "recommend.id", "recommend.name", "recommend.coverImgUrl", "recommend.picUrl", "recommend.trackCount",
+      "recommend.playCount", "recommend.playcount", "recommend.trackcount"
+    ]
+  },
+  "netease.personal-fm": {
+    "label": "网易云音乐私人 FM",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/radio/get",
+    "fields": [
+      "data.id", "data.name", "data.dt", "data.duration", "data.ar.name", "data.artists.name", "data.al.name",
+      "data.al.picUrl", "data.album.name", "data.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["data"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.similar-songs": {
+    "label": "网易云音乐相似歌曲",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/v1/discovery/simiSong",
+    "parameters": {"limit": "20", "offset": "0"},
+    "paramParameters": {
+      "songid": {"type": "uint", "min": 1, "max": 9007199254740991},
+      "limit": {"type": "uint", "min": 1, "max": 50},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "songs.id", "songs.name", "songs.dt", "songs.duration", "songs.ar.name", "songs.artists.name",
+      "songs.al.name", "songs.al.picUrl", "songs.album.name", "songs.album.picUrl"
+    ],
+    "musicRecords": {
+      "lists": ["songs"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
+  "netease.toplist": {
+    "label": "网易云音乐官方榜单",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/toplist",
+    "fields": [
+      "list.id", "list.name", "list.coverImgUrl", "list.picUrl", "list.trackCount", "list.playCount",
+      "list.updateFrequency", "list.updateTime"
+    ]
+  },
+  "netease.search": {
+    "label": "网易云音乐搜索",
+    "provider": "netease",
+    "kind": "account",
+    "path": "/api/cloudsearch/pc",
+    "parameters": {"limit": "30", "offset": "0"},
+    "paramParameters": {
+      "s": {"type": "text", "max": 100},
+      "type": {"type": "enum", "values": ["1", "10", "100", "1000"]},
+      "limit": {"type": "uint", "min": 1, "max": 100},
+      "offset": {"type": "uint", "min": 0, "max": 100000}
+    },
+    "fields": [
+      "result.songCount", "result.albumCount", "result.artistCount", "result.playlistCount",
+      "result.songs.id", "result.songs.name", "result.songs.dt", "result.songs.duration",
+      "result.songs.ar.name", "result.songs.artists.name", "result.songs.al.name", "result.songs.al.picUrl",
+      "result.songs.album.name", "result.songs.album.picUrl", "result.albums.id", "result.albums.name",
+      "result.albums.picUrl", "result.albums.artists.name", "result.albums.artist.name", "result.albums.size",
+      "result.albums.publishTime", "result.artists.id", "result.artists.name", "result.artists.picUrl",
+      "result.artists.img1v1Url", "result.artists.musicSize", "result.artists.albumSize",
+      "result.playlists.id", "result.playlists.name", "result.playlists.coverImgUrl",
+      "result.playlists.picUrl", "result.playlists.trackCount", "result.playlists.playCount"
+    ],
+    "musicRecords": {
+      "lists": ["result.songs"],
+      "title": ["name"],
+      "artists": ["ar", "artists"],
+      "album": ["al.name", "album.name"],
+      "cover": ["al.picUrl", "album.picUrl"],
+      "durationMs": ["dt", "duration"]
+    }
+  },
   "netease.legacy-daily": {
     "label": "网易云音乐旧推荐记录",
     "provider": "netease",

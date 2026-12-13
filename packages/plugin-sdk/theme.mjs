@@ -15,11 +15,31 @@ export const THEME_LIMITS = Object.freeze({
 const color = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 const map = (value, keys, entry) => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, data]) => keys.includes(key) && entry(data));
 const assetPaths = (kind, slots, input) => map(input, slots, value => isPackagePath(value) && /^(?:assets|themes)\//.test(value) && value.endsWith(kind === 'fonts' ? '.woff2' : '.png'));
+const range = (max) => value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max;
+const alpha = range(1);
+function fields(checks) {
+    return value => map(value, Object.keys(checks), () => true) && Object.keys(value).length > 0 && Object.entries(value).every(([key, item]) => checks[key]?.(item));
+}
+const layers = {
+    background: fields({
+        source: value => value === 'app' || value === 'nowPlaying',
+        shade: value => alpha(value) || (Array.isArray(value) && value.length === 3 && Array.from(value).every(alpha)),
+        blur: range(64),
+        saturation: range(2)
+    }),
+    chrome: fields({ opacity: alpha, blur: range(20) }),
+    panel: fields({ opacity: alpha }),
+    overlay: fields({ opacity: alpha, blur: range(32) })
+};
+const validMaterial = fields({ ...layers, light: fields(layers), dark: fields(layers) });
 export function validateThemeDocument(document) {
     const channels = ['light', 'dark'];
     const types = Object.keys(THEME_ASSET_SLOTS);
     const source = document;
-    if (!map(document, [...channels, ...types], () => true) || channels.some(mode => source[mode] !== undefined && !map(source[mode], THEME_TOKENS, color)) || types.some(kind => source[kind] !== undefined && !assetPaths(kind, THEME_ASSET_SLOTS[kind], source[kind]))) {
+    if (!map(document, [...channels, ...types, 'material'], () => true) ||
+        (source.material !== undefined && !validMaterial(source.material)) ||
+        channels.some(mode => source[mode] !== undefined && !map(source[mode], THEME_TOKENS, color)) ||
+        types.some(kind => source[kind] !== undefined && !assetPaths(kind, THEME_ASSET_SLOTS[kind], source[kind]))) {
         throw new PluginError('invalid_argument', 'Invalid plugin theme document');
     }
     return document;
@@ -256,6 +276,7 @@ export const ICON_SLOTS = [
     'user-minus',
     'user-plus',
     'volume',
+    'volume-x',
     'wand-sparkles',
     'waves',
     'x',

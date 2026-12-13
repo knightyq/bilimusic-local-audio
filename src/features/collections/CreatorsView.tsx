@@ -394,6 +394,7 @@ export function CreatorPage({item, onOpen, searchQuery, active = true}: {readonl
       {!loadingVideos && !videoResult.isPending && !videoResult.error && inputQuery && !videos.length && <p className="collection-empty">这位 UP 主暂无匹配的投稿，试试其他关键词。</p>}
       {videoResult.error && <p role="alert">{commandErrorMessage(videoResult.error)}</p>}
       <VideoPartsList
+        stickyToolbar
         videoCollection
         totalCount={totalVideos}
         locateCurrent

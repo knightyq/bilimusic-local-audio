@@ -45,11 +45,13 @@ pub struct Selected {
     choices: Facts,
 }
 #[derive(Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct CandidateOption {
     pub cell: Cell,
     pub label: String,
 }
 #[derive(Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct ConflictMenu {
     pub token: String,
     pub options: BTreeMap<String, Vec<CandidateOption>>,
@@ -1467,6 +1469,16 @@ pub async fn sync(
                 &after.snapshot,
             )
             .await;
+            let songs = super::chapter_songs::exchange(
+                db,
+                cfg,
+                secret,
+                lease.actor(),
+                &session,
+                &after.snapshot,
+            )
+            .await;
+            let chapters = chapters.and_then(|changed| songs.map(|updated| changed || updated));
             let favorite_order =
                 super::favorite_order::exchange(db, cfg, secret, lease.actor(), &session).await;
             let playlist_order = super::playlist_order::exchange(

@@ -872,6 +872,7 @@ pub(super) fn pause_account_sync(db: &Database, uid: &str, paused: bool) -> Resu
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn listening_sync_configure(
     database: State<'_, Database>,
     state: State<'_, SyncState>,
@@ -942,6 +943,7 @@ async fn account_credentials(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn listening_sync(
     app: AppHandle,
     database: State<'_, Database>,

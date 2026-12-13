@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct EnrichedTrack {
     pub(super) track: TrackRecord,
     pub(super) lyrics: Option<StoredLyrics>,
@@ -18,6 +19,7 @@ pub struct EnrichedTrack {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalSongFields {
     #[serde(default = "default_song_provider")]
@@ -36,6 +38,7 @@ fn default_song_provider() -> String {
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn extension_enrich_track(
     window: tauri::WebviewWindow,
     library: State<'_, Database>,

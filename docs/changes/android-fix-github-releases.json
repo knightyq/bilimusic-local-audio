@@ -1,0 +1,8 @@
+{
+  "kind": "changed",
+  "platforms": [
+    "android"
+  ],
+  "summary": "Android 修改版改从自己的 GitHub Releases 检查和下载更新。",
+  "detail": "仅 app.bilimusic.fix 生效，匹配正式版本及 ARM64 附件，保留 SHA-256、包名、版本号和签名校验；不使用原版更新源或发送官方更新下载统计。"
+}

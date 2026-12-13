@@ -1,6 +1,6 @@
 // Initial positioning must finish before play(). Reusing this for a paused
 // player or an audio-quality handoff would incorrectly reapply resume policy.
-export async function preparePlaybackStart(element: HTMLAudioElement, choose: (duration: number) => number, valid: () => boolean, needsDuration = false) {
+export async function preparePlaybackStart(element: HTMLAudioElement, choose: (duration: number) => number, valid: () => boolean, needsDuration = false, supersedingSeek?: () => number | undefined) {
   const wait = (event: string, ready: () => boolean) =>
     new Promise<void>((resolve, reject) => {
       const finish = (error?: Error) => {
@@ -30,8 +30,8 @@ export async function preparePlaybackStart(element: HTMLAudioElement, choose: (d
   const position = Math.max(0, choose(element.duration))
   if (Math.abs(element.currentTime - position) > 0.1) {
     element.currentTime = position
-    await wait('seeked', () => !element.seeking && Math.abs(element.currentTime - position) <= 0.5)
+    await wait('seeked', () => !element.seeking && Math.abs(element.currentTime - (supersedingSeek?.() ?? position)) <= 0.5)
   }
   if (!valid()) throw new Error('播放已取消')
-  return position
+  return supersedingSeek?.() ?? position
 }

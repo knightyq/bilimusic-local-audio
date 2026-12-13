@@ -12,6 +12,7 @@ use std::path::Path;
 use tauri::State;
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 enum Scope {
     Account,
@@ -19,6 +20,7 @@ enum Scope {
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "lowercase")]
 pub enum ImportMode {
     Merge,
@@ -26,6 +28,7 @@ pub enum ImportMode {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ImportResult {
     safety_snapshot_path: String,
@@ -91,6 +94,7 @@ fn restore(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn local_data_build_bundle(
     database: State<'_, Database>,
     expected_epoch: String,
@@ -99,6 +103,7 @@ pub fn local_data_build_bundle(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn local_data_export_to_directory(
     database: State<'_, Database>,
     directory: String,
@@ -110,12 +115,14 @@ pub fn local_data_export_to_directory(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn local_data_preview_import_directory(directory: String) -> Result<files::Preview, String> {
     let (manifest, backup) = files::read_directory(Path::new(&directory))?;
     local_data_preview_import_payload(manifest, backup)
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn local_data_preview_import_payload(
     manifest_json: String,
     backup_json: String,
@@ -124,6 +131,7 @@ pub fn local_data_preview_import_payload(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn local_data_import_directory(
     database: State<'_, Database>,
     state: State<'_, SyncState>,
@@ -146,6 +154,7 @@ pub async fn local_data_import_directory(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn local_data_import_payload(
     database: State<'_, Database>,
     state: State<'_, SyncState>,

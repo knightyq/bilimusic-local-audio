@@ -108,5 +108,7 @@
     }
   }
 
+  // Framework schedulers can yield within the current invocation, without a host timer.
+  globalThis.queueMicrotask = callback => Promise.resolve().then(callback)
   Object.assign(globalThis, { AbortSignal, AbortController, TextEncoder, TextDecoder })
 })()

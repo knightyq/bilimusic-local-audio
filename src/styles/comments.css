@@ -143,8 +143,12 @@
   --preview-control-line: rgba(241, 248, 255, .26);
   position: fixed;
   z-index: 400;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: grid;
+  padding: 12px;
   padding: max(12px, var(--safe-area-top, 0px)) max(12px, var(--safe-area-right, 0px)) max(12px, var(--safe-area-bottom, 0px)) max(12px, var(--safe-area-left, 0px));
   overflow: hidden;
   overscroll-behavior: contain;
@@ -165,17 +169,19 @@
 }
 .comment-picture-preview .ui-btn:focus-visible { outline-color: var(--preview-control-ink); }
 .comment-preview-close { justify-self: end; pointer-events: auto; }
-.comment-preview-content { display: grid; align-content: center; justify-items: center; gap: 12px; min-width: 0; }
+.comment-preview-content { display: grid; align-content: center; justify-items: center; grid-gap: 12px; min-width: 0; }
 .comment-preview-content > img {
   display: block;
+  max-width: 100%;
   max-width: min(92vw, 960px, 100%);
-  max-height: min(80vh, calc(100vh - 126px));
+  max-height: 80vh;
+  max-height: min(80vh, calc(100vh - 126px - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)));
   max-height: min(80dvh, calc(100dvh - 126px - var(--safe-area-top, 0px) - var(--safe-area-bottom, 0px)));
   border-radius: 6px;
   object-fit: contain;
   pointer-events: auto;
 }
-.comment-preview-nav { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
+.comment-preview-nav { display: grid; grid-auto-flow: column; align-items: center; grid-gap: 10px; pointer-events: auto; }
 .comment-preview-nav > span {
   min-width: 60px;
   padding: 6px 10px;

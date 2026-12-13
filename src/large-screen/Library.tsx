@@ -287,7 +287,7 @@ export function LargeLibrary({tab, setTab, navigate, folder, filterState}: {read
           ))}
         </div>
       )}
-      <div className="large-library-tools">
+      <div className={folder ? 'large-library-tools large-sticky-list-toolbar' : 'large-library-tools'}>
         <ListFilter value={filter} onChange={setFilter} label={scope === 'creators' ? '查找关注的 UP 主' : '查找音乐库'} />
         {!folder && <LargeLibraryImport key={scope} scope={scope} navigate={navigate} onViewCollections={() => setFilter('')} onImported={setImportNotice} />}
       </div>
@@ -468,6 +468,18 @@ export function TrackRows({
   )
 }
 
+function useListSelectionFocus(selecting: boolean, triggerFocus: string) {
+  const toolbar = useRef<HTMLDivElement>(null)
+  const wasSelecting = useRef(selecting)
+  useLayoutEffect(() => {
+    if (wasSelecting.current === selecting) return
+    wasSelecting.current = selecting
+    const target = selecting ? '[data-focus="batch-select-all"], [data-focus="linked-select-all"]' : `[data-focus="${triggerFocus}"]`
+    toolbar.current?.querySelector<HTMLButtonElement>(target)?.focus({preventScroll: true})
+  }, [selecting, triggerFocus])
+  return toolbar
+}
+
 export function LargePlaylist({
   playlist,
   onMore,
@@ -561,6 +573,7 @@ export function LargePlaylist({
   }, [playlist.id])
   const source = playlistContext(playlist.name, Boolean(linked))
   const selection = useTrackSelection(tracks)
+  const actions = useListSelectionFocus(selection.selecting, 'playlist-multiselect')
   const current = usePlayerStore(state => state.current)
   const playingIndex = tracks.findIndex(track => (linked ? current?.source.provider === 'bilibili' && track.source.bvid === current.source.bvid : track.id === current?.id))
   const currentRowId = tracks[playingIndex]?.id
@@ -585,7 +598,7 @@ export function LargePlaylist({
   }
   return (
     <>
-      <header className="large-page-heading large-playlist-heading">
+      <header className="large-page-heading">
         <div>
           <h1>
             {playlist.name}
@@ -595,18 +608,19 @@ export function LargePlaylist({
             {raw.length} {linked ? '个视频 · B站关联收藏夹' : '首歌曲'}
           </p>
         </div>
+      </header>
+      <div className="large-playlist-heading large-sticky-list-toolbar" ref={actions}>
         <div className="large-toolbar">
           {!selection.selecting && !organizer.editing && <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />}
           {editable && organizer.controls}
           <ListSort entity={entity} customOrder={editable} disabled={organizer.editing} />
           {!selection.selecting && (
             <>
-              {linked ? (
-                <button disabled={!tracks.length} onClick={selection.enter}>
-                  <ListChecks />
-                  多选
-                </button>
-              ) : (
+              <button type="button" data-focus="playlist-multiselect" disabled={!tracks.length || organizer.editing} onClick={selection.enter}>
+                <ListChecks />
+                多选
+              </button>
+              {!linked && (
                 <button disabled={!tracks.length} onClick={() => setMatching(true)}>
                   自动匹配
                 </button>
@@ -636,14 +650,30 @@ export function LargePlaylist({
             </>
           )}
         </div>
-      </header>
-      <ListFilter
-        value={filter}
-        onChange={value => {
-          organizer.cancel()
-          setFilter(value)
-        }}
-      />
+        <ListFilter
+          value={filter}
+          onChange={value => {
+            organizer.cancel()
+            setFilter(value)
+          }}
+        />
+        {selection.selecting &&
+          (linked ? (
+            <LinkedSelectionActions
+              folderId={linked}
+              total={tracks.length}
+              selection={selection}
+              toolbarClass="large-toolbar large-linked-selection"
+              onChoosePlaylist={setAddingSelected}
+              onFolderChanged={folder => {
+                client.setQueryData(linkedFolderKey(linked), folder)
+                void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
+              }}
+            />
+          ) : (
+            <BatchTrackActions selection={selection} total={tracks.length} toolbarClass="large-toolbar large-linked-selection" allowAutoMatch onChoosePlaylist={setAddingSelected} />
+          ))}
+      </div>
       {organizer.error && (
         <p className="large-error" role="alert">
           {organizer.error}
@@ -681,39 +711,27 @@ export function LargePlaylist({
         </p>
       )}
       {linked && selection.selecting ? (
-        <>
-          <LinkedSelectionActions
-            folderId={linked}
-            total={tracks.length}
-            selection={selection}
-            toolbarClass="large-toolbar large-linked-selection"
-            onChoosePlaylist={setAddingSelected}
-            onFolderChanged={folder => {
-              client.setQueryData(linkedFolderKey(linked), folder)
-              void client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-            }}
-          />
-          <div className="large-tracks large-linked-tracks" data-track-selecting={selection.selected.length > 0 || undefined}>
-            {tracks.map(track => (
-              <div className="large-track" key={track.id} data-offline-unavailable={offlineUnavailable(track, offline) || undefined}>
-                <button type="button" className="large-track-main" role="checkbox" data-focus={`track-${track.id}`} aria-checked={selection.ids.has(track.id)} onClick={() => selection.toggle(track.id)}>
-                  <span className="large-track-number">{selection.ids.has(track.id) ? <Check /> : <span aria-hidden="true">□</span>}</span>
-                  <span className="large-track-art">
-                    <Artwork variant="thumbnail" adaptAspect src={track.coverUrl} />
-                  </span>
-                  <span className="large-track-copy">
-                    <strong>{track.title}</strong>
-                    {track.sourceExpired && <small>已失效</small>}
-                  </span>
-                  <span className="large-track-duration">{formatTrackDuration(track.durationSeconds)}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
+        <div className="large-tracks large-linked-tracks" data-track-selecting={selection.selected.length > 0 || undefined}>
+          {tracks.map(track => (
+            <div className="large-track" key={track.id} data-offline-unavailable={offlineUnavailable(track, offline) || undefined}>
+              <button type="button" className="large-track-main" role="checkbox" data-focus={`track-${track.id}`} aria-checked={selection.ids.has(track.id)} onClick={() => selection.toggle(track.id)}>
+                <span className="large-track-number">{selection.ids.has(track.id) ? <Check /> : <span aria-hidden="true">□</span>}</span>
+                <span className="large-track-art">
+                  <Artwork variant="thumbnail" adaptAspect src={track.coverUrl} />
+                </span>
+                <span className="large-track-copy">
+                  <strong>{track.title}</strong>
+                  {track.sourceExpired && <small>已失效</small>}
+                </span>
+                <span className="large-track-duration">{formatTrackDuration(track.durationSeconds)}</span>
+              </button>
+            </div>
+          ))}
+        </div>
       ) : (
         <TrackRows
           tracks={organizer.order(tracks, track => track.id)}
+          selection={selection.selecting ? selection : undefined}
           listRef={list}
           currentRowId={currentRowId}
           playbackTracks={sortedTracks}
@@ -869,6 +887,7 @@ export function LargeCollection({
   const ordered = sortTracks(filterSeasonSection(collectionTracks, sections, selectedSection), sorting.rule, sorting.dates, sorting.playCounts)
   const tracks = ordered.filter(t => (shown || !isHidden(t)) && matchesTrackSearch(t, filter))
   const selection = useTrackSelection(tracks)
+  const actions = useListSelectionFocus(selection.selecting, 'collection-multiselect')
   const [addingSelected, setAddingSelected] = useState<Track[]>([])
   const resumeTracks = sortTracks(collectionTracks, sorting.rule, sorting.dates, sorting.playCounts)
   const canPlay = (track: Track) => !isHidden(track) && offlineEntries(track, offline).some(part => !isHidden(part))
@@ -925,6 +944,15 @@ export function LargeCollection({
             {detail?.uploaderName || item.uploaderName} · {season ? catalogCount : catalogTracks.length} {season ? '集' : 'P'}
           </p>
         </div>
+      </header>
+      {parentSeason && (
+        <button className="large-text-button" onClick={() => navigate({kind: 'collection', item: seasonCollection(parentSeason)})}>
+          查看所属合集
+        </button>
+      )}
+      <SeasonSections sections={sections} selected={selectedSection} onChange={setSelectedSection} />
+      {scope && <VisibilityControls scope={scope} rules={rules} shown={shown} onShow={setShown} tracks={catalogTracks} />}
+      <div className="large-sticky-list-toolbar" ref={actions}>
         <div className="large-toolbar">
           <ListSort entity={`collection:${item.bvid}`} />
           {!selection.selecting && (
@@ -944,32 +972,25 @@ export function LargeCollection({
             播放全部
           </button>
         </div>
-      </header>
-      {parentSeason && (
-        <button className="large-text-button" onClick={() => navigate({kind: 'collection', item: seasonCollection(parentSeason)})}>
-          查看所属合集
-        </button>
-      )}
-      <SeasonSections sections={sections} selected={selectedSection} onChange={setSelectedSection} />
-      {scope && <VisibilityControls scope={scope} rules={rules} shown={shown} onShow={setShown} tracks={catalogTracks} />}
-      <ListFilter value={filter} onChange={setFilter} />
-      {selection.selecting && (
-        <BatchTrackActions
-          selection={selection}
-          total={tracks.length}
-          selectionStatus={`已选 ${selectionScope(selection.selected)}`}
-          toolbarClass="large-toolbar large-linked-selection"
-          allowAutoMatch
-          allowNewTracks
-          resolveTracks={async (selected, current) => {
-            const result = await resolveSelectedTracks(fallback ? selected.flatMap(track => offlineEntries(track, offline)) : selected, current)
-            return result && {...result, tracks: result.tracks.filter(track => shown || !isHidden(track)).map(track => applyLinkedTrackOverrides(track, byPart.get(track.id)))}
-          }}
-          downloadScope={queueScope}
-          onMatched={() => refreshVideoTrackOverrides(client)}
-          onChoosePlaylist={setAddingSelected}
-        />
-      )}
+        <ListFilter value={filter} onChange={setFilter} />
+        {selection.selecting && (
+          <BatchTrackActions
+            selection={selection}
+            total={tracks.length}
+            selectionStatus={`已选 ${selectionScope(selection.selected)}`}
+            toolbarClass="large-toolbar large-linked-selection"
+            allowAutoMatch
+            allowNewTracks
+            resolveTracks={async (selected, current) => {
+              const result = await resolveSelectedTracks(fallback ? selected.flatMap(track => offlineEntries(track, offline)) : selected, current)
+              return result && {...result, tracks: result.tracks.filter(track => shown || !isHidden(track)).map(track => applyLinkedTrackOverrides(track, byPart.get(track.id)))}
+            }}
+            downloadScope={queueScope}
+            onMatched={() => refreshVideoTrackOverrides(client)}
+            onChoosePlaylist={setAddingSelected}
+          />
+        )}
+      </div>
       <Failure error={opener.error || (playError ? new Error(playError) : null)} />
       {fallback && !loading && (
         <p className="large-muted" role="status">
@@ -1144,14 +1165,7 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
   const videos = [...new Map(result.data?.pages.flatMap(page => (page.data.list?.vlist ?? []).map(video => [video.bvid, video] as const))).values()]
   const tracks = videos.map(video => creatorVideoRow(video, mid, item.title))
   const selection = useTrackSelection(tracks)
-  const actions = useRef<HTMLDivElement>(null)
-  const wasSelecting = useRef(false)
-  useLayoutEffect(() => {
-    if (wasSelecting.current === selection.selecting) return
-    wasSelecting.current = selection.selecting
-    const target = selection.selecting ? '.batch-actions button' : '[data-focus="creator-multiselect"]'
-    actions.current?.querySelector<HTMLButtonElement>(target)?.focus({preventScroll: true})
-  }, [selection.selecting])
+  const actions = useListSelectionFocus(selection.selecting, 'creator-multiselect')
   const [addingSelected, setAddingSelected] = useState<Track[]>([])
   const saved = useQuery({queryKey: accountQueryKey('collections'), queryFn: listCollections})
   const followed = saved.data?.items.some(creator => creator.bvid === item.bvid) ?? false
@@ -1217,23 +1231,21 @@ export function LargeCreator({route, navigate, replace}: {readonly route: Extrac
         ))}
       </div>
       {tab === 'videos' && (
-        <div className="large-creator-toolbar">
-          <form
-            className="large-search"
-            onSubmit={e => {
-              e.preventDefault()
-              selection.exit()
-              replace({...route, query: input.trim()})
-            }}
-          >
-            <Search size={22} />
-            <input data-primary-focus aria-label="搜索这个UP主的视频" placeholder="搜索这个UP主的视频" value={input} onChange={e => setInput(e.target.value)} />
-            <button type="submit">搜索</button>
-          </form>
-        </div>
-      )}
-      {tab === 'videos' && (
-        <div ref={actions}>
+        <div className="large-sticky-list-toolbar" ref={actions}>
+          <div className="large-creator-toolbar">
+            <form
+              className="large-search"
+              onSubmit={e => {
+                e.preventDefault()
+                selection.exit()
+                replace({...route, query: input.trim()})
+              }}
+            >
+              <Search size={22} />
+              <input data-primary-focus aria-label="搜索这个UP主的视频" placeholder="搜索这个UP主的视频" value={input} onChange={e => setInput(e.target.value)} />
+              <button type="submit">搜索</button>
+            </form>
+          </div>
           {selection.selecting ? (
             <BatchTrackActions selection={selection} total={tracks.length} onChoosePlaylist={setAddingSelected} />
           ) : (

@@ -1,4 +1,5 @@
 """Signed desktop OTA assets, kept separate from normal installer packaging."""
+from cnb_release import github_url, mirror_url
 import base64
 import json
 import plistlib
@@ -66,7 +67,8 @@ def prepare_updater(build_dir, output, build, original_names, previous=None):
         if kind == 'macOS':
             shutil.copy2(source, output / name)
         shutil.copy2(sig, output / (name + '.sig'))
-        manifest['platforms'][target] = {'signature': signature, 'url': 'https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v' + build['version'] + '/' + name,
+        manifest['platforms'][target] = {'signature': signature, 'url': github_url(build['version'], name),
+                                          'cnbUrl': mirror_url(build['version'], name),
                                           'size': (output / name).stat().st_size, 'sha256': digest(output / name)}
         if build_number:
             manifest['platforms'][target]['build'] = build_number
@@ -95,10 +97,11 @@ def updater_assets(bundle, version, targets=None, previous=None):
     for target, entry in platforms.items():
         if previous is not None and target not in targets:
             continue
-        prefix = 'https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v' + version + '/'
+        prefix = github_url(version, '')
         require(entry['url'].startswith(prefix), 'Unexpected OTA download host/version')
         name = entry['url'][len(prefix):]
         require(Path(name).name == name and name not in ('', '.', '..') and '%' not in name, 'Unsafe OTA asset name')
+        require(entry.get('cnbUrl') == mirror_url(version, name), 'Unexpected CNB updater URL')
         asset = bundle / name
         require(asset.stat().st_size == entry['size'] and digest(asset) == entry['sha256'], 'OTA archive changed')
         require(signature_text(bundle / (name + '.sig')) == entry['signature'], 'OTA signature does not match feed')

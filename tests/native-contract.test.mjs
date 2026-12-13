@@ -24,6 +24,22 @@ test('iOS Codable roundtrip preserves the same shared track fixture', {skip: pro
 let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
 let value = try JSONSerialization.jsonObject(with:data) as! [String:Any]
 let track = try JSONDecoder().decode(QueueTrack.self, from: JSONSerialization.data(withJSONObject:value["track"]!))
+let commands = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))) as! [String:Any]
+let order = commands["order"] as! [String]
+let media = commands["media"] as! [String]
+let entries = try order.enumerated().map { index, key -> QueueTrack in
+    var item = value["track"] as! [String:Any]
+    item["id"] = media[index]
+    item["queueEntryId"] = key
+    return try JSONDecoder().decode(QueueTrack.self, from: JSONSerialization.data(withJSONObject:item))
+}
+var current = entries[0].queueKey
+for key in commands["next"] as! [String] {
+    let next = orderedQueueTarget(order, entries.map { $0.queueKey }, current, 1, false)
+    precondition(next == key)
+    current = key
+}
+precondition(orderedQueueTarget(order, entries.map { $0.queueKey }, current, 1, false) == nil)
 var state = PlayerSnapshot()
 state.engineInstanceId = value["engineInstanceId"] as! String
 state.sessionId = value["sessionId"] as! String
@@ -36,8 +52,8 @@ FileHandle.standardOutput.write(try JSONEncoder().encode(state))
 `
     )
     // eslint-disable-next-line sonarjs/no-os-command-from-path -- test helper intentionally uses PATH
-    execFileSync('xcrun', ['swiftc', 'native/ios-player/ios/Sources/PlaybackContract.swift', join(dir, 'main.swift'), '-o', join(dir, 'contract')], {stdio: 'pipe'})
-    const actual = JSON.parse(execFileSync(join(dir, 'contract'), [resolve('tests/fixtures/native-playback.json')], {encoding: 'utf8'}))
+    execFileSync('xcrun', ['swiftc', 'native/ios-player/ios/Sources/PlaybackContract.swift', 'native/ios-player/ios/Sources/QueueOrder.swift', join(dir, 'main.swift'), '-o', join(dir, 'contract')], {stdio: 'pipe'})
+    const actual = JSON.parse(execFileSync(join(dir, 'contract'), [resolve('tests/fixtures/native-playback.json'), resolve('tests/fixtures/native-occurrences.json')], {encoding: 'utf8'}))
     assert.deepEqual(actual.track, fixture.track)
     assert.equal(actual.errorCode, 'ios_media:NSURLErrorDomain:-1009')
     for (const key of ['engineInstanceId', 'sessionId', 'sourceRevision', 'sequence']) assert.equal(actual[key], fixture[key])

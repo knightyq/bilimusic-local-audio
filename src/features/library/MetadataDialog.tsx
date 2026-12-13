@@ -1,27 +1,112 @@
+import {useModalFocus} from '../../shared/useModalFocus'
+import {OverlayRoot} from '../../shared/Frames'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useMutation} from '@tanstack/react-query'
 import {Check, ChevronDown, Image as ImageIcon, LoaderCircle, RefreshCw, RotateCcw, Sparkles, X} from '../../shared/icons'
-import {useEffect, useRef, useState, type ReactNode, type SubmitEvent} from 'react'
+import {useCallback, useLayoutEffect, useRef, useState, type ReactNode, type SubmitEvent} from 'react'
+import {assessSongRecognition, metadataArtist, type SongQuery} from '../../domain/songIdentity'
+import {sourceTitle, withoutLegacyCatalog} from '../../domain/sourceTitle'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
 import {originalBilibiliMetadata} from '../../services/bilibiliMetadata'
 import {commandErrorMessage, getVideoParts, searchMetadataCatalog, updateStoredMetadata} from '../../services/desktopApi'
+import {resolveSongQueries, type ResolveSongInput} from '../../services/songRecognition'
 import type {CatalogCandidate, CatalogSource} from '../../domain/library'
 import {isMobile} from '../../services/platform'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {Artwork} from '../../shared/Artwork'
 import {MobilePage} from '../../shared/MobilePage'
 import {useCompactLayout} from '../../shared/useCompactLayout'
-export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonly track: Track; readonly onClose: () => void; readonly onSaved: (track: Track) => void; readonly renderDialog?: (body: ReactNode) => ReactNode}): ReactNode {
-  const [title, setTitle] = useState(track.title)
-  const [artist, setArtist] = useState(track.artist || '')
+
+type Props = {
+  readonly track: Track
+  readonly onClose: () => void
+  readonly onSaved: (track: Track) => void
+  readonly renderDialog?: (body: ReactNode, onClose: () => void) => ReactNode
+  readonly isCurrent?: () => boolean
+}
+
+function initialMetadata(track: Track): {fields: SongQuery; lookup?: ResolveSongInput} {
+  const fields = {title: track.title, artist: track.artist || ''}
+  if (track.titleOverridden) return {fields}
+  if (track.importedEntry?.trackId === track.id) {
+    const song = track.importedEntry.song
+    return {fields: {title: song.title, artist: song.artists.join(' / ') || fields.artist}}
+  }
+  if (track.importedSourceMetadata || metadataArtist(track)) return {fields}
+
+  // The display title may already have dropped the artist credit in a video caption.
+  const context = track.sourceTitleContext && withoutLegacyCatalog(track.sourceTitleContext)
+  const title = context ? sourceTitle(context.videoTitle, context.partTitle, context.partCount, Boolean(context.season || context.chapterContext), context.season?.title, context.partPage) : track.title
+  const lookup = {title: title || track.title, source: track.source, durationSeconds: track.durationSeconds}
+  const {
+    queries: [query],
+    confidence,
+    compilation
+  } = assessSongRecognition(lookup)
+  if (compilation) return {fields}
+  if (confidence === 'high' && query?.title.trim() && query.artist.trim()) return {fields: query}
+  return {fields, lookup}
+}
+
+export function MetadataDialog(props: Props): ReactNode {
+  const [session, setSession] = useState({track: props.track, version: 0})
+  if (session.track !== props.track) setSession({track: props.track, version: session.version + 1})
+  return <MetadataEditor key={session.version} {...props} />
+}
+
+function useMetadataDraft(track: Track, editEpoch: number, isCurrent: Props['isCurrent']) {
+  const [initial] = useState(() => initialMetadata(track))
+  const [title, setTitle] = useState(initial.fields.title)
+  const [artist, setArtist] = useState(initial.fields.artist)
+  const request = useRef<AbortController>(null)
+  const cancelRecognition = useCallback(() => request.current?.abort(), [])
+  useLayoutEffect(() => {
+    if (!initial.lookup) return
+    const lookup = initial.lookup
+    const controller = new AbortController()
+    request.current = controller
+    const cancel = () => controller.abort()
+    const valid = () => !controller.signal.aborted && editEpoch === accountEpoch() && (isCurrent?.() ?? true)
+    const fill = async () => {
+      await Promise.resolve()
+      if (!valid()) return
+      try {
+        const {
+          queries: [query],
+          source
+        } = await resolveSongQueries({...lookup, signal: controller.signal}, {exactOnly: true})
+        if (source !== 'server' || !query?.title.trim() || !query.artist.trim() || !valid()) return
+        setTitle(query.title)
+        setArtist(query.artist)
+      } catch {
+        // Keep the existing draft when recognition is unavailable.
+      }
+    }
+    window.addEventListener('bilimusic-account-changing', cancel)
+    void fill()
+    return () => {
+      cancel()
+      window.removeEventListener('bilimusic-account-changing', cancel)
+    }
+  }, [editEpoch, initial, isCurrent])
+  return {title, setTitle, artist, setArtist, cancelRecognition}
+}
+
+function MetadataEditor({track, onClose: close, onSaved, renderDialog, isCurrent}: Props): ReactNode {
+  const [editEpoch] = useState(accountEpoch)
+  const {title, setTitle, artist, setArtist, cancelRecognition} = useMetadataDraft(track, editEpoch, isCurrent)
   const [album, setAlbum] = useState(track.album || '')
   const [coverUrl, setCoverUrl] = useState(track.coverUrl || '')
   const catalogRequest = useRef(0)
   const sourceRequest = useRef(0)
+  const onClose = () => {
+    cancelRecognition()
+    close()
+  }
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState('')
-  useEffect(
+  useLayoutEffect(
     () => () => {
       ++catalogRequest.current
       ++sourceRequest.current
@@ -35,9 +120,9 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
   const [catalogOpen, setCatalogOpen] = useState(false)
   const compact = useCompactLayout()
   const dialog = useRef<HTMLDivElement>(null)
+  useModalFocus(dialog, !isMobile && !renderDialog)
   useOverlayDismiss(dialog, !isMobile && !renderDialog, onClose)
   const [catalogSource, setCatalogSource] = useState<CatalogSource>('auto')
-  const editEpoch = useRef(accountEpoch()).current
   const mutation = useMutation({
     mutationFn: () => {
       if (editEpoch !== accountEpoch()) throw new Error('ACCOUNT_SESSION_EXPIRED')
@@ -49,9 +134,11 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
   })
   const submit = (event: SubmitEvent) => {
     event.preventDefault()
+    cancelRecognition()
     if (title.trim() && !restoring) mutation.mutate()
   }
   const restore = async () => {
+    cancelRecognition()
     const request = ++sourceRequest.current,
       epoch = accountEpoch()
     ++catalogRequest.current
@@ -76,6 +163,7 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
     }
   }
   const enrich = async (lookupTitle = title, lookupArtist = artist, source = catalogSource) => {
+    cancelRecognition()
     if (editEpoch !== accountEpoch()) return
     const request = ++catalogRequest.current
     setCatalogOpen(true)
@@ -102,6 +190,7 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
     }
   }
   const pickCatalog = (item: CatalogCandidate) => {
+    cancelRecognition()
     ++catalogRequest.current
     setCatalogLoading(false)
     setTitle(item.trackName)
@@ -118,7 +207,7 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
     {value: 'musicbrainz', label: 'MusicBrainz'}
   ]
   const editor = (
-    <div className="metadata-editor-content">
+    <div className="metadata-editor-content" onChangeCapture={cancelRecognition} onCompositionStartCapture={cancelRecognition}>
       <div className="metadata-track-preview">
         <Artwork src={coverUrl} adaptAspect />
         <div>
@@ -185,6 +274,7 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
                     aria-checked={item.value === catalogSource}
                     key={item.value}
                     onClick={() => {
+                      cancelRecognition()
                       close()
                       setCatalogSource(item.value)
                       if (catalogOpen) void enrich(title, artist, item.value)
@@ -258,7 +348,8 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
                 {mutation.isPending ? '保存中…' : '保存修改'}
               </button>
             </footer>
-          </form>
+          </form>,
+          onClose
         )}
       </>
     )
@@ -280,7 +371,7 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
       </MobilePage>
     )
   return (
-    <div
+    <OverlayRoot
       ref={dialog}
       className="dialog-backdrop"
       role="presentation"
@@ -305,6 +396,6 @@ export function MetadataDialog({track, onClose, onSaved, renderDialog}: {readonl
           </button>
         </footer>
       </form>
-    </div>
+    </OverlayRoot>
   )
 }

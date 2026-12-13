@@ -51,47 +51,57 @@ html[data-window="lyrics"][data-theme],html[data-window="lyrics"] body,html[data
 .floating-settings-content { min-width:0; }
 .floating-enable-setting { display:flex;align-items:center;gap:10px;min-height:44px;padding-bottom:14px; }
 .floating-enable-setting > small { margin-left:2px; }
-.floating-settings-layout { display:grid;grid-template-columns:minmax(0,240px) minmax(0,1fr);gap:20px;padding:18px 0;border-top:1px solid var(--line); }
-.floating-settings-preview { display:flex;flex-direction:column;align-self:center;justify-content:space-between;gap:10px;min-width:0;min-height:124px;padding:12px;border:1px solid #ffffff15;border-radius:12px;background:#182b36; }
+.floating-settings-layout { display:grid;gap:20px;padding:18px 0;border-top:1px solid var(--line); }
+.floating-settings-row { display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));align-items:start;gap:18px 20px;min-width:0; }
+.floating-settings-row > * { min-width:0; }
+.floating-settings-row > .floating-settings-preview:only-child { width:100%;max-width:280px; }
+.floating-settings-options { grid-template-columns:repeat(auto-fit,minmax(160px,1fr));padding-top:18px;border-top:1px solid var(--line); }
+.floating-settings-choice-groups { display:contents; }
+.floating-settings-choice-groups > * { min-width:0; }
+.floating-settings-preview { display:flex;flex-direction:column;align-self:stretch;justify-content:space-between;gap:10px;min-width:0;min-height:124px;box-sizing:border-box;padding:12px;border:1px solid #ffffff15;border-radius:12px;background:#182b36; }
 .floating-settings-preview > small { color:#b0c1cd;white-space:normal; }
 .floating-settings-preview > div { min-width:0;margin:auto 0; }
 .floating-settings-preview p { margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--preview-inactive);font-size:var(--preview-font-size);font-weight:600;line-height:1.4; }
 .floating-settings-preview p > span { color:var(--preview-active); }
+.floating-preview-lines > .floating-lyric-viewport { overflow:hidden; }
 .floating-preview-lines > .floating-lyric-viewport + .floating-lyric-viewport { text-align:right; }
 .floating-preview-lines .floating-lyric-viewport[data-overflow="true"],
 .floating-preview-lines .floating-lyric-viewport[data-center-slot] { text-align:left; }
-.floating-settings-controls .floating-alignment-options {
-  width:min(100%,280px);
-  grid-template-columns:repeat(2,minmax(0,1fr));
+.floating-choice-options {
+  display:grid;gap:4px;min-width:0;padding:4px;
+  border:1px solid var(--line);border-radius:12px;background:var(--base);
 }
-.floating-settings-content .floating-alignment-options > button {
-  justify-content:center;min-height:40px;padding:8px;
-  border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);
+.floating-alignment-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.floating-language-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.floating-choice-options > .ui-btn {
+  min-width:0;min-height:44px;padding:8px 3px;border-radius:8px;
+  color:var(--muted);font-weight:400;text-align:center;overflow-wrap:break-word;
 }
-.floating-settings-content .floating-alignment-options > button[aria-pressed=true] {
+.floating-choice-options > .ui-btn[aria-pressed=true] {
   border-color:color-mix(in srgb,var(--cyan) 35%,var(--line));
   background:color-mix(in srgb,var(--cyan) 10%,var(--panel));color:var(--cyan);font-weight:600;
 }
-.floating-settings-controls { display:grid;align-content:center;gap:22px;min-width:0; }
 .floating-font-setting { display:grid;gap:12px; }
 .floating-font-setting > span { display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--text-12);color:var(--ink); }
 .floating-font-setting output { display:inline-flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums; }
 .floating-font-setting output > small { font-size:var(--text-10); }
 .floating-font-setting input[type=range] { width:100%;min-width:0;accent-color:var(--cyan); }
 .floating-palette-setting { display:grid;gap:12px;color:var(--ink);font-size:var(--text-12); }
-.floating-settings-controls .floating-color-presets { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
-.floating-settings-controls .floating-color-presets > button { display:flex;flex-direction:column;gap:6px;width:auto;height:auto;min-height:58px;padding:8px 3px;border-radius:9px;background:transparent; }
-.floating-settings-controls .floating-color-presets > button > span { flex:none;width:18px;height:18px;border:1px solid #61758433; }
-.floating-settings-controls .floating-color-presets > button > small { color:var(--muted);font-size:var(--text-10); }
-.floating-settings-controls .floating-color-presets > button[aria-pressed=true] { background:color-mix(in srgb,var(--cyan) 7%,transparent);box-shadow:none; }
-.floating-settings-controls .floating-color-presets > button[aria-pressed=true] > small { color:var(--cyan); }
-.floating-settings-controls .floating-color-custom { flex-wrap:wrap;gap:12px 22px; }
+.floating-settings-content .floating-color-presets { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
+.floating-settings-content .floating-color-presets > button { display:flex;flex-direction:column;gap:6px;width:auto;height:auto;min-height:58px;min-width:0;padding:8px 3px;border-radius:9px;background:transparent; }
+.floating-settings-content .floating-color-presets > button > span { flex:none;width:18px;height:18px;border:1px solid var(--line); }
+.floating-settings-content .floating-color-presets > button > small { max-width:100%;color:var(--muted);font-size:var(--text-10);text-align:center;white-space:normal;overflow-wrap:break-word; }
+.floating-settings-content .floating-color-presets > button[aria-pressed=true] { background:color-mix(in srgb,var(--cyan) 7%,transparent);box-shadow:none; }
+.floating-settings-content .floating-color-presets > button[aria-pressed=true] > small { color:var(--cyan); }
+.floating-settings-content .floating-color-custom { flex-wrap:wrap;gap:12px 22px; }
 .floating-settings-content .floating-lock-setting { display:flex;align-items:flex-start;gap:10px;padding:16px 0 0;border-top:1px solid var(--line);cursor:pointer; }
 .floating-lock-setting > input[type=checkbox] { flex:none;width:18px;height:18px;margin:2px 0 0;padding:0;accent-color:var(--cyan);cursor:pointer; }
 .floating-lock-setting > span { display:grid;gap:5px;min-width:0;color:var(--ink);font-size:var(--text-12); }
 .floating-settings-content .floating-lock-setting small,.floating-settings-note { margin:0;color:var(--muted);white-space:normal;overflow:visible;font-size:var(--text-11);line-height:1.65; }
 .floating-settings-note { margin-top:12px; }
-@media(max-width:760px){.floating-settings-layout{grid-template-columns:minmax(0,1fr);gap:18px}.floating-settings-preview{width:100%;max-width:280px;min-height:112px;justify-self:start}.floating-settings-controls{gap:18px}}
+@media(max-width:620px){
+  .floating-settings-row { grid-template-columns:1fr; }
+}
 @media(prefers-reduced-motion:reduce){.floating-lyrics-window .floating-controls{transition:none}}
 
 html[data-window="lyrics-unlock"],html[data-window="lyrics-unlock"] body,html[data-window="lyrics-unlock"] #root { margin:0;min-width:0;width:100%;height:100%;overflow:clip;background:transparent!important; }

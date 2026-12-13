@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CommentPage {
     pub items: Vec<CommentItem>,
@@ -13,6 +14,7 @@ pub struct CommentPage {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CommentItem {
     pub id: i64,
@@ -33,6 +35,7 @@ pub struct CommentItem {
     pub replies: Vec<CommentItem>,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CommentPicture {

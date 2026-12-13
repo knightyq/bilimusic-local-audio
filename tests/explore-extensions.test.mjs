@@ -10,8 +10,8 @@ const extensionHost = `
   export const useDesktopExtensions = select => select({extensions: fixture.extensions, slots: fixture.slots, errors: {}})
   export const slotKey = (plugin, slot) => plugin + ':' + slot
   export const slotArtwork = () => undefined
-  export const extensionSlotVisibility = () => undefined
-  export const executeExtension = () => Promise.resolve()
+  export const extensionSlotVisibility = () => { throw new Error('icon should not activate a plugin') }
+  export const executeExtension = () => {throw new Error('no command expected')}
 `
 const mocks = new Map([
   ['../../services/platform', 'export const isLargeScreen = fixture.largeScreen, isMobile = fixture.mobile'],
@@ -154,4 +154,18 @@ test('a long search history only renders four shortcuts before recommendations a
   assert.ok(html.indexOf('search-history-shortcuts') < html.indexOf('explore-recommendations'))
   assert.match(html, /<h2[^>]*>热搜<\/h2>/)
   assert.doesNotMatch(landing({history: [], extensions}).html, /search-history-strip/)
+})
+
+test('an offline card uses its own declared icon before a legacy text label', () => {
+  const card = contributedCard('demo.charts', '音乐榜')
+  card.digest = 'rev1'
+  card.manifest.contributes.icons = [{id: 'mark', entry: 'icons/list.json', name: 'chart'}]
+  card.manifest.contributes.slots[0].icon = {kind: 'plugin', id: 'mark'}
+  card.iconDocuments = {'icons/list.json': {format: 'vector-v1', icons: {chart: ['M1 1L9 9']}}}
+  const slots = {'demo.charts:card': {label: '周榜'}}
+  const html = landing({extensions: [card], slots}).html
+  assert.match(html, /M1 1L9 9/)
+  assert.doesNotMatch(html, /周榜|<img/)
+  delete card.manifest.contributes.slots[0].icon
+  assert.match(landing({extensions: [card], slots}).html, /周榜/)
 })

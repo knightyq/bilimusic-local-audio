@@ -13,6 +13,8 @@ const MAX_MANIFEST: usize = 64 * 1024;
 const MAX_BACKUP: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "LocalDataCounts"))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Counts {
     pub playlists: usize,
@@ -25,6 +27,7 @@ pub struct Counts {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
     schema_version: u32,
@@ -38,6 +41,8 @@ pub struct Manifest {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "LocalDataPreview"))]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     #[serde(flatten)]
@@ -55,6 +60,7 @@ impl From<Manifest> for Preview {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
     pub folder_name: String,

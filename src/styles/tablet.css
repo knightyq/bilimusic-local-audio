@@ -6,6 +6,19 @@
   padding-top: var(--safe-area-top);
 }
 
+/* The comments layer already excludes system insets and the keyboard. */
+:root[data-layout="mobile"] .comments-sheet-overlay[data-tablet] .comments-panel.comments-sheet.mobile-comments {
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+}
+@media (min-width: 961px) {
+  .comments-sheet-overlay[data-tablet] .comments-panel.comments-sheet {
+    left: auto;
+    width: 420px;
+  }
+}
+
 /* Keep the home playback card on one row in both tablet layouts. */
 @media (min-width: 640px) {
   :root[data-layout="mobile"] .hero {
@@ -556,7 +569,8 @@
     border-radius: 24px 24px 0 0;
   }
   :root[data-layout="mobile"] .mobile-page-content {
-    padding: 20px 24px 26px;
+    --list-scroll-inset: 20px;
+    padding: var(--list-scroll-inset) 24px 26px;
   }
   :root[data-layout="mobile"] .listening-statistics-page .swipe-pages > .listening-period {
     width: min(calc(100% - 48px), 440px);

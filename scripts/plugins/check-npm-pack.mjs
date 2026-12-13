@@ -1,5 +1,5 @@
 // Validate the file list from `npm pack --dry-run --json` before publishing.
-// Usage: node scripts/plugins/check-npm-pack.mjs <plugin-sdk|plugin-tools> <pack.json>
+// Usage: node scripts/plugins/check-npm-pack.mjs <plugin-sdk|plugin-ui|plugin-tools> <pack.json>
 //
 // The whitelist deliberately allows the `.map` files that the TypeScript build
 // emits under `dist/` (tools: `*.js.map` / `*.d.ts.map`, SDK: `*.d.mts.map`)
@@ -14,13 +14,18 @@ const packedSdk = [/^\.packed\/plugin-sdk\/(package\.json|LICENSE|README\.md)$/,
 export const PACKAGES = {
   'plugin-sdk': {
     name: '@bilimusic/plugin-sdk',
-    required: ['package.json', 'LICENSE', 'README.md', 'sdk.mjs', 'sdk.d.mts', 'contract.mjs', 'contract.d.mts', 'permissions.mjs', 'permissions.d.mts', 'dist/contract.d.mts', 'dist/contract.d.mts.map'],
+    required: ['package.json', 'LICENSE', 'README.md', 'sdk.mjs', 'sdk.d.mts', 'contract.mjs', 'contract.d.mts', 'permissions.mjs', 'permissions.d.mts', 'limits.mjs', 'limits.d.mts', 'dist/contract.d.mts', 'dist/contract.d.mts.map'],
     allowed: [...sharedRoot, ...sdkDist]
+  },
+  'plugin-ui': {
+    name: '@bilimusic/plugin-ui',
+    required: ['package.json', 'LICENSE', 'README.md', 'index.mjs', 'index.d.mts', 'preact.mjs', 'preact.d.mts', 'registry.mjs', 'registry.d.mts', 'transfer.mjs'],
+    allowed: sharedRoot
   },
   'plugin-tools': {
     name: '@bilimusic/plugin-tools',
-    required: ['package.json', 'LICENSE', 'README.md', 'cli.mjs', 'sdk-source.mjs', 'core/index.ts', 'dist/index.js', 'dist/index.js.map', 'dist/index.d.ts', 'dist/index.d.ts.map', '.packed/catalog.mjs', '.packed/plugin-sdk/package.json'],
-    allowed: [...sharedRoot, /^core\/[a-z0-9-]+\.ts$/, /^core\/tsconfig\.json$/, /^dist\/[a-z0-9-]+\.js$/, /^dist\/[a-z0-9-]+\.js\.map$/, /^dist\/[a-z0-9-]+\.d\.ts$/, /^dist\/[a-z0-9-]+\.d\.ts\.map$/, /^templates\/.+/, /^\.packed\/catalog\.mjs$/, ...packedSdk]
+    required: ['package.json', 'LICENSE', 'README.md', 'dist/cli.mjs', 'dist/index.js', 'dist/index.js.map', 'dist/index.d.ts', 'dist/index.d.ts.map', '.packed/catalog.mjs', '.packed/plugin-sdk/package.json'],
+    allowed: [/^(package\.json|LICENSE|README\.md)$/, /^dist\/[a-z0-9-]+\.(?:mjs|js|d\.mts|d\.ts)(?:\.map)?$/, /^templates\/.+/, /^\.packed\/catalog\.mjs$/, ...packedSdk]
   }
 }
 
@@ -47,7 +52,7 @@ export function parsePackOutput(text) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [packageKey, packFile] = process.argv.slice(2)
   if (!packageKey || !packFile) {
-    console.error('usage: node scripts/plugins/check-npm-pack.mjs <plugin-sdk|plugin-tools> <pack.json>')
+    console.error('usage: node scripts/plugins/check-npm-pack.mjs <plugin-sdk|plugin-ui|plugin-tools> <pack.json>')
     process.exit(2)
   }
   let issues

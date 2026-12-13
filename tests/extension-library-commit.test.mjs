@@ -4,7 +4,7 @@ import {build} from 'esbuild'
 
 const stubs = {
   '@tauri-apps/api/core': 'export const invoke = (...args) => globalThis.extensionLibraryFixture.invoke(...args)',
-  '@tauri-apps/plugin-dialog': 'export const open = () => null; export const ask = (...args) => globalThis.extensionLibraryFixture.ask(...args)',
+  '@tauri-apps/plugin-dialog': 'export const open = () => globalThis.extensionLibraryFixture.directory ?? null; export const ask = (...args) => globalThis.extensionLibraryFixture.ask(...args)',
   '../../services/accountScope': 'export const accountEpoch = () => 0',
   '../../services/desktopApi': `
     export const toTrackInput = track => track
@@ -12,13 +12,16 @@ const stubs = {
     export const listPlaylists = async () => []
     export const listPlaylistTracks = async () => []
     export const getLinkedFolder = async () => null
+    export const saveLibraryTrack = track => globalThis.extensionLibraryFixture.save(track)
+    export const downloadTrack = track => globalThis.extensionLibraryFixture.download(track)
+    export const listDownloads = () => globalThis.extensionLibraryFixture.downloads
     const unexpected = () => { throw new Error('Unexpected library service call') }
     export {
       unexpected as changeLinkedVideo, unexpected as checkHistoryDeletionScope,
-      unexpected as createLinkedPlaylist, unexpected as downloadTrack,
-      unexpected as getStoredLyrics, unexpected as getVideoParts, unexpected as listDownloads,
+      unexpected as createLinkedPlaylist,
+      unexpected as getStoredLyrics, unexpected as getVideoParts,
       unexpected as listLibraryTracks, unexpected as listRecentTracks, unexpected as lyricMatchVersion,
-      unexpected as removeDownloads, unexpected as removeHistoryRecords, unexpected as saveLibraryTrack
+      unexpected as removeDownloads, unexpected as removeHistoryRecords
     }
   `,
   '../player/playerStore': 'export const usePlayerStore = {getState: () => ({updateTrack() {}})}',
@@ -145,4 +148,32 @@ test('a failure from the native transaction reports the failing index and no app
     {index: 0, code: 'cancelled'},
     {index: 1, code: 'conflict'}
   ])
+})
+
+test('a download batch accepts 200 tracks and checks cancellation and revocation before writing each file', async () => {
+  const grants = [{name: 'downloads.request'}]
+  const {session, track} = fixture(grants)
+  const env = globalThis.extensionLibraryFixture
+  env.directory = 'example'
+  env.downloads = []
+  env.save = item => item
+  env.download = item => env.downloads.push({trackId: item.id, id: item.id})
+  const tracks = Array.from({length: 200}, (_, index) => session.handle('track', {...track, id: String(index)}))
+  const controller = new AbortController()
+  const run = refs => libraryHandlers['downloads.request'](session, {args: [{target: {tracks: refs}}], request: 'test', context: {userInitiated: true}, signal: controller.signal})
+  await assert.rejects(run([...tracks, tracks[0]]), {code: 'invalid_argument'})
+  assert.equal((await run(tracks)).items.length, 200)
+  env.save = item => {
+    grants.pop()
+    return item
+  }
+  await assert.rejects(run(tracks), {code: 'permission_denied'})
+  grants.push({name: 'downloads.request'})
+  env.save = item => {
+    controller.abort()
+    return item
+  }
+  await assert.rejects(run(tracks), {code: 'cancelled'})
+  assert.equal(env.downloads.length, 200)
+  session.stop()
 })

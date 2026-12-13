@@ -52,3 +52,19 @@ test('preview and build metadata are parsed without nested optional groups', () 
   for (const value of ['1.2.3-', '1.2.3+', '1.2.3-alpha..1', '1.2.3-01']) assert.throws(() => compareVersions(value, '1.2.3'), /版本信息格式异常/, value)
   assert.throws(() => compareVersions('1.2.3-' + 'a'.repeat(100000), '1.2.3'), /版本信息格式异常/)
 })
+
+test('Android fix displays the installed build and available updates with the same two-digit suffix', async () => {
+  const {readFile} = await import('node:fs/promises')
+  const bundled = await build({
+    entryPoints: ['src/shared/version.ts'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    define: {__BILIMUSIC_ANDROID_FIX__: 'true', __BILIMUSIC_BUILD_NUMBER__: '2'}
+  })
+  const {currentDisplayVersion, formatDisplayVersion} = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`)
+  const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(currentDisplayVersion, `${version}.01`)
+  assert.equal(formatDisplayVersion(version, 3), `${version}.02`)
+  assert.equal(formatDisplayVersion('0.6.2', 1), '0.6.2')
+})

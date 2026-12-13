@@ -1,0 +1,1 @@
+{"kind":"added","platforms":["mac","mac-intel","windows","windows-arm64","linux-x64-appimage","linux-x64-deb","linux-arm64-appimage","linux-arm64-deb","android","ios","ohos"],"summary":"从评论导入章节时可选取已加载的其他歌单或已保存的章节，去重并按时间合并后再保存。"}

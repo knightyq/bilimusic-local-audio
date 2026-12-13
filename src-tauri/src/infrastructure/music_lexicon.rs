@@ -10,9 +10,8 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-const MANIFEST_ENDPOINTS: [&str; 3] = [
+const MANIFEST_ENDPOINTS: [&str; 2] = [
     "https://bilimusic.cn/music-lexicon/manifest.json",
-    "https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/public/music-lexicon/manifest.json",
     "https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/public/music-lexicon/manifest.json",
 ];
 const SCHEMA_VERSION: u32 = 1;
@@ -28,8 +27,10 @@ const LEXICON_FILE: &str = "lexicon-v1.json.gz";
 const PREVIOUS_FILE: &str = "lexicon-v1.json.gz.previous";
 const STATE_FILE: &str = "check_state.json";
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(all(test, desktop), serde(rename = "LexiconManifest"))]
 pub struct Manifest {
     schema_version: u32,
     version: String,
@@ -57,6 +58,7 @@ struct Payload {
     artist_songs: BTreeMap<String, Vec<String>>,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadedLexicon {
@@ -64,6 +66,7 @@ pub struct LoadedLexicon {
     payload_json: String,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Serialize)]
 pub struct ServerSongRecognition {
     version: String,
@@ -72,6 +75,7 @@ pub struct ServerSongRecognition {
     identity: RecognitionIdentity,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Deserialize, Serialize)]
 struct RecognitionIdentity {
     title: String,
@@ -84,7 +88,9 @@ struct CachedLexicon {
     compressed: Vec<u8>,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), serde(rename = "LexiconStatus"))]
 #[serde(rename_all = "snake_case")]
 enum Status {
     Updated,
@@ -93,6 +99,7 @@ enum Status {
     Failed,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckResult {

@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "all"
+  ],
+  "summary": "工具链升级：用 tauri-specta 生成命令层 TypeScript 绑定并校验漂移。",
+  "detail": "从 Rust 签名导出应用和歌曲识别插件的 TypeScript 绑定。保留现有运行时注册、平台限制和旧版 download_track 接口。CI 分别核对命名空间、覆盖范围和生成文件，检查时不改写工作区。关联 #82。"
+}

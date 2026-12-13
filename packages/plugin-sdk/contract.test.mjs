@@ -1,6 +1,6 @@
 import {deepEqual, doesNotThrow, ok, throws} from 'node:assert/strict'
 import test from 'node:test'
-import {HOST_CONTRACTS, validateArgs, validateManifest} from './contract.mjs'
+import {EVENTS, HOST_CONTRACTS, validateArgs, validateManifest} from './contract.mjs'
 
 const manifest = overrides => ({
   format: 'bmplugin/1', hostApiVersion: 1, id: 'author.tool', version: '1.0.0',
@@ -12,11 +12,17 @@ const withOrigins = origins => manifest({permissions: [{name: 'workspace.externa
 const extensionCall = provider => [{provider, contract: 'catalog.search', version: 1, method: 'search', input: null}]
 const label = length => 'a' + 'b'.repeat(length - 1)
 
+test('blob usage events stay behind the storage.blob permission', () => {
+  deepEqual(EVENTS['storage.changed'], 'storage.blob')
+})
+
 test('host contracts pin the standard provider contracts at version 1', () => {
   deepEqual({...HOST_CONTRACTS}, {
     'catalog.video-search': 1,
     'catalog.recording-search': 1,
-    'catalog.lyrics-search': 1
+    'catalog.lyrics-search': 1,
+    'bilimusic.content.browse': 1,
+    'bilimusic.content.resolve': 1
   })
   ok(Object.isFrozen(HOST_CONTRACTS))
 })
@@ -65,4 +71,22 @@ test('origins accept the same host and port shapes as the previous anchored patt
   }
   throws(() => validateManifest(withOrigins([`https://${'a'.repeat(100_000)}\n`])), {code: 'invalid_argument'})
   throws(() => validateManifest(withOrigins([`https://a:${'9'.repeat(100_000)}`])), {code: 'invalid_argument'})
+})
+
+test('blob keys and prefixes are bounded in UTF-8 bytes, matching the host', () => {
+  const put = key => () => validateArgs('blob.put', [{key, bytes: new Uint8Array()}])
+  const list = prefix => () => validateArgs('blob.list', [{prefix}])
+  doesNotThrow(put('a'.repeat(256)))
+  throws(put('a'.repeat(257)), {code: 'invalid_argument'})
+  throws(put('\u4e2d'.repeat(86)), {code: 'invalid_argument'})
+  doesNotThrow(put('\u4e2d'.repeat(85)))
+  for (const key of ['', '../escape', 'dir\\file', 'a:b', '/absolute', 'nul\u0000']) throws(put(key), {code: 'invalid_argument'})
+  doesNotThrow(list(''))
+  doesNotThrow(list('a'.repeat(256)))
+  throws(list('\u4e2d'.repeat(86)), {code: 'invalid_argument'})
+})
+
+test('blob.list accepts an omitted filter and validates supplied filters', () => {
+  doesNotThrow(() => validateArgs('blob.list', []))
+  throws(() => validateArgs('blob.list', [{limit: 0}]), {code: 'invalid_argument'})
 })

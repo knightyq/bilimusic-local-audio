@@ -145,6 +145,14 @@ test('diagnostic field parsers reject ambiguous or oversized values', () => {
       return false
     }
   }
+  const exo = fields => accepts(report('0.5.4.1', {engine: 'android-exoplayer', ...fields}))
+  assert.equal(exo({}), true)
+  assert.equal(exo({code: 'android_exo:4005', initialCode: 'android_exo:2002'}), true)
+  assert.equal(exo({engine: 'android-exoplayer-extra'}), false)
+  for (const code of ['android_exo:0', 'android_exo:0123', 'android_exo:12345', 'android_exo:+123', 'android_exo:4005:extra', 'android_exo:4005\n']) {
+    assert.equal(exo({code}), false, code)
+    assert.equal(exo({initialCode: code}), false, code)
+  }
   const codec = value => accepts(report('0.4.8.50', {codec: value}))
   const plugin = fields => accepts(report('0.4.8.50', fields, 'plugin', 'plugin-execute'))
   for (const value of ['mp4a', 'mp4a.40.2', 'fLaC', 'ac-3', 'av01.0.05M.08', 'vp09.']) assert.equal(codec(value), true, value)

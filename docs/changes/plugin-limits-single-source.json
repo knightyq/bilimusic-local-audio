@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件包体积与入口源码上限改由单一数据源生成，SDK 与 Rust 校验保持一致。",
+  "detail": "新增 packages/plugin-sdk/limits.json 作为压缩包、解压体积、文件数量、清单与入口源码上限的唯一来源，并生成 SDK 模块、类型声明与 Rust 常量。插件宿主与 CLI 改为读取生成值，校验放在同一处；生成器以 --check 检查生成物与数据源同步，CI 在插件校验流程中执行该检查。",
+  "pr": 134
+}

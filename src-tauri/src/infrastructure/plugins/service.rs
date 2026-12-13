@@ -1,10 +1,7 @@
 use super::schema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::{
-    collections::{BTreeMap, HashMap, HashSet},
-    sync::OnceLock,
-};
+use std::collections::HashSet;
 use url::Url;
 
 const ROUTE_LIMIT: usize = 96;
@@ -19,6 +16,7 @@ const RESERVED_OAUTH_ARGUMENTS: &[&str] = &[
 ];
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServiceDescriptor {
     pub id: String,
@@ -28,6 +26,7 @@ pub struct ServiceDescriptor {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(
     tag = "kind",
     rename_all = "kebab-case",
@@ -48,6 +47,7 @@ pub enum ServiceAuth {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ServiceRoute {
     pub id: String,
@@ -60,56 +60,10 @@ pub struct ServiceRoute {
     pub guest: bool,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum ApplicationRouteKind {
-    Public,
-    Account,
-    Local,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ApplicationServiceRoute {
-    pub provider: String,
-    pub kind: ApplicationRouteKind,
-    pub path: Option<String>,
-    #[serde(default)]
-    pub signed_query: bool,
-    #[serde(default)]
-    pub parameters: BTreeMap<String, String>,
-    #[serde(default)]
-    pub page_parameters: Vec<String>,
-    #[serde(default)]
-    fields: Vec<String>,
-}
-
-pub fn application_service_route(id: &str) -> Option<&'static ApplicationServiceRoute> {
-    static ROUTES: OnceLock<HashMap<String, ApplicationServiceRoute>> = OnceLock::new();
-    ROUTES
-        .get_or_init(|| {
-            serde_json::from_str(include_str!(
-                "../../../../src/services/applicationServiceRoutes.json"
-            ))
-            .expect("valid application service routes")
-        })
-        .get(id)
-}
-
-impl ApplicationServiceRoute {
-    pub fn filter_response(&self, input: &Value) -> Option<Value> {
-        filter_response(input, &self.fields)
-    }
-
-    pub fn query(&self, page: Option<u32>) -> BTreeMap<String, String> {
-        let page = page.unwrap_or(1).clamp(1, 1000).to_string();
-        let mut query = self.parameters.clone();
-        for name in &self.page_parameters {
-            query.insert(name.clone(), page.clone());
-        }
-        query
-    }
-}
+mod application;
+pub use application::{
+    ApplicationRead, ApplicationRouteKind, RouteError, application_service_route,
+};
 
 impl ServiceDescriptor {
     pub(super) fn valid(&self) -> bool {

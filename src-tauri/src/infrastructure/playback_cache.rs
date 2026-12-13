@@ -59,6 +59,7 @@ impl Variant {
     }
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CacheStatus {
     pub limit_bytes: u64,

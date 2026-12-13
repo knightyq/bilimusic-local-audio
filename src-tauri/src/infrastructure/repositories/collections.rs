@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 const MAX_COLLECTIONS: usize = 2000;
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub bvid: String,
@@ -15,12 +16,14 @@ pub struct Collection {
     pub note: String,
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct Folder {
     pub id: String,
     pub name: String,
     pub scope: String,
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct Collections {
     pub folders: Vec<Folder>,
     pub items: Vec<Collection>,
@@ -47,6 +50,7 @@ pub fn season_creator_reference(reference: &str) -> Option<String> {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionProgress {
     pub bvid: String,
@@ -870,6 +874,7 @@ mod tests {
     }
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogSnapshot {

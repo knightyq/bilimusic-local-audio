@@ -20,7 +20,25 @@ export const THEME_LIMITS: Readonly<Record<'document' | 'total' | ThemeAssetKind
 
 export type ThemeAssetKind = keyof typeof THEME_ASSET_SLOTS
 export type ThemePalette = Partial<Record<(typeof THEME_TOKENS)[number], string>>
-export type ThemeDocument = {light?: ThemePalette; dark?: ThemePalette} & {
+/** All numbers are finite. The host can increase opacity or remove effects for legibility. */
+export type ThemeMaterialLayers = {
+  background?: {
+    source?: 'app' | 'nowPlaying'
+    /** Opacity of the background color, or top / middle / bottom opacity stops. */
+    shade?: number | readonly [number, number, number]
+    /** Radius in CSS pixels, 0–64. */
+    blur?: number
+    /** Multiplier, 0–2. */
+    saturation?: number
+  }
+  chrome?: {opacity?: number; blur?: number}
+  panel?: {opacity: number}
+  overlay?: {opacity?: number; blur?: number}
+}
+
+export type ThemeMaterial = ThemeMaterialLayers & {light?: ThemeMaterialLayers; dark?: ThemeMaterialLayers}
+
+export type ThemeDocument = {light?: ThemePalette; dark?: ThemePalette; material?: ThemeMaterial} & {
   [K in ThemeAssetKind]?: Partial<Record<(typeof THEME_ASSET_SLOTS)[K][number], string>>
 }
 
@@ -30,11 +48,38 @@ const color: Check = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test
 const map = (value: unknown, keys: readonly string[], entry: Check): boolean => value !== null && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, data]) => keys.includes(key) && entry(data))
 const assetPaths = (kind: ThemeAssetKind, slots: readonly string[], input: unknown): boolean => map(input, slots, value => isPackagePath(value) && /^(?:assets|themes)\//.test(value) && value.endsWith(kind === 'fonts' ? '.woff2' : '.png'))
 
+const range =
+  (max: number): Check =>
+  value =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max
+const alpha = range(1)
+type Fields = Record<string, Check>
+function fields(checks: Fields): Check {
+  return value => map(value, Object.keys(checks), () => true) && Object.keys(value as object).length > 0 && Object.entries(value as object).every(([key, item]) => checks[key]?.(item))
+}
+const layers = {
+  background: fields({
+    source: value => value === 'app' || value === 'nowPlaying',
+    shade: value => alpha(value) || (Array.isArray(value) && value.length === 3 && Array.from(value).every(alpha)),
+    blur: range(64),
+    saturation: range(2)
+  }),
+  chrome: fields({opacity: alpha, blur: range(20)}),
+  panel: fields({opacity: alpha}),
+  overlay: fields({opacity: alpha, blur: range(32)})
+}
+const validMaterial = fields({...layers, light: fields(layers), dark: fields(layers)})
+
 export function validateThemeDocument(document: unknown): ThemeDocument {
   const channels = ['light', 'dark']
   const types = Object.keys(THEME_ASSET_SLOTS) as ThemeAssetKind[]
   const source = document as Record<string, unknown>
-  if (!map(document, [...channels, ...types], () => true) || channels.some(mode => source[mode] !== undefined && !map(source[mode], THEME_TOKENS, color)) || types.some(kind => source[kind] !== undefined && !assetPaths(kind, THEME_ASSET_SLOTS[kind], source[kind]))) {
+  if (
+    !map(document, [...channels, ...types, 'material'], () => true) ||
+    (source.material !== undefined && !validMaterial(source.material)) ||
+    channels.some(mode => source[mode] !== undefined && !map(source[mode], THEME_TOKENS, color)) ||
+    types.some(kind => source[kind] !== undefined && !assetPaths(kind, THEME_ASSET_SLOTS[kind], source[kind]))
+  ) {
     throw new PluginError('invalid_argument', 'Invalid plugin theme document')
   }
   return document as ThemeDocument
@@ -276,6 +321,7 @@ export const ICON_SLOTS = [
   'user-minus',
   'user-plus',
   'volume',
+  'volume-x',
   'wand-sparkles',
   'waves',
   'x',

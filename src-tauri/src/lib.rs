@@ -1,5 +1,7 @@
 #[cfg(target_os = "android")]
 mod android_playback;
+#[cfg(all(test, desktop))]
+mod bindings;
 #[cfg(desktop)]
 mod desktop_media;
 mod domain;
@@ -152,13 +154,25 @@ pub fn run() {
                     .ok()
                     .map(|path| path.join("music-hot-search-v1")),
             )?);
-            app.manage(infrastructure::plugins::PluginRegistry::new(
-                app.path().app_data_dir()?.join("plugins-v1"),
-                app.package_info().version.clone(),
-                &app.config().identifier,
-            ));
+            let app_data = app.path().app_data_dir()?;
+            let blobs =
+                infrastructure::plugins::blob::BlobStorage::at(app_data.join("plugin-blobs"));
+            app.manage(
+                infrastructure::plugins::PluginRegistry::new(
+                    app_data.join("plugins-v1"),
+                    app.package_info().version.clone(),
+                    &app.config().identifier,
+                )
+                .with_private_blobs(blobs.clone()),
+            );
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             app.manage(interface::plugin_platform::PluginHost::default());
+            app.manage(interface::queue_resolution::Tasks::default());
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            app.manage(interface::plugin_blob::Blobs::new(
+                blobs,
+                app.handle().clone(),
+            ));
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             app.manage(interface::plugin_service::PluginServices::default());
             global_shortcuts::start(app.handle().clone());
@@ -269,6 +283,8 @@ pub fn run() {
             interface::visibility::content_visibility,
             interface::visibility::content_visibility_save,
             interface::chapters::get_saved_chapters,
+            interface::chapters::get_chapter_songs,
+            interface::chapters::save_chapter_songs,
             interface::chapters::save_chapters,
             interface::list_preferences::list_preferences,
             interface::list_preferences::list_preferences_save,
@@ -358,6 +374,7 @@ pub fn run() {
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_platform::extension_active,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_platform::extension_page_acceleration,
             interface::plugin_platform::extension_safe_mode,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_platform::extension_set_safe_mode,
@@ -384,7 +401,10 @@ pub fn run() {
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_platform::extension_stop_all,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_pages::extension_standard_view,
             interface::plugin_pages::extension_open_view,
+            interface::plugin_pages::extension_artwork,
+            interface::plugin_pages::extension_cancel_artwork,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_pages::extension_layout_view,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
@@ -409,6 +429,20 @@ pub fn run() {
             interface::plugin_service::extension_account_request,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_storage::plugin_storage,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_blob::plugin_blob,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_blob::plugin_blob_quota,
+            #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+            interface::plugin_blob::plugin_blob_grant,
+            interface::plugin_blob::plugin_blob_overview,
+            interface::plugin_blob::plugin_blob_diagnostics,
+            interface::plugin_blob::plugin_blob_location,
+            interface::plugin_blob::plugin_blob_pick_target,
+            interface::plugin_blob::plugin_blob_migrate,
+            interface::plugin_blob::plugin_blob_delete_previous_root,
+            interface::plugin_blob::plugin_blob_reset_root,
+            interface::plugin_blob::plugin_blob_clear,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
             interface::plugin_settings::plugin_settings,
             #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
@@ -515,6 +549,10 @@ pub fn run() {
             interface::commands::lyrics_search,
             interface::commands::metadata_catalog_search,
             interface::account::account_session,
+            interface::playback_queue::playback_queue_read,
+            interface::playback_queue::playback_queue_commit,
+            interface::queue_resolution::playback_queue_resolve,
+            interface::queue_resolution::playback_queue_cancel,
             interface::commands::lyrics_get,
             interface::commands::lyrics_complete_selected,
             interface::commands::lyrics_restore_selected,
@@ -525,7 +563,7 @@ pub fn run() {
             interface::downloads::mobile_download_directory,
             #[cfg(target_os = "android")]
             interface::downloads::android_download_destination,
-            #[cfg(any(target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
             interface::downloads::mobile_export_download,
             window_lifecycle::window_close_to_tray,
             interface::downloads::downloads_list,

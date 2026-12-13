@@ -156,22 +156,24 @@ test('home and market serve the new plugin sections with versioned assets', asyn
     assert.match(home, /开放插件生态/)
     assert.match(home, /隔离沙箱中按声明授权运行/)
     assert.match(home, /官方与社区插件清晰署名/)
-    assert.match(home, /仓库发布 Release 后一键 <code>publish<\/code>/)
+    assert.match(home, /官方推荐使用 Vite 打包/)
+    assert.match(home, /发布 GitHub Release 后，可用 <code>publish<\/code> 投稿/)
     assert.match(home, /data-copy-command/)
 
     const market = await (await fetch(`${url}/plugins`)).text()
     assert.match(market, /清晰区分官方与社区来源，附维护者、源码仓库与独立反馈入口/)
     assert.match(market, /id="plugin-developer"[^>]* hidden>/)
+    assert.match(market, /官方推荐用 Vite 直接生成 <code>\.bmplugin<\/code>/)
     assert.match(market, /data-copy-command/)
     for (const field of ['sort', 'category', 'platform']) assert.ok(market.includes(`id="plugin-${field}" name="${field}"`))
     const commands = market.match(/<code>(npm install [\s\S]*?)<\/code>/)?.[1]?.split('\n')
-    assert.deepEqual(commands, ['npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools', 'npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0', 'npx bilimusic-plugin dev my-plugin', 'npx bilimusic-plugin publish my-plugin --release-url &lt;GitHub Release .bmplugin URL&gt;'])
+    assert.deepEqual(commands, ['npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools', 'npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0', 'npx bilimusic-plugin validate my-plugin', 'npx bilimusic-plugin build my-plugin'])
 
     for (const [page, asset, content] of [
       [home, 'style.css?v=qq-group-2', /\.plugin-capabilities/],
-      [home, 'app.js?v=contributors-2', /copy-command\.js\?v=1/],
+      [home, 'app.js?v=mirrors-3', /copy-command\.js\?v=1/],
       [market, 'style.css?v=contributors-3', /\.command-copy/],
-      [market, 'plugins.css?v=7', /\.plugin-ownership-badge/],
+      [market, 'plugins.css?v=8', /\.plugin-ownership-badge/],
       [market, 'plugins.js?v=10', /plugin-community-note/]
     ]) {
       assert.ok(page.includes(`"/${asset}"`), asset)

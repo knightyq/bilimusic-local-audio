@@ -1,3 +1,5 @@
+import {useModalFocus} from '../../shared/useModalFocus'
+import {OverlayRoot} from '../../shared/Frames'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useMatchMetadataPreference} from './useMatchMetadataPreference'
 import {Check, ChevronRight, ClipboardPaste, LoaderCircle, Music2, Search, UserRound, X} from '../../shared/icons'
@@ -40,6 +42,7 @@ export function LyricsChooser(p: Props) {
   const [platform, setPlatform] = useState<'all' | 'netease' | 'qq' | 'lrclib'>('all')
   const [updateMetadata, setUpdateMetadata] = useMatchMetadataPreference()
   const dialog = useRef<HTMLDivElement>(null)
+  useModalFocus(dialog, !isMobile)
   useOverlayDismiss(dialog, !isMobile, p.onClose)
   const manualInput = useRef<HTMLTextAreaElement>(null)
   const toggleManual = () => {
@@ -244,7 +247,7 @@ export function LyricsChooser(p: Props) {
       </>
     )
   return (
-    <div
+    <OverlayRoot
       ref={dialog}
       className="lyric-chooser-backdrop"
       role="presentation"
@@ -252,7 +255,7 @@ export function LyricsChooser(p: Props) {
         if (event.target === event.currentTarget) p.onClose()
       }}
     >
-      <div className="lyric-chooser">
+      <div className="lyric-chooser" role="dialog" aria-modal="true" aria-label="选择歌词版本">
         <header>
           <div>
             <span className="eyebrow">LYRICS</span>
@@ -268,6 +271,6 @@ export function LyricsChooser(p: Props) {
         {p.manualOpen && manual}
         {results}
       </div>
-    </div>
+    </OverlayRoot>
   )
 }

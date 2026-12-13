@@ -11,6 +11,7 @@ const ICON: &[&str] = &["play", "pause", "previous", "next", "queue"];
 const BACKGROUND: &[&str] = &["app", "player", "lyrics"];
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct ThemeView {
     id: String,
     document: Value,

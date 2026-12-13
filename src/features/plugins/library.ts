@@ -1,3 +1,4 @@
+import {MUSIC_LIMITS, permissionsForCall} from '../../../packages/plugin-sdk/contract.mjs'
 import {invoke} from '@tauri-apps/api/core'
 import {open} from '@tauri-apps/plugin-dialog'
 import * as library from '../../services/desktopApi'
@@ -56,7 +57,7 @@ function selectedPlaylist(session: PluginSession, input: Data) {
   return {playlist, expected}
 }
 
-function selectTracks(session: PluginSession, items: unknown, limit = 2000) {
+function selectTracks(session: PluginSession, items: unknown, limit: number = MUSIC_LIMITS.tracks) {
   return list(items, limit).map(ref => session.read<Track>('track', ref))
 }
 
@@ -183,6 +184,7 @@ async function bookmarkItem(session: PluginSession, action: Data) {
 type Plan = {local: Data; target: string} | {remote: () => Promise<unknown>; target: string}
 
 async function planAction(session: PluginSession, action: Data): Promise<Plan> {
+  for (const permission of permissionsForCall('library.commit', [{actions: [action]}])) session.grant(permission)
   const kind = string(action.kind)
   if (kind === 'track.enrich') {
     const {track, song, expectedVersion, fields} = prepareEnrichment(session, action)
@@ -215,7 +217,7 @@ async function planAction(session: PluginSession, action: Data): Promise<Plan> {
   if (kind.startsWith('playlist.')) {
     const {playlist, expected} = selectedPlaylist(session, action)
     const editKind = kind.slice('playlist.'.length)
-    const tracks = ['add', 'remove', 'reorder'].includes(editKind) ? selectTracks(session, action.tracks, editKind === 'reorder' ? 10000 : 2000) : []
+    const tracks = ['add', 'remove', 'reorder'].includes(editKind) ? selectTracks(session, action.tracks, editKind === 'reorder' ? MUSIC_LIMITS.reorder : MUSIC_LIMITS.tracks) : []
     const position = action.position === undefined ? undefined : integer(action.position)
     const folderId = playlist.biliFolderId
     if (!folderId) {
@@ -493,17 +495,20 @@ export const libraryHandlers: Record<string, Handler> = {
     requireAction(call)
     const target = record(record(call.args[0]).target)
     if (!target.tracks) failure('invalid_argument', '请先解析并选择视频分 P')
-    const tracks = list(target.tracks, 100).map(ref => session.read<Track>('track', ref))
+    const tracks = list(target.tracks, MUSIC_LIMITS.downloads).map(ref => session.read<Track>('track', ref))
     await confirm(session, call, `下载 ${tracks.length} 首歌曲`)
     const directory = await open({directory: true, multiple: false, title: '选择下载目录'})
     if (!directory) failure('user_cancelled', '已取消下载')
+    checkCall(call)
     const items: string[] = []
     const unavailable: string[] = []
     for (const track of tracks) {
-      session.check()
+      checkCall(call)
+      session.grant('downloads.request')
       try {
         const saved = await library.saveLibraryTrack(track)
-        session.check()
+        checkCall(call)
+        session.grant('downloads.request')
         await library.downloadTrack(saved, directory, true)
         const result = (await library.listDownloads()).find(item => item.trackId === track.id)
         session.check()
@@ -512,7 +517,8 @@ export const libraryHandlers: Record<string, Handler> = {
           continue
         }
       } catch {
-        session.check()
+        checkCall(call)
+        session.grant('downloads.request')
       }
       unavailable.push(session.handle('track', track, track.id))
     }
@@ -522,7 +528,7 @@ export const libraryHandlers: Record<string, Handler> = {
     const input = record(call.args[0])
     writeGrant(session, 'downloads.manage', input.action)
     await confirm(session, call, input.action === 'remove' ? '删除所选下载项' : '重试所选下载项')
-    const items = list(input.items, 100).map(ref => ({ref, download: session.read<library.DownloadRecord>('download', ref)}))
+    const items = list(input.items, MUSIC_LIMITS.downloads).map(ref => ({ref, download: session.read<library.DownloadRecord>('download', ref)}))
     if (input.action === 'remove') {
       const result = await library.removeDownloads(items.map(({download}) => download.id))
       session.check()
@@ -532,7 +538,8 @@ export const libraryHandlers: Record<string, Handler> = {
     if (input.action !== 'retry') failure('invalid_argument', '下载操作无效')
     const results = []
     for (const {ref, download} of items) {
-      session.check()
+      checkCall(call)
+      writeGrant(session, 'downloads.manage', input.action)
       if (!download.track) {
         results.push({ref, error: 'not_found'})
         continue

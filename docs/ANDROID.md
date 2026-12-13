@@ -11,6 +11,19 @@ Android 8.0（API 26）及以上，提供 ARM64 APK。启动还需要基于 Chro
 - Android 10 及以上默认将歌曲保存到系统“下载/BiliMusic”，也可在设置或下载面板中使用系统文件夹选择器指定目录；Android 8/9 需先选择目录。使用 MediaStore / SAF，无需 root 或全盘文件权限。应用内另存离线副本，卸载会删除应用资料与离线副本，已导出的文件仍保留。
 - 网络安全配置只允许本机 `127.0.0.1`/`localhost` 媒体代理使用 HTTP，其余连接使用 HTTPS。不开放任意明文网络访问。
 
+## 桌面小组件
+
+桌面小组件有 2×2 与 2×4 两种尺寸，显示封面、歌名、歌词与播放控制，播放状态与站内同步。绑定前按宿主选布局：vivo 使用 `*_vivo` 变体（宿主把组件画成约 0.82 倍，尺寸按 1.22 倍预乘），其余宿主按设置 → 我的 → 外观 → 桌面小组件里的密度档位选择紧凑（1:1）、标准（1.2 倍）或舒展（1.46 倍）。
+
+`values/dimens.xml` 与 `layout/widget_music_2x2.xml`、`widget_music_2x4.xml` 是唯一手写源；带 `_standard`、`_roomy` 后缀的尺寸与布局由脚本生成，不要手改：
+
+```sh
+python tools/android-widget/mk-density.py --scale 1.2 --suffix standard
+python tools/android-widget/mk-density.py --scale 1.46 --suffix roomy
+```
+
+改了源布局或源尺寸后按上面的命令重新生成，两个变体会一起对齐；生成结果随仓库提交，构建不依赖脚本。
+
 ## 本地构建
 
 参考 [Tauri Android 环境要求](https://v2.tauri.app/start/prerequisites/#android)，安装 JDK 17、Android SDK 36 和 37.0、Build Tools 36.0.0、NDK 27.2.12479018，并设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。Tauri 2.12 生成的应用使用 `platforms;android-37.0`，Android 原生插件使用 `platforms;android-36`。

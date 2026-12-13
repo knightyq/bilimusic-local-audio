@@ -73,6 +73,7 @@ fn valid_actor(a: &str) -> bool {
             .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(
     tag = "type",
     content = "value",

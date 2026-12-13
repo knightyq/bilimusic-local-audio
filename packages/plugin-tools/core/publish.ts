@@ -5,7 +5,7 @@ import type {PluginManifest} from '@bilimusic/plugin-sdk'
 import {readPluginArchive} from './archive.js'
 import type {MarketplaceAssets} from './marketplace.js'
 import {validateAuthor, validatePluginEntry} from './catalog.js'
-import {downloadReleaseAsset, validateReleaseUrl} from '../release-asset.mjs'
+import {downloadReleaseAsset, validateReleaseUrl} from './release-asset.js'
 import {defaultRegistryRepo, discoverAsset, gh, githubSlug, json, mergeRelease, openSubmission, prBody, readOptional, repoPattern, submissionBaseline} from './submission.js'
 import type {CommandRunner, SubmissionBaseline} from './submission.js'
 import type {PluginRelease, RegistryAuthor, RegistryPlugin} from './types.js'
@@ -73,6 +73,9 @@ export async function publishArtifact(input: PublishArtifactInput): Promise<Publ
   const {repo = defaultRegistryRepo, dryRun = false} = options
   const {cli = gh, fetchAsset, log = console.log} = dependencies
   assertOptions(repo, options)
+  // Validate the bytes that would be uploaded before any GitHub call, so a dry
+  // run and a real submission reject the same package/entry-limit violations.
+  readPluginArchive(bytes)
 
   const sourceRepo = await githubSlug(directory)
   const releaseUrl = await resolveReleaseUrl(options, dryRun, sourceRepo, manifest, cli)

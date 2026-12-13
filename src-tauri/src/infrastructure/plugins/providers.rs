@@ -41,6 +41,35 @@ pub(super) fn valid_declarations(value: &Value) -> bool {
         })
 }
 
+// Host content contracts are not cross-plugin RPC endpoints. A plugin that
+// shares a directory with another plugin declares a separate named contract.
+pub(crate) fn host_route(
+    contract: &str,
+    version: u64,
+    payload: &Value,
+    external: bool,
+    digest: &str,
+) -> bool {
+    let Some((_, expected)) = super::contracts_generated::CONTENT_CONTRACTS
+        .iter()
+        .find(|(name, _)| *name == contract)
+    else {
+        return true;
+    };
+    if external || version != *expected || payload["digest"] != digest || !payload["id"].is_string()
+    {
+        return false;
+    }
+    match contract {
+        "bilimusic.content.browse" => matches!(
+            payload["method"].as_str(),
+            Some("browse" | "artwork" | "details" | "lyrics")
+        ),
+        "bilimusic.content.resolve" => payload["method"] == "resolve",
+        _ => false,
+    }
+}
+
 pub(crate) fn permits(
     grants: &[Grant],
     permission: &str,
@@ -63,4 +92,25 @@ pub(crate) fn permits(
                 })
             })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn content_dispatch_requires_the_host_and_same_verified_package() {
+        let payload = serde_json::json!({"id":"catalog","digest":"first","method":"browse"});
+        let contract = "bilimusic.content.browse";
+        assert!(host_route(contract, 1, &payload, false, "first"));
+        assert!(!host_route(contract, 1, &payload, true, "first"));
+        assert!(!host_route(contract, 1, &payload, false, "second"));
+        assert!(!host_route(
+            "bilimusic.content.resolve",
+            1,
+            &payload,
+            false,
+            "first"
+        ));
+        assert!(host_route("other.public", 1, &payload, true, "second"));
+    }
 }

@@ -216,6 +216,7 @@ img { -webkit-user-drag: none; }
 .track-context-menu button:hover,.track-context-menu button:focus-visible { background: var(--line); outline: none; }
 .track-context-menu button:disabled { opacity:.48;cursor:default;background:transparent; }
 .library-toast.track-auto-match-toast {
+  max-width:calc(100% - 48px);
   max-width:min(360px,calc(100% - 48px));
   min-height:44px;
   bottom:calc(98px + var(--safe-area-bottom,0px));

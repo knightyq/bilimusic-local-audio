@@ -16,6 +16,7 @@ pub type StorageRows = BTreeMap<String, StorageRow>;
 pub type LegacyStorage = BTreeMap<String, StorageRows>;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct StorageRow {
     pub value: Value,
@@ -30,6 +31,7 @@ pub struct StorageEntry {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct StoragePatch {
     #[serde(default)]

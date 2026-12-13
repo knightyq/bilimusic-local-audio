@@ -18,10 +18,13 @@ struct PlaybackRecovery {
         seekFailed = !success
     }
 
-    func position(current: Double, saved: Double, requested: Double, initialPending: Bool) -> Double {
-        if current.isFinite, current > 0, !initialPending, !seekFailed {
+    func position(current: Double, saved: Double, pending: Double?) -> Double {
+        if let pending, pending.isFinite {
+            return max(0, pending)
+        }
+        if current.isFinite, current >= 0, !seekFailed {
             return current
         }
-        return max(saved.isFinite ? max(0, saved) : 0, requested.isFinite ? max(0, requested) : 0)
+        return saved.isFinite ? max(0, saved) : 0
     }
 }

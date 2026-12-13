@@ -1,3 +1,5 @@
+import {useModalFocus} from '../../shared/useModalFocus'
+import {OverlayRoot} from '../../shared/Frames'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {accountQueryKey, accountQueryFilter, resetAccountQueries} from '../../services/queryKeys'
 import {ProfileBadges} from './ProfileBadges'
@@ -15,6 +17,7 @@ export function AccountControl({expanded = false, openRequest = 0}: {readonly ex
   const profile = useQuery({queryKey: accountQueryKey('account'), queryFn: getAccountProfile, retry: false})
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDivElement>(null)
+  useModalFocus(dialog, open)
   useOverlayDismiss(dialog, open, () => setOpen(false))
   const [qr, setQr] = useState<QrLogin | null>(null)
   const [qrNonce, setQrNonce] = useState(0)
@@ -144,7 +147,7 @@ export function AccountControl({expanded = false, openRequest = 0}: {readonly ex
         )}
       </button>
       {open && (
-        <div ref={dialog} className="dialog-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && setOpen(false)}>
+        <OverlayRoot ref={dialog} className="dialog-backdrop" role="presentation" onMouseDown={event => event.target === event.currentTarget && setOpen(false)}>
           <div className="account-dialog" role="dialog" aria-modal="true" aria-label={profile.data?.loggedIn ? '账号信息' : '扫码登录'}>
             <header>
               <div>
@@ -221,7 +224,7 @@ export function AccountControl({expanded = false, openRequest = 0}: {readonly ex
               </div>
             )}
           </div>
-        </div>
+        </OverlayRoot>
       )}
     </>
   )

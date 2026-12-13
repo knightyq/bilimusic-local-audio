@@ -27,6 +27,7 @@ import uuid
 import threading
 import tarfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 import zipfile
 from pathlib import Path
 
@@ -38,11 +39,13 @@ MIRROR_FILES = {'website/releases.json', 'website/updater.json'}
 WEBSITE_RANGE_BYTES = 2 * 1024 * 1024
 WEBSITE_DOWNLOAD_ATTEMPTS = 4
 WEBSITE_TRANSFER_ERRORS = (OSError, http.client.HTTPException)
-SFTP_PART_BYTES = 8 * 1024 * 1024
-SFTP_WORKERS = 8
+# Keep a checkpoint small enough for slow cross-region transfers. A hard
+# deadline still bounds a wedged SFTP channel, independently of idle time.
+SFTP_PART_BYTES = 2 * 1024 * 1024
+SFTP_WORKERS = 4
 SFTP_ATTEMPTS = 4
 SFTP_IDLE_TIMEOUT = 35
-SFTP_PART_TIMEOUT = 150
+SFTP_PART_TIMEOUT = 240
 
 
 def require(value, message):
@@ -93,7 +96,7 @@ def timed_stage(name):
 
 
 @contextlib.contextmanager
-def publication_lock(site, plan_digest, work):
+def publication_lock(site, plan_digest, work, *, reserve=True):
     import fcntl
     owner = Path(site) / '.release-workflow-owner.json'
     with (Path(site) / '.release-workflow.lock').open('a') as handle:
@@ -103,7 +106,8 @@ def publication_lock(site, plan_digest, work):
             raise RuntimeError('Another release phase is running; retry after it finishes') from None
         previous = json.loads(owner.read_text()) if owner.exists() else None
         require(not previous or previous.get('complete') or previous['planDigest'] == plan_digest, 'Another release plan is unfinished; resume that plan before starting a different release')
-        save_json(owner, {'planDigest': plan_digest, 'work': str(work), 'complete': False})
+        if reserve:
+            save_json(owner, {'planDigest': plan_digest, 'work': str(work), 'complete': False})
         yield owner
 
 
@@ -115,10 +119,53 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 WEBSITE_OPENER = urllib.request.build_opener(NoRedirect)
 
 
+API_CREDENTIAL = re.compile(r'''
+    \b(?:authorization|proxy-authorization|cookie|set-cookie|x-api-key|private-token)["']?\s*[:=][^\r\n]*
+    | \b(?:bearer|basic)\s+[a-z0-9._~+/-]+=*
+    | \b(?:[\w-]*token|api[_-]?key|client[_-]?secret|password)["']?\s*[:=]\s*["']?[^"'\s,;&]+
+    | \b(?:github_pat_|gh[pousr]_)[a-z0-9_]+
+    | \beyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+
+    | \b[a-f0-9]{32,}\b
+    | \b(?=[a-z0-9_~+/-]*[0-9])[a-z0-9_~+/-]{24,}\b=*
+''', re.IGNORECASE | re.VERBOSE)
+
+
+def api_error_detail(error, tokens):
+    try:
+        with error:
+            body = json.loads(error.read(4096))
+    except (OSError, http.client.HTTPException, ValueError, RecursionError):
+        return ''
+    if not isinstance(body, dict):
+        return ''
+    messages = [body.get('message')]
+    errors = body.get('errors')
+    if isinstance(errors, list) and errors and isinstance(errors[0], dict):
+        for field in ('message', 'code'):
+            detail = errors[0].get(field)
+            if isinstance(detail, str) and detail.strip():
+                messages.append(detail)
+                break
+
+    sanitized = []
+    for message in messages:
+        if not isinstance(message, str):
+            continue
+        for token in tokens:
+            if token:
+                message = message.replace(token, '[redacted]')
+        message = API_CREDENTIAL.sub('[redacted]', message)
+        message = ' '.join(''.join(char if char.isprintable() else ' ' for char in message).split())
+        if message:
+            sanitized.append(message)
+    return ' | '.join(sanitized)[:200].rstrip()
+
+
 class ApiError(RuntimeError):
-    def __init__(self, channel, method, path, status):
+    def __init__(self, channel, method, path, status, detail=''):
         self.status = status
-        super().__init__(f'{channel} {method} {path}: HTTP {status}')
+        message = f'{channel} {method} {path}: HTTP {status}'
+        super().__init__(f'{message} ({detail})' if detail else message)
 
 
 class GiteeUploadRejected(RuntimeError):
@@ -307,9 +354,9 @@ def release_downloads(plan):
                            'changed': package['id'] in changed or bool(entry and entry['changed'])}
     for key, package in (plan.get('updater') or {}).get('platforms', {}).items():
         name = Path(urllib.parse.urlsplit(package['url']).path).name
-        require(package['url'] == release_url(plan, 'gitee', name), 'Unexpected updater download URL')
+        require(package['url'] in (release_url(plan, 'github', name), 'https://gitee.com/' + plan['repos'].get('gitee', 'yoaker/BiliMusic-Desktop') + '/releases/download/' + plan['tag'] + '/' + name), 'Unexpected updater download URL')
         entry = {'id': key, 'file': name, **package}
-        for channel in ('github', 'gitee'):
+        for channel in plan['repos']:
             url = release_url(plan, channel, name)
             if url in result:
                 require(all(result[url]['platform'][field] == entry[field] for field in ('size', 'sha256')),
@@ -326,11 +373,21 @@ def release_url(plan, channel, name, version=None):
     return host + plan['repos'][channel] + '/releases/download/' + tag + '/' + urllib.parse.quote(name)
 
 
+def attachment_path(url):
+    return urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+
+
+def updater_attachment_paths(feed):
+    paths = {attachment_path(entry['url']) for entry in feed['platforms'].values()}
+    paths.discard('')
+    return paths | {path + '.sig' for path in paths}
+
+
 def website_downloads(plan):
     return {'https://' + plan['siteHost'] + '/downloads/apk/' + p['file']: p
             for p in plan['manifest']['platforms'] if p.get('status') == 'available'
             and re.fullmatch(r'[\w.-]+\.apk', p['file'])
-            and any(c['id'] == 'gitee' for c in p['channels'])}
+            and not p.get('cnbUrl') and any(c['id'] == 'gitee' for c in p['channels'])}
 
 
 def website_response(url, start, end):
@@ -494,11 +551,11 @@ class Publisher:
         self.report.pop('complete', None)
         self.report.update(version=plan['version'], source=plan['source'], revision=plan['revision'], planDigest=fingerprint(plan))
 
-    def record(self, stage, result):
+    def record(self, stage, result, **details):
         with self.report_lock:
             self.report[stage] = result
             save_json(self.work / 'report.json', self.report)
-        print(json.dumps({'stage': stage, 'status': 'verified'}, ensure_ascii=False), flush=True)
+        print(json.dumps({'stage': stage, 'status': 'verified', **details}, ensure_ascii=False), flush=True)
 
     def base(self, channel):
         host = 'https://api.github.com/repos/' if channel == 'github' else 'https://gitee.com/api/v5/repos/'
@@ -532,7 +589,8 @@ class Publisher:
                 raw = response.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as error:
-            raise ApiError(channel, method, urllib.parse.urlparse(url).path, error.code) from None
+            detail = api_error_detail(error, self.secrets.values())
+            raise ApiError(channel, method, urllib.parse.urlparse(url).path, error.code, detail) from None
 
     def release(self, channel):
         try:
@@ -619,30 +677,143 @@ class Publisher:
         return [asset for asset in self.plan['assets']
                 if asset['binary'] or not documents or asset['name'] in RELEASE_INDEX_FILES] + ([documents] if documents else [])
 
-    def check_gitee_capacity(self, documents):
-        assets = self.gitee_assets(documents)
-        for asset in assets:
-            require(asset['size'] <= GITEE_ATTACHMENT_LIMIT,
-                    f'Gitee attachment exceeds 100 MB: {asset["name"]} ({asset["size"]:,} bytes)')
-        used = 0
-        current = {}
-        for release in self.gitee_pages('/releases'):
-            for existing in self.list_assets('gitee', release):
-                used += existing['size']
-                if release['tag_name'] == self.plan['tag']:
-                    current[existing['name']] = existing['size']
+    def gitee_capacity(self, assets):
+        inventory = [(release, self.list_assets('gitee', release)) for release in self.gitee_pages('/releases')]
+        used = sum(existing['size'] for _, attachments in inventory for existing in attachments)
+        current = {existing['name']: existing['size'] for release, attachments in inventory
+                   if release['tag_name'] == self.plan['tag'] for existing in attachments}
         # A metadata replacement removes its verified original before reupload.
         # Same-sized binary names need no additional space; staging verifies the hash.
         additional = sum(max(0, asset['size'] - current.get(asset['name'], 0)) for asset in assets)
         projected = used + additional
-        result = {'releaseAttachmentBytes': used, 'additionalBytes': additional,
-                  'projectedBytes': projected, 'limitBytes': GITEE_REPOSITORY_ATTACHMENT_LIMIT,
-                  'attachmentCount': len(assets), 'inventory': 'release-attachments',
-                  'fitsVisibleInventory': projected <= GITEE_REPOSITORY_ATTACHMENT_LIMIT}
+        return {'releaseAttachmentBytes': used, 'additionalBytes': additional,
+                'projectedBytes': projected, 'limitBytes': GITEE_REPOSITORY_ATTACHMENT_LIMIT,
+                'attachmentCount': len(assets), 'inventory': 'release-attachments',
+                'fitsVisibleInventory': projected <= GITEE_REPOSITORY_ATTACHMENT_LIMIT}, inventory
+
+    def gitee_prune_manifests(self, *, on_server):
+        site = Path(self.plan['siteRoot'])
+        for name, endpoint, keys in (
+            ('releases.json', '/api/v1/releases', ('previous', 'manifest')),
+            ('updater.json', '/api/updater', ('previousUpdater', 'updater')),
+        ):
+            optional = name == 'updater.json'
+            manifests = [self.plan[key] for key in keys if self.plan.get(key) is not None]
+            if on_server:
+                try:
+                    installed = json.loads((site / name).read_text())
+                except FileNotFoundError:
+                    require(optional and 'previousUpdater' not in self.plan, 'Live website ' + name + ' is missing')
+                else:
+                    require(installed in manifests or (optional and 'previousUpdater' not in self.plan),
+                            'Live website ' + name + ' changed since planning')
+                    manifests.append(installed)
+            else:
+                url = 'https://' + self.plan['siteHost'] + endpoint
+                manifests.extend(self.public_prune_manifest(url, optional))
+            for channel in ('gitee', 'github'):
+                if channel == 'github' and not on_server:
+                    url = 'https://raw.githubusercontent.com/' + self.plan['repos'][channel] + '/main/website/' + name
+                    manifests.extend(self.public_prune_manifest(url, optional))
+                    continue
+                try:
+                    value = self.api(channel, '/contents/website/' + name + '?ref=main')
+                except ApiError as error:
+                    if not (optional and error.status == 404):
+                        raise
+                else:
+                    manifests.append(json.loads(base64.b64decode(value['content'])))
+            yield manifests
+
+    def public_prune_manifest(self, url, optional):
+        request = urllib.request.Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'BiliMusic-release-workflow'})
+        try:
+            with self.opener.open(request, timeout=20) as response:
+                return [] if optional and response.status == 204 else [json.load(response)]
+        except urllib.error.HTTPError as error:
+            require(optional and error.code == 404, 'Cannot read live release manifest: ' + url)
+            return []
+
+    def gitee_prune_candidates(self, inventory, *, on_server):
+        downloads, updaters = self.gitee_prune_manifests(on_server=on_server)
+        protected_tags = {self.plan['tag']}
+        for manifest in (*downloads, *updaters):
+            version = manifest['version']
+            require(isinstance(version, str) and version, 'Invalid release manifest version')
+            protected_tags.update((version, 'v' + version))
+        protected_paths = {attachment_path(channel['url']) for manifest in downloads
+                           for package in manifest['platforms'] for channel in package.get('channels', [])}
+        for updater in updaters:
+            protected_paths.update(updater_attachment_paths(updater))
+        protected_paths.discard('')
+        protected_names = {path.rsplit('/', 1)[-1] for path in protected_paths}
+        protected_names.update(package['file'] for manifest in downloads
+                               for package in manifest['platforms'] if package.get('file'))
+        protected_names = {urllib.parse.unquote(name) for name in protected_names}
+        old = [(release, attachments) for release, attachments in inventory if release['tag_name'] not in protected_tags]
+        if all(release.get('created_at') for release, _ in old):
+            old.sort(key=lambda row: (datetime.fromisoformat(row[0]['created_at']).timestamp(), row[0]['id']))
+        else:
+            old.sort(key=lambda row: row[0]['id'])
+        for release, attachments in old:
+            eligible = [asset for asset in sorted(attachments, key=lambda asset: asset['id'])
+                        if asset['size'] > 0 and urllib.parse.unquote(asset['name']) not in protected_names
+                        and not any(attachment_path(asset[key]) in protected_paths
+                                    for key in ('browser_download_url', 'download_url', 'url') if asset.get(key))]
+            if eligible:
+                yield release, eligible
+
+    def prune_gitee_for_capacity(self, groups):
+        for release, assets in groups:
+            deleted, freed = [], 0
+            try:
+                for asset in assets:
+                    try:
+                        self.delete_asset('gitee', release, asset)
+                    except ApiError as error:
+                        if error.status != 404:
+                            raise
+                    else:
+                        deleted.append(asset['name'])
+                        freed += asset['size']
+            finally:
+                if deleted:
+                    event = {'tag': release['tag_name'], 'deletedFiles': deleted, 'freedBytes': freed}
+                    self.record('giteePrePrune', self.report.get('giteePrePrune', []) + [event], **event)
+
+    def check_gitee_capacity(self, documents, *, mode='check'):
+        assets = self.gitee_assets(documents)
+        for asset in assets:
+            require(asset['size'] <= GITEE_ATTACHMENT_LIMIT,
+                    f'Gitee attachment exceeds 100 MB: {asset["name"]} ({asset["size"]:,} bytes)')
+        result, inventory = self.gitee_capacity(assets)
+        needed = result['projectedBytes'] - result['limitBytes']
+        if mode in ('preview', 'prune'):
+            groups, reclaimable, planned = [], 0, 0
+            if needed > 0:
+                for release, eligible in self.gitee_prune_candidates(inventory, on_server=mode == 'prune'):
+                    reclaimable += sum(asset['size'] for asset in eligible)
+                    selected = []
+                    for asset in eligible:
+                        if planned >= needed:
+                            break
+                        selected.append(asset)
+                        planned += asset['size']
+                    if selected:
+                        groups.append((release, selected))
+            if mode == 'preview':
+                result.update(reclaimableBytes=reclaimable,
+                              wouldPruneReleases=[release['tag_name'] for release, _ in groups],
+                              fitsAfterPruning=needed <= planned)
+                needed -= planned
+            elif groups:
+                self.prune_gitee_for_capacity(groups)
+                result, _ = self.gitee_capacity(assets)
+                needed = result['projectedBytes'] - result['limitBytes']
         self.record('giteeCapacity', result)
         print(json.dumps({'giteeCapacity': result}), flush=True)
-        require(result['fitsVisibleInventory'],
-                f'Gitee needs {projected - GITEE_REPOSITORY_ATTACHMENT_LIMIT:,} more bytes. '
+        require(mode == 'before-transfer' or needed <= 0,
+                f'Gitee needs {needed:,} more bytes. '
                 'Review superseded attachments and preserve files referenced by live manifests, then rerun.')
         return result
 
@@ -807,7 +978,7 @@ class Publisher:
 
     def stage(self):
         with timed_stage('giteeCapacityOnServer'):
-            self.check_gitee_capacity(self.documentation_bundle())
+            self.check_gitee_capacity(self.documentation_bundle(), mode='prune')
         with timed_stage('ciProvenance'):
             self.check_ci()
         channels = ('github', 'gitee')
@@ -1029,10 +1200,9 @@ class Publisher:
         require('publicManifests' in self.report, 'Cannot remove old assets before all update sources are verified')
         new = {a['name'] for a in self.plan['assets']} | {p['file'] for p in self.plan['manifest']['platforms']}
         def updater_files(feed):
-            archives = {Path(urllib.parse.urlsplit(entry['url']).path).name for entry in feed.get('platforms', {}).values()}
-            return archives | {name + '.sig' for name in archives}
-        new |= updater_files(self.plan.get('updater', {}))
-        old = ({p['file'] for p in self.plan['previous']['platforms']} | updater_files(self.plan.get('previousUpdater', {}))) - new
+            return {Path(path).name for path in updater_attachment_paths(feed)} if feed else set()
+        new |= updater_files(self.plan.get('updater'))
+        old = ({p['file'] for p in self.plan['previous']['platforms']} | updater_files(self.plan.get('previousUpdater'))) - new
         removed = []
         if not keep_superseded:
             if prune_gitee_stale:
@@ -1055,7 +1225,11 @@ class Publisher:
 
 def remote_main(work, phase, site_filing_pending=False, keep_superseded=False, prune_gitee_stale=False, **policy):
     secrets = json.loads(sys.stdin.readline())  # Encrypted SSH stdin; never persisted.
-    plan = json.loads((Path(work) / 'plan.json').read_text())
+    if phase == 'preprune':
+        request = json.loads(sys.stdin.readline())
+        plan, documents = request['plan'], request['documents']
+    else:
+        plan = json.loads((Path(work) / 'plan.json').read_text())
     publisher = Publisher(plan, secrets, work)
     publisher.download_policy = policy
     filing_receipt = Path(work) / 'site-filing-pending.json'
@@ -1064,12 +1238,14 @@ def remote_main(work, phase, site_filing_pending=False, keep_superseded=False, p
         site_filing_pending = True
     publisher.site_filing_pending = site_filing_pending
     try:
-        with publication_lock(plan['siteRoot'], fingerprint(plan), work) as owner:
-            if phase == 'reserve':
+        with publication_lock(plan['siteRoot'], fingerprint(plan), work, reserve=phase != 'preprune') as owner:
+            if phase == 'preprune':
+                publisher.check_gitee_capacity(documents, mode='prune')
+            elif phase == 'reserve':
                 site = Path(plan['siteRoot'])
                 require(json.loads((site / 'releases.json').read_text()) in (plan['previous'], plan['manifest']),
                         'Website release changed since planning')
-                publisher.check_gitee_capacity(publisher.documentation_bundle())
+                publisher.check_gitee_capacity(publisher.documentation_bundle(), mode='prune')
                 publisher.check_ci()
             elif phase == 'stage':
                 publisher.stage()
@@ -1141,6 +1317,24 @@ def release_input_parts(asset):
 def remote_release_inputs(work, phase, assets):
     work = Path(work)
     if phase == 'inspect':
+        # Pull on the domestic network. Only the digest check below can skip SFTP.
+        def fetch(asset):
+            name, url = asset['name'], asset['cnbUrl']
+            dest = work / 'assets' / name
+            if dest.exists() or not re.fullmatch(
+                    r'https://cnb\.cool/bilimusic-desktop/releases/-/releases/download/v[0-9.]+/BiliMusic_[\w.-]+', url
+            ) or url.rsplit('/', 1)[-1] != name:
+                return
+            try:
+                with tempfile.NamedTemporaryFile(dir=dest.parent) as output:
+                    subprocess.run(['curl', '-fsSL', '--proto', '=https', '--max-time', '30', '--max-filesize',
+                                    str(asset['size']), url], stdout=output, stderr=subprocess.DEVNULL, check=True)
+                    os.link(output.name, dest)
+            except (OSError, subprocess.CalledProcessError):
+                pass
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(fetch, [asset for asset in assets if asset.get('cnbUrl')]))
         ready, checkpoints = [], {}
         for asset in assets:
             name = asset['name']
@@ -1214,7 +1408,9 @@ def upload_release_part(connect, source, destination, offset, size):
                     return
                 finally:
                     deadline.cancel()
-        except (OSError, EOFError, SSHException, RuntimeError):
+        except (OSError, EOFError, SSHException, RuntimeError) as error:
+            print(json.dumps({'stage': 'sftpRetry', 'asset': source.name, 'offset': offset,
+                              'bytes': size, 'attempt': attempt + 1, 'error': type(error).__name__}), flush=True)
             if attempt == SFTP_ATTEMPTS - 1:
                 raise RuntimeError('Release SFTP part retries exhausted: ' + source.name
                                    + ' at byte ' + str(offset)) from None
@@ -1233,7 +1429,7 @@ def release_input_lock(ssh, work):
         stdin.channel.close()
 
 
-def stage_inputs(ssh, connect, work, bundle, plan, site_filing_pending):
+def stage_inputs(ssh, connect, work, bundle, plan, site_filing_pending, *, before_transfer=None):
     started = time.monotonic()
     mkdir = shlex.join(['mkdir', '-m', '700', '-p', work + '/assets'])
     require(ssh.exec_command(mkdir, timeout=SFTP_IDLE_TIMEOUT)[1].channel.recv_exit_status() == 0,
@@ -1244,6 +1440,8 @@ def stage_inputs(ssh, connect, work, bundle, plan, site_filing_pending):
             sftp.get_channel().settimeout(SFTP_IDLE_TIMEOUT)
             sftp.put(str(Path(__file__).resolve()), script + '.tmp')
             sftp.posix_rename(script + '.tmp', script)
+        if before_transfer:
+            before_transfer()
 
         def remote(phase, assets):
             command = shlex.join(['python3', script, '--remote-work', work, '--remote-input-phase', phase])
@@ -1258,7 +1456,10 @@ def stage_inputs(ssh, connect, work, bundle, plan, site_filing_pending):
                 raise RuntimeError('Cannot ' + phase + ' staged release inputs')
             return json.loads(output)
 
-        state = remote('inspect', plan['assets'])
+        rows = plan['manifest']['platforms'] + list((plan.get('updater') or {}).get('platforms', {}).values()) if 'manifest' in plan else []
+        mirrors = {item['cnbUrl'].rsplit('/', 1)[-1]: item['cnbUrl'] for item in rows if item.get('cnbUrl')}
+        state = remote('inspect', [dict(asset, cnbUrl=mirrors[asset['name']]) if asset['name'] in mirrors
+                                   else asset for asset in plan['assets']])
         pending = [asset for asset in plan['assets'] if asset['name'] not in state['ready']]
         jobs = []
         reused_parts = 0
@@ -1299,141 +1500,189 @@ def download_policy(args):
                 strict_github=args.strict_github_full_download)
 
 
+def site_manifests(args, before, after):
+    script = Path(__file__).with_name('release_site.py').read_text()
+    command = shlex.join(['python3', '-c', script, args.site_root])
+    with connect_release_ssh(args.ssh_host, args.ssh_user) as ssh:
+        stdin, stdout, stderr = ssh.exec_command(command, timeout=600)
+        stdin.write(json.dumps(dict(before=before, after=after, digest=fingerprint(after))))
+        stdin.flush()
+        stdin.channel.shutdown_write()
+        if stdout.channel.recv_exit_status():
+            raise RuntimeError('Site activation failed: ' + stderr.read().decode()[-1024:])
+
+
+def stage_bridge(plan, bundle, binaries):
+    # Only the final v1 release needs an additional immutable mirror.
+    legacy = Publisher(dict(plan, repos={'gitee':'yoaker/BiliMusic-Desktop'}),
+                       {'gitee':release_token('gitee')}, bundle / 'bridge')
+    require(all(a['size'] <= GITEE_ATTACHMENT_LIMIT for a in binaries), 'Gitee attachment too large')
+    capacity, _ = legacy.gitee_capacity(binaries)
+    require(capacity['fitsVisibleInventory'], 'Gitee bridge needs more storage, no historical packages deleted')
+    legacy.ensure_gitee_source(Path(__file__).resolve().parents[1])
+    release = legacy.release('gitee')
+    for asset in binaries:
+        legacy.stage_asset('gitee', release, asset, bundle)
+    legacy.api('gitee', f'/releases/{release["id"]}', 'PATCH', dict(tag_name=plan['tag'],
+               name='BiliMusic 0.6.1', body=plan['notes'], prerelease='false'))
+    return legacy
+
+
+def bridge_feeds(legacy, before, after):
+    for key in ('updater','releases'):
+        path = f'/contents/website/{key}.json'
+        item = legacy.api('gitee', path+'?ref=main')
+        current = json.loads(base64.b64decode(item['content']))
+        if current == after[key]:
+            continue
+        require(current == before[key], 'Gitee bridge baseline changed')
+        content = (json.dumps(after[key], ensure_ascii=False, indent=2) + '\n').encode()
+        legacy.api('gitee', path, 'PUT', dict(branch='main', sha=item['sha'],
+                   message='Pin legacy update feed at 0.6.1', content=base64.b64encode(content).decode()))
+
+
+def feed_prefix(plan):
+    # The public main/website/*.json URLs are embedded in clients through 0.6.0.2.
+    return 'current/' if plan.get('previous', {}).get('version') and tuple(map(int, plan['previous']['version'].split('.'))) >= (0,6,1) else ''
+
+
+def github_feeds(publisher, ref):
+    values = {}
+    for key in ('releases', 'updater'):
+        prefix = feed_prefix(publisher.plan)
+        try:
+            item = publisher.api('github', f'/contents/website/{prefix}{key}.json?ref={ref}')
+        except ApiError as error:
+            if not prefix or error.status != 404:
+                raise
+            item = publisher.api('github', f'/contents/website/{key}.json?ref={ref}')
+        values[key] = json.loads(base64.b64decode(item['content']))
+    return values
+
+
+def commit_feeds(publisher, before, after):
+    # Both raw fallback URLs must switch in a single non-forced commit.
+    def api(path, method='GET', data=None):
+        return publisher.api('github', '/git/' + path, method, data)
+    base = api('ref/heads/main')['object']['sha']
+    current = github_feeds(publisher, base)
+    if current == after:
+        return
+    require(current == before, 'GitHub manifests changed concurrently')
+    tree = api('trees', 'POST', dict(base_tree=api('commits/' + base)['tree']['sha'], tree=[
+        dict(path=f'website/{feed_prefix(publisher.plan)}{key}.json', mode='100644', type='blob',
+             content=json.dumps(value, ensure_ascii=False, indent=2) + '\n') for key, value in after.items()]))
+    commit = api('commits', 'POST', dict(message=f"Publish {publisher.plan['version']} {publisher.plan['revision']} manifests [skip ci]",
+                                         parents=[base], tree=tree['sha']))
+    api('refs/heads/main', 'PATCH', dict(sha=commit['sha'], force=False))
+    require(github_feeds(publisher, 'main') == after, 'GitHub manifest readback failed')
+
+
+def stage_metadata(publisher, release):
+    directory = publisher.work / 'original-assets' / 'github'
+    directory.mkdir(parents=True, exist_ok=True)
+    existing = {a['name']: a for a in publisher.list_assets('github', release)}
+    metadata = [a for a in publisher.plan['assets'] if not a['binary']]
+    backups = []
+    for asset in metadata:
+        old = existing.get(asset['name'])
+        if old and not publisher.asset_matches('github', release, old, asset):
+            proof = publisher.download_attachment('github', release, old, directory / asset['name'])
+            backups.append(dict(channel='github', name=asset['name'], id=old['id'], size=proof['size'], sha256=proof['sha256']))
+    save_json(publisher.work / 'metadata-backup-proof.json', dict(planDigest=fingerprint(publisher.plan), results=backups))
+    for asset in metadata:
+        publisher.stage_asset('github', release, asset, publisher.work)
+
+
 def local_main(args):
+    import cnb_release
     from release_packages import validate_bundle
     bundle = Path(args.bundle).resolve()
     plan = validate_bundle(bundle)
-    plan.update(repos={'github': 'licpp/BiliMusic-Desktop', 'gitee': 'yoaker/BiliMusic-Desktop'}, siteHost='bilimusic.cn', siteRoot=args.site_root)
+    plan.update(repos={'github': 'licpp/BiliMusic-Desktop'}, siteHost='bilimusic.cn', siteRoot=args.site_root)
     require(args.site_root.startswith('/opt/'), 'Explicit /opt website directory required')
-    if not args.preflight_only:
-        save_json(bundle / 'release-plan.json', plan)
-    print(json.dumps({'stage': 'localPackages', 'status': 'verified', 'source': plan['source']}), flush=True)
+    binaries = [a for a in plan['assets'] if a['binary']]
+    report = dict(version=plan['version'], source=plan['source'], binaries=len(binaries))
+    if args.preflight_only:
+        return report
+    save_json(bundle / 'release-plan.json', plan)
     if args.plan_only:
         return
-    with timed_stage('giteeCapacityBeforeTransfer'), tempfile.TemporaryDirectory() as directory:
-        token = release_token('gitee')
-        inspector = Publisher(plan, {'gitee': token}, directory)
-        documents = inspector.documentation_bundle(bundle)
-        try:
-            inspector.check_gitee_capacity(documents)
-        except (urllib.error.URLError, TimeoutError):
-            inspector.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-            try:
-                inspector.check_gitee_capacity(documents)
-            except (urllib.error.URLError, TimeoutError):
-                raise RuntimeError('Gitee capacity API is unavailable') from None
-    if args.preflight_only:
-        return inspector.report['giteeCapacity']
-    secrets = {'github': release_token('github'), 'gitee': token}
-    with timed_stage('giteeSource'):
-        inspector.ensure_gitee_source(Path(__file__).resolve().parents[1])
-    password = None
-    password_lock = threading.Lock()
+    token = os.environ.get('CNB_RELEASE_TOKEN', '').strip()
+    require(token, 'Missing CNB_RELEASE_TOKEN')
+    publisher = Publisher(plan, {'github': release_token('github')}, bundle)
+    publisher.check_ci()
+    current = github_feeds(publisher, 'main')
+    before = dict(releases=plan['previous'], updater=plan.get('previousUpdater', current['updater']))
+    after = dict(releases=plan['manifest'], updater=plan['updater'])
+    require(current in (before, after), 'Release baseline changed')
+    release = publisher.release('github')
 
-    def prompt_password(prompt):
-        nonlocal password
-        with password_lock:
-            if password is None:
-                password = getpass.getpass(prompt)
-            return password
+    def upload(asset):
+        publisher.stage_asset('github', release, asset, bundle)
 
-    def connect():
-        return connect_release_ssh(args.ssh_host, args.ssh_user, password_prompt=prompt_password)
+    with timed_stage('githubUpload'), ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(upload, binaries))
+    with timed_stage('cnbUpload'):
+        cnb_release.publish(plan, bundle, token)
+    downloads = release_downloads(plan)
+    proofs = publisher.github_download_proofs(downloads)
 
-    ssh = connect()
-    work = args.site_root + '/.release-' + plan['version'] + '-' + fingerprint(plan)[:12]
-    try:
-        stage_inputs(ssh, connect, work, bundle, plan, args.site_filing_pending)
-
-        def run_phase(phase):
-            cmd = shlex.join(['python3', work + '/publish_release.py', '--remote-work', work, '--remote-phase', phase, *[
-                '--' + name.replace('_', '-') for name in (
-                    'site_filing_pending', 'keep_superseded', 'prune_gitee_stale', 'full_download_audit',
-                    'verify_all_unchanged', 'strict_github_full_download') if getattr(args, name)]])
-            stdin, stdout, stderr = ssh.exec_command(cmd, timeout=2400)
-            stdin.write(json.dumps(secrets) + '\n')
-            stdin.flush()
-            stdin.channel.shutdown_write()
-            for line in stdout:
-                print(line, end='', flush=True)
-            status = stdout.channel.recv_exit_status()
-            stderr.read()
-            with ssh.open_sftp() as sftp:
-                sftp.get(work + '/report.json', str(bundle / 'release-report.json'))
-            if status:
-                report = json.loads((bundle / 'release-report.json').read_text())
-                raise RuntimeError(report.get('lastFailure', {}).get('message', 'Remote workflow failed; rerun to resume'))
-        if args.github_upload_local:
-            run_phase('reserve')
-            with timed_stage('githubRunnerUpload'), tempfile.TemporaryDirectory() as directory:
-                publisher = Publisher(plan, secrets, directory)
-                release = publisher.release('github')
-                for asset in plan['assets']:
-                    if asset['binary']:
-                        publisher.stage_asset('github', release, asset, bundle)
-        run_phase('stage')
-        if getattr(args, 'stage_only', False):
-            print(json.dumps({'stage': 'stagedOnly', 'status': 'ready for activation'}), flush=True)
-            return
-        previous_bundle = Path(args.previous_bundle).resolve() if args.previous_bundle else bundle.parent / ('BiliMusic-' + plan['previous']['version'] + '-release')
-        subprocess.run(['node', str(Path(__file__).with_name('backup_release_metadata.mjs')), str(bundle / 'release-report.json'), str(bundle), str(previous_bundle)], check=True)
-        metadata_proof = json.loads((bundle / 'metadata-backup-proof.json').read_text())
-        with ssh.open_sftp() as sftp:
-            for channel in ('github', 'gitee'):
-                directory = work + '/original-assets/' + channel
-                ssh.exec_command('mkdir -p ' + shlex.quote(directory))[1].channel.recv_exit_status()
-                for item in metadata_proof['results']:
-                    if item['channel'] == channel:
-                        sftp.put(str(bundle / 'original-assets' / channel / item['name']), directory + '/' + item['name'])
-            sftp.put(str(bundle / 'metadata-backup-proof.json'), work + '/metadata-backup-proof.json')
-        verification = bundle / 'download-verification.json'
-        cached = json.loads(verification.read_text()) if verification.exists() else {}
-        expected = release_downloads(plan)
-        uploaded_report = json.loads((bundle / 'release-report.json').read_text())
-        policy = download_policy(args)
-        valid = cached_downloads_valid(plan, cached, uploaded_report, **policy)
-        with timed_stage('publicDownloads'):
-            if not valid:
-                with tempfile.TemporaryDirectory() as directory:
-                    publisher = Publisher(plan, secrets, directory)
-                    proofs = publisher.github_download_proofs(expected)
-                    input_path = Path(directory) / 'verification-input.json'
-                    save_json(input_path, [{'platform': entry['platform'], 'channel': entry['channel'],
-                                           'method': download_method(entry, **policy), 'githubProof': proofs.get(url),
-                                           'historical': not entry['changed']}
-                                          for url, entry in expected.items()])
-                    subprocess.run(['node', str(Path(__file__).with_name('verify_release_downloads.mjs')),
-                                    str(bundle / 'release-plan.json'), str(verification), fingerprint(plan),
-                                    '--verification-input', str(input_path)], check=True)
-            else:
-                print(json.dumps({'stage': 'publicDownloads', 'status': 'reused verified proof'}), flush=True)
-        with ssh.open_sftp() as sftp:
-            sftp.put(str(verification), work + '/download-verification.json')
-        with timed_stage('activate'):
-            run_phase('activate')
-        public_proof = bundle / 'public-manifest-verification.json'
-        activated = json.loads((bundle / 'release-report.json').read_text())
-        filing_pending = args.site_filing_pending or activated.get('websitePublic', {}).get('status') == 'pending-icp-filing'
-        checked_site = []
-        if not filing_pending:
-            with timed_stage('websiteDownloads'):
-                checked_site = verify_website_downloads(plan, **policy)
-        with timed_stage('mirrors'):
-            run_phase('mirrors')
-        subprocess.run(['node', str(Path(__file__).with_name('verify_release_manifests.mjs')), str(bundle / 'release-plan.json'), str(public_proof), fingerprint(plan)] + (['filing-pending'] if filing_pending else []), check=True)
-        proof = json.loads(public_proof.read_text())
-        proof['websiteDownloads'] = checked_site
-        save_json(public_proof, proof)
-        with ssh.open_sftp() as sftp:
-            sftp.put(str(public_proof), work + '/public-manifest-verification.json')
-        with timed_stage('finalize'):
-            run_phase('finalize')
-        report = json.loads((bundle / 'release-report.json').read_text())
-        require(report.get('complete', {}).get('verifiedDownloadCount') == len(expected), 'Incomplete release report')
-        print(json.dumps({'report': str(bundle / 'release-report.json'), 'status': 'complete'}), flush=True)
+    def check(url):
+        entry = downloads[url]
+        if download_method(entry, **download_policy(args)) == 'full-download':
+            public_download(url, entry['platform'])
+        elif entry['changed']:
+            for attempt in range(4):
+                try:
+                    with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=45) as response:
+                        require(response.url.startswith('https://') and int(response.headers.get('Content-Length', -1)) == proofs[url]['size'],
+                                'Public GitHub asset size mismatch')
+                    return
+                except (OSError, ValueError):
+                    if attempt == 3:
+                        raise RuntimeError('GitHub download unavailable: ' + url) from None
+                    time.sleep(2 ** attempt)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(check, proofs))
+    report['github'] = proofs
+    if args.stage_only:
         return report
-    finally:
-        ssh.close()
+    bridge = plan['version'] == '0.6.1' and plan['previous']['version'] != plan['version']
+    legacy = stage_bridge(plan, bundle, binaries) if bridge else None
+    stage_metadata(publisher, release)
+    title = next(line[2:] for line in plan['notes'].splitlines() if line.startswith('# '))
+    publisher.api('github', f'/releases/{release["id"]}', 'PATCH',
+                  dict(name=title, body=release_description(plan, release.get('body'), ''), prerelease=False, make_latest='true'))
+    site_manifests(args, before, after)
+    try:
+        commit_feeds(publisher, before, after)
+    except Exception:
+        # A lost response may hide a successful ref update. Roll back only
+        # when main is confirmed unchanged, never over a concurrent release.
+        if github_feeds(publisher, 'main') == before:
+            site_manifests(args, after, before)
+        raise
+    if legacy:
+        bridge_feeds(legacy, before, after)
+    for key, value in after.items():
+        urls = [f'https://bilimusic.cn/api/{key}', f'https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/{feed_prefix(plan)}{key}.json']
+        if legacy:
+            urls.extend([f'https://bilimusic.cn/api/v1/{key}', f'https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/{key}.json'])
+        for url in urls:
+            for attempt in range(6):
+                try:
+                    with urllib.request.urlopen(url + '?check=' + str(time.time_ns()), timeout=15) as response:
+                        if json.load(response) == value:
+                            break
+                except (OSError, ValueError):
+                    pass
+                time.sleep(3)
+            else:
+                raise RuntimeError('Public manifest check failed: ' + url)
+    report['complete'] = dict(version=plan['version'], source=plan['source'])
+    save_json(bundle / 'release-report.json', report)
+    return report
 
 
 def add_verification_arguments(parser):
@@ -1450,32 +1699,18 @@ def parse_args(argv=None):
     parser.add_argument('--site-root', default='/opt/bilimusic-site')
     preview = parser.add_mutually_exclusive_group()
     preview.add_argument('--plan-only', action='store_true')
-    preview.add_argument('--preflight-only', action='store_true', help='Check package and Gitee capacity without transferring or publishing files')
+    preview.add_argument('--preflight-only', action='store_true', help='Validate packages and download manifests locally')
     parser.add_argument('--stage-only', action='store_true', help='Upload and verify binaries without activating release or website')
     parser.add_argument('--site-filing-pending', action='store_true', help='Publish verified site configuration while explicitly recording public access pending ICP filing')
     add_verification_arguments(parser)
-    parser.add_argument('--keep-superseded', action='store_true', help='Keep superseded installer assets available for rollback')
-    parser.add_argument('--previous-bundle', help='Optional original release directory used to reuse verified metadata backups')
-    parser.add_argument('--prune-gitee-stale', action='store_true', help='Remove unreferenced Gitee installers after verifying all public sources')
-    parser.add_argument('--github-upload-local', action='store_true', help='Upload GitHub binaries from the current machine after acquiring the publishing lease')
-    parser.add_argument('--remote-work', help=argparse.SUPPRESS)
-    parser.add_argument('--remote-input-phase', choices=['inspect', 'assemble'], help=argparse.SUPPRESS)
-    parser.add_argument('--remote-phase', choices=['reserve', 'stage', 'activate', 'mirrors', 'finalize'], help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
 if __name__ == '__main__':
     args = parse_args()
     try:
-        if args.remote_work and args.remote_input_phase:
-            print(json.dumps(remote_release_inputs(args.remote_work, args.remote_input_phase, json.loads(sys.stdin.readline()))))
-        elif args.remote_work:
-            require(args.remote_phase, 'Remote phase is required')
-            remote_main(args.remote_work, args.remote_phase, args.site_filing_pending, args.keep_superseded,
-                        args.prune_gitee_stale, **download_policy(args))
-        else:
-            require(args.bundle and (args.plan_only or args.preflight_only or args.ssh_host), 'Provide --bundle and --ssh-host (or --plan-only / --preflight-only)')
-            local_main(args)
+        require(args.bundle and (args.plan_only or args.preflight_only or args.ssh_host), 'Provide --bundle and --ssh-host (or --plan-only / --preflight-only)')
+        local_main(args)
     except Exception as error:
         print(f'{type(error).__name__}: {error}', file=sys.stderr)
         sys.exit(1)

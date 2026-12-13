@@ -40,6 +40,8 @@ export function VideoPartsList({
   managementTracks = tracks,
   savedContainer = false,
   toolbar,
+  toolbarSearch,
+  stickyToolbar = false,
   listActions: extraListActions,
   listHeader,
   footer,
@@ -52,6 +54,8 @@ export function VideoPartsList({
   readonly localPlayback?: ReturnType<typeof useOfflinePlayback.getState>
   readonly probeVideoPages?: boolean
   readonly loading?: boolean
+  readonly toolbarSearch?: ReactNode
+  readonly stickyToolbar?: boolean
   readonly toolbar?: {primary: ReactNode; actions: ReactNode}
   readonly listActions?: ReactNode
   readonly listHeader?: ReactNode
@@ -127,10 +131,9 @@ export function VideoPartsList({
   const standaloneSelection = useTrackSelection(videoCollection ? [] : visibleTracks.map(withOverrides))
   const multipart = useMultipartSelection(videoCollection ? visibleTracks.map(track => (known.has(track.source.bvid) || track.partCount === 1 ? withOverrides(track) : {...withOverrides(track), resolveParts: true})) : [], known)
   const selection = videoCollection ? multipart : standaloneSelection
-  const startSelection = (id?: string) => {
+  const startSelection = () => {
     onStartSelection?.()
-    if (id === undefined) selection.enter()
-    else selection.enterWith(id)
+    selection.enter()
   }
   const resolveTracks: ResolveSelectedTracks = async (selected, current) => {
     const result = await resolveSelectedTracks(selected, current)
@@ -140,12 +143,12 @@ export function VideoPartsList({
     selection.exit()
     setExpandedVideo(undefined)
   }
-  if (!toolbar && !extraListActions && (!tracks.length || (!visibleTracks.length && !scope))) return null
+  if (!toolbar && !extraListActions && (!tracks.length || (!visibleTracks.length && !scope && !toolbarSearch))) return null
   const listActions = (
     <div className="video-parts-actions inline-action-group">
       {extraListActions}
       {scope && <VisibilityControls scope={scope} rules={rules} shown={manage} exitLabel={toolbar ? '完成' : undefined} onShow={shown => setShownScope(shown ? scope : undefined)} tracks={managementTracks} hiddenCount={tracks.filter(rowHidden).length} />}
-      <button type="button" className="collection-flat-button inline-action" aria-label="多选" title="多选" disabled={!visibleTracks.length} onClick={() => startSelection()}>
+      <button type="button" className="collection-flat-button inline-action" aria-label="多选" title="多选" data-focus="video-parts-multiselect" disabled={!visibleTracks.length} onClick={startSelection}>
         <ListChecks />
         <span>多选</span>
       </button>
@@ -159,6 +162,8 @@ export function VideoPartsList({
         </p>
       )}
       <TrackSelectionToolbar
+        sticky={stickyToolbar}
+        search={toolbarSearch}
         selecting={selection.selecting}
         actions={
           <BatchTrackActions
@@ -215,7 +220,6 @@ export function VideoPartsList({
               selecting={selection.selecting}
               checked={videoCollection ? multipart.state(track) : standaloneSelection.ids.has(track.id)}
               onSelect={() => selection.toggle(track.id)}
-              startSelection={() => startSelection(track.id)}
               multipart={videoCollection && selection.selecting ? multipart : undefined}
               knownParts={known.get(track.source.bvid)}
               expanded={expandedVideo === track.source.bvid}
@@ -251,7 +255,6 @@ function VideoPartsRow({
   selecting,
   checked,
   onSelect,
-  startSelection,
   multipart,
   knownParts,
   expanded,
@@ -276,7 +279,6 @@ function VideoPartsRow({
   readonly selecting: boolean
   readonly checked: boolean | 'mixed'
   readonly onSelect: () => void
-  readonly startSelection: () => void
   readonly multipart?: MultipartSelection
   readonly knownParts?: Track[]
   readonly expanded: boolean
@@ -314,7 +316,7 @@ function VideoPartsRow({
       void usePlayerStore.getState().playFromList(queue, target.id, queueSource)
     }
   }
-  const actions = {openParts, play, visibilityScope, editLyrics, startSelection}
+  const actions = {openParts, play, visibilityScope, editLyrics}
   const duration = track.durationSeconds || (count === 1 ? pages?.[0]?.durationSeconds : undefined)
   const title = videoCollection && !track.titleOverridden ? track.videoTitle || track.title : track.title
   const disclosure = useMultipartDisclosure(title, expanded, onExpand, `expand-${track.id}`)

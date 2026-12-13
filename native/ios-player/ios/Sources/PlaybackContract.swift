@@ -23,6 +23,12 @@ struct QueueTrack: Codable {
     var playCount: Int64?
     var durationSeconds: Double
     var liked: Bool?
+    var queueId: String?
+    var queueRevision: Int64?
+    var queueEntryId: String?
+    var bindingVersion: Int64?
+    var bindingStatus: String?
+    var queueKey: String { queueEntryId ?? id }
     var resolveParts: Bool?
     var videoTitle: String?
     var partCount: Int?

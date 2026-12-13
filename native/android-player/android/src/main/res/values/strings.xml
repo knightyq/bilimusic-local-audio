@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_compact_name">BiliMusic 播放</string>
+    <string name="widget_wide_name">BiliMusic 播放（宽）</string>
+    <string name="widget_compact_description">当前歌曲与播放控制</string>
+    <string name="widget_wide_description">当前歌曲与播放控制</string>
+    <string name="widget_idle_title">BiliMusic</string>
+    <string name="widget_idle_subtitle">未在播放</string>
+    <string name="widget_unknown_artist">未知歌手</string>
+    <string name="widget_play">播放</string>
+    <string name="widget_pause">暂停</string>
+    <string name="widget_previous">上一首</string>
+    <string name="widget_next">下一首</string>
+    <string name="widget_open">打开 BiliMusic</string>
+    <string name="widget_cover">歌曲封面</string>
+    <string name="widget_favorite">收藏</string>
+    <string name="widget_unfavorite">取消收藏</string>
+    <string name="widget_mode">播放顺序</string>
+    <string name="widget_mode_sequential">顺序播放</string>
+    <string name="widget_mode_repeat_all">列表循环</string>
+    <string name="widget_mode_repeat_one">单曲循环</string>
+    <string name="widget_mode_shuffle">随机播放</string>
+</resources>

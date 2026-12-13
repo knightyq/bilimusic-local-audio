@@ -1,7 +1,7 @@
 import {useQueryClient} from '@tanstack/react-query'
 import {ArrowLeft, LoaderCircle} from '../../shared/icons'
-import {useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {commentChapterCandidates, commentId, commentRootId, flattenCommentThread, type CommentChapter} from '../../domain/commentChapters'
+import {useMemo, useEffect, useLayoutEffect, useRef, useState} from 'react'
+import {chapterMergeSources, commentChapterCandidates, commentId, commentRootId, flattenCommentThread, type CommentChapter} from '../../domain/commentChapters'
 import type {BiliComment} from '../../domain/comments'
 import {commandErrorMessage} from '../../services/desktopApi'
 import {ChapterEditor} from './ChapterEditor'
@@ -9,6 +9,8 @@ import {commentReplyPageQuery} from './commentQuery'
 
 export type CommentChapterImportSeed = {
   aid: number
+  otherLists: BiliComment[]
+  saved?: readonly CommentChapter[]
   root: BiliComment
   replies: readonly BiliComment[]
   durationSeconds: number
@@ -20,10 +22,11 @@ export function CommentChapterImport({seed, onCancel, onApplied}: {readonly seed
   const client = useQueryClient()
   const nextPage = useRef(1)
   const seenPages = useRef(new Map<string, number>())
-  const replies = useRef<BiliComment[]>([...seed.replies])
+  const [replies, setReplies] = useState(seed.replies)
   const runVersion = useRef(0)
   const back = useRef<HTMLButtonElement>(null)
-  const [read, setRead] = useState(() => flattenCommentThread(seed.root, replies.current).length - 1)
+  const thread = useMemo(() => flattenCommentThread(seed.root, replies), [seed.root, replies])
+  const read = thread.length - 1
   const [state, setState] = useState<'reading' | 'paused' | 'ready'>(seed.root.replyCount > 0 ? 'reading' : 'ready')
   const [issue, setIssue] = useState('')
 
@@ -49,8 +52,7 @@ export function CommentChapterImport({seed, onCancel, onApplied}: {readonly seed
           throw new Error('回复页重复，请重试')
         }
         if (signature) seenPages.current.set(signature, page)
-        replies.current.push(...result.items)
-        setRead(flattenCommentThread(seed.root, replies.current).length - 1)
+        setReplies(current => [...current, ...result.items])
         if (result.isEnd) {
           setState('ready')
           return
@@ -75,7 +77,12 @@ export function CommentChapterImport({seed, onCancel, onApplied}: {readonly seed
     }
   }, [])
 
-  const candidates = state === 'ready' ? commentChapterCandidates(seed.root, replies.current, seed.durationSeconds) : []
+  const {candidates, sources} = useMemo(() => {
+    if (state !== 'ready') return {candidates: [], sources: []}
+    const candidates = commentChapterCandidates(seed.root, replies, seed.durationSeconds)
+    const comments = [...thread, ...seed.otherLists]
+    return {candidates, sources: chapterMergeSources(candidates, comments, seed.durationSeconds, seed.saved)}
+  }, [state, seed, replies, thread])
   const editing = candidates.length > 0
   const title = editing ? '编辑章节' : '解析章节'
 
@@ -93,6 +100,7 @@ export function CommentChapterImport({seed, onCancel, onApplied}: {readonly seed
       {editing ? (
         <ChapterEditor
           initialChapters={candidates}
+          mergeSources={sources}
           durationSeconds={seed.durationSeconds}
           sourceAuthor={seed.root.userName}
           onCancel={onCancel}

@@ -1,0 +1,7 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件构建工具改用 TypeScript 编写，编译生成 CLI、模块与类型声明。",
+  "detail": "packages/plugin-tools 的 CLI、项目构建、开发会话、图标导入、发布与共享核心改为 TypeScript 源码：core/*.ts 先编译，src/*.mts 输出为 dist/*.mjs 与 .d.mts。包入口、bin、npm 打包清单与宿主脚本改为引用 dist；测试由 .test.mjs 迁移为 .test.mts，并由 tsc 做类型检查。旧的 .mjs 源码与手写 .d.mts 删除。",
+  "pr": 136
+}

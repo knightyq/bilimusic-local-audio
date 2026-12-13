@@ -1,3 +1,4 @@
+import {ChapterSongEditor} from '../chapters/ChapterSongEditor'
 import {videoDescriptionBvid} from '../video/VideoDescription'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useVerticalDismiss} from '../../shared/useVerticalDismiss'
@@ -29,12 +30,13 @@ import type {Collection} from '../../services/collections'
 import {MobilePlaybackRate, PlaybackRateEntry} from './MobilePlaybackRate'
 import {PlaybackSettings} from './PlaybackSettings'
 import {useBiliSubtitles} from './useBiliSubtitles'
-import {isMobile, isIOS, isOHOS} from '../../services/platform'
+import {isMobile, isIOS, isOHOS, hasPlaybackEffects} from '../../services/platform'
 import {controlMobileAudio} from '../player/mobileAudio'
 import {formatDuration} from '../../shared/time'
 import {TrackLyricsDialog} from './TrackLyricsDialog'
 import {useArtworkFit} from './useArtworkFit'
 import {PlaybackCoverWave} from './PlaybackCoverWave'
+import {useCoverEffect} from '../../services/playbackEffectPreferences'
 import {AiSubtitleIcon} from './AiSubtitleIcon'
 import {createPortal, flushSync} from 'react-dom'
 import {Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject} from 'react'
@@ -112,7 +114,6 @@ function LyricInterlude({lines, biasMs}: {readonly lines: LyricLine[]; readonly 
   )
 }
 
-declare const __BILIMUSIC_ANDROID_FIX__: boolean
 
 export function LyricsView({open = true, duplicatePreview, chapters, fullscreenRequested, setVideoFullscreen, inert = false, motionSurface, onSwipeRelease, onMiniPlayer, onOpenSleepTimer, onClose, onFavorite, favoritePending, onOpenCollection}: Props) {
   const compact = useCompactLayout()
@@ -135,11 +136,13 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const floatingError = useFloatingLyrics(state => state.error)
 
   const [seasonOpen, setSeasonOpen] = useState(false)
-  const [editing, setEditing] = useState<Track | null>(null)
+  const [editing, setEditing] = useState<{track: Track; isCurrent: () => boolean} | null>(null)
   const [replacingVideo, setReplacingVideo] = useState<Track | null>(null)
   const current = usePlayerStore(state => state.current)
   const titlePlayback = usePlayerStore(() => logicalPlaybackIdentity())
   const titleEpoch = accountEpoch()
+  const activeEditor = open && editing?.isCurrent() ? editing : null
+  if (editing && !activeEditor) setEditing(null)
   const titleAvailable = open && !inert && !fullscreenRequested
   const titleLink = current && bilibiliVideoLink(current.source)
   const titleIsCurrent = () => {
@@ -149,6 +152,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const bvid = current?.source.provider === 'bilibili' ? current.source.bvid : ''
   const cid = current?.source.cid || 0
   const videoDetail = useSourceTitleMetadata(current)
+  const commentAid = current?.source.aid || (bvid && videoDetail?.bvid === bvid ? videoDetail.aid : undefined)
   const season = videoDetail?.season || current?.sourceTitleContext?.season
   const coverUrl = current?.coverUrl || videoDetail?.coverUrl
   const [partsOpen, setPartsOpen] = useState(false)
@@ -159,6 +163,12 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     return saved === 'translation' || saved === 'romanization' ? saved : 'off'
   })
   const [chooserOpen, setChooserOpen] = useState(false)
+  const [chapterEditor, setChapterEditor] = useState<PlaybackChapters>()
+  const chapter = chapters.song
+  const editLyrics = () => (chapter ? setChapterEditor(chapters) : setChooserOpen(true))
+  const displayTitle = chapter?.title ?? current?.title ?? ''
+  const displayArtist = chapter?.artist ?? (current ? knownArtist(current) : '')
+  if (chapterEditor && (!open || !chapterEditor.isCurrent() || chapterEditor.origin !== chapters.origin)) setChapterEditor(undefined)
   const [loading, setLoading] = useState(false)
   const subtitles = useBiliSubtitles()
   const [error, setError] = useState('')
@@ -176,8 +186,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   const videoToggleLabel = videoSelected ? '显示封面' : '播放视频'
   // Keep the selected surface while the current track's source and frame load.
   const mediaMode = canPlayLyricsVideo(current, offline, status === 'resolving') && videoFailedScope !== videoScope ? mediaPreference : 'cover'
-  const artworkFit = useArtworkFit(coverUrl, mediaMode === 'cover', compact)
-  const roundCover = mediaMode === 'cover' && typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__
+  const coverEffect = useCoverEffect()
+  const squareCover = hasPlaybackEffects && coverEffect === 'square'
+  const artworkFit = useArtworkFit(coverUrl, mediaMode === 'cover', compact, squareCover)
+  const roundCover = mediaMode === 'cover' && hasPlaybackEffects && !squareCover
   const coverHeight = artworkFit.style?.height
   const coverStyle = roundCover && typeof coverHeight === 'number' ? {...artworkFit.style, width: coverHeight} : artworkFit.style
   const coverPlaying = open && !inert && status === 'playing'
@@ -447,7 +459,6 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     setControlsShown(false)
     setCommentsOpen(false)
     setChooserOpen(false)
-    setEditing(null)
     setBiasOpen(false)
   }, [current?.id])
 
@@ -570,13 +581,14 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       return !value
     })
 
-  const syncedLyrics = useMemo(() => hasTimedLyrics(stored?.rawText), [stored?.rawText])
+  if (chapter && biasOpen) setBiasOpen(false)
+  const syncedLyrics = useMemo(() => chapter?.timed ?? hasTimedLyrics(stored?.rawText), [stored?.rawText, chapter])
   const autoAlignment = useAutoLyricAlignment({
     track: current,
     stored,
     lines,
     enabled: false,
-    manualEnabled: biasOpen && syncedLyrics && !subtitles.lines,
+    manualEnabled: !chapter && biasOpen && syncedLyrics && !subtitles.lines,
     biasOpen,
     onConflict: latest => {
       if (storedRef.current === stored) applyBiasConflict(latest)
@@ -594,17 +606,17 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
     const timer = window.setTimeout(() => setBiasOpen(false), 20000)
     return () => window.clearTimeout(timer)
   }, [biasOpen, biasActivity, autoAlignment.busy])
-  const displayLines = subtitles.lines ?? lines
-  const supplementModes = useMemo(() => lyricSupplementModes(lines), [lines])
+  const displayLines = subtitles.lines ?? chapter?.lines ?? lines
+  const supplementModes = useMemo(() => lyricSupplementModes(displayLines), [displayLines])
   const supplementMode = !subtitles.lines && supplementModes.includes(supplementPreference) ? supplementPreference : 'off'
   const cycleSupplement = () => {
     const next = nextLyricSupplement(supplementMode, supplementModes)
     setSupplementPreference(next)
     localStorage.setItem('lyrics-supplement', next)
   }
-  const timingPreview = !subtitles.lines && biasOpen && syncedLyrics
+  const timingPreview = !chapter && !subtitles.lines && biasOpen && syncedLyrics
   const clickableLyrics = !timingPreview && (syncedLyrics || Boolean(subtitles.lines))
-  const biasMs = subtitles.lines ? 0 : stored?.biasMs || 0
+  const biasMs = subtitles.lines || chapter ? 0 : stored?.biasMs || 0
   const lyricTimeMs = usePlayerStore(state => (open && (syncedLyrics || subtitles.lines) && state.status !== 'playing' ? state.progressSeconds * 1000 - biasMs : 0))
   const lyricClock = useCallback(() => playbackClock() * 1000 - biasMs, [biasMs])
   const liveClock = open && (syncedLyrics || subtitles.lines) && status === 'playing' ? lyricClock : undefined
@@ -903,7 +915,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
             {supplementControl}
             {!isIOS && !isOHOS && <FloatingLyricsToggle />}
             {(!isMobile || tablet) && <ChapterTrigger model={isMobile ? chapters : {...chapters, toggle: toggleDesktopChapters}} />}
-            <button type="button" className="lyrics-dock-comments" aria-label={commentsOpen ? '收起评论' : '查看评论'} title="评论" aria-pressed={commentsOpen} onClick={event => toggleDockComments(event.currentTarget)} disabled={!current.source.aid}>
+            <button type="button" className="lyrics-dock-comments" aria-label={commentsOpen ? '收起评论' : '查看评论'} title="评论" aria-pressed={commentsOpen} onClick={event => toggleDockComments(event.currentTarget)} disabled={!commentAid}>
               <MessageCircle size={18} />
             </button>
             {bvid && (
@@ -1012,13 +1024,20 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                       role={isMobile ? undefined : 'menuitem'}
                       onClick={() => {
                         close()
-                        setEditing(current)
+                        if (chapter) {
+                          setChapterEditor(chapters)
+                          return
+                        }
+                        setEditing({
+                          track: current,
+                          isCurrent: () => accountEpoch() === titleEpoch && logicalPlaybackIdentity() === titlePlayback && usePlayerStore.getState().current?.id === current.id
+                        })
                         setChooserOpen(false)
                         setCommentsOpen(false)
                       }}
                     >
                       <Pencil size={16} />
-                      编辑歌曲信息
+                      {chapter ? '编辑章节歌曲' : '编辑歌曲信息'}
                     </button>
                     <button
                       role={isMobile ? undefined : 'menuitem'}
@@ -1030,30 +1049,34 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                       <FolderPlus size={16} />
                       加入歌单…
                     </button>
-                    <button
-                      role={isMobile ? undefined : 'menuitem'}
-                      onClick={() => {
-                        close()
-                        setChooserOpen(true)
-                      }}
-                    >
-                      <RefreshCw size={16} />
-                      {stored && !lyricsWereCleared(stored) ? '更换歌词' : '匹配歌词'}
-                    </button>
-                    <button
-                      role={isMobile ? undefined : 'menuitem'}
-                      disabled={Boolean(subtitles.lines)}
-                      onClick={() => {
-                        close()
-                        setHoveredLine(null)
-                        autoAlignment.openBiasEditor()
-                        setBiasOpen(true)
-                        setBiasActivity(Date.now())
-                      }}
-                    >
-                      <SlidersHorizontal size={16} />
-                      调整歌词时间
-                    </button>
+                    {!chapter && (
+                      <>
+                        <button
+                          role={isMobile ? undefined : 'menuitem'}
+                          onClick={() => {
+                            close()
+                            setChooserOpen(true)
+                          }}
+                        >
+                          <RefreshCw size={16} />
+                          {stored && !lyricsWereCleared(stored) ? '更换歌词' : '匹配歌词'}
+                        </button>
+                        <button
+                          role={isMobile ? undefined : 'menuitem'}
+                          disabled={Boolean(subtitles.lines)}
+                          onClick={() => {
+                            close()
+                            setHoveredLine(null)
+                            autoAlignment.openBiasEditor()
+                            setBiasOpen(true)
+                            setBiasActivity(Date.now())
+                          }}
+                        >
+                          <SlidersHorizontal size={16} />
+                          调整歌词时间
+                        </button>
+                      </>
+                    )}
                     {(isMobile || (videoDetail && videoDetail.parts.length > 1)) && (
                       <button
                         role={isMobile ? undefined : 'menuitem'}
@@ -1094,10 +1117,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
             ) : roundCover ? (
               <>
                 <div className="playback-cover-disc"><Artwork src={coverUrl} variant="progressive" onAspectRatio={artworkFit.onRatio} /></div>
-                <PlaybackCoverWave active={coverPlaying} />
+                {coverEffect === 'rhythm' && <PlaybackCoverWave active={coverPlaying} />}
               </>
             ) : (
-              <Artwork src={coverUrl} adaptAspect variant="progressive" onAspectRatio={artworkFit.onRatio} />
+              <Artwork src={coverUrl} adaptAspect={!squareCover} variant="progressive" onAspectRatio={squareCover ? undefined : artworkFit.onRatio} />
             )}
             {isMobile && mediaMode === 'video' && videoReady && <button type="button" className="video-reveal-controls" aria-label={mobileFullscreen && !controlsHidden ? '隐藏视频控件' : '显示视频控件'} onClick={toggleVideoControls} />}
           </div>
@@ -1128,11 +1151,11 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         <div className="lyrics-track-meta">
           <div className="lyrics-meta-heading">
             <span className="eyebrow coral">NOW PLAYING</span>
-            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={current.title} enabled={titleAvailable} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
+            <ScrollingTrackTitle key={`${titleEpoch}:${titlePlayback}:${current.id}:${titleLink}:${titleAvailable}`} text={displayTitle} enabled={titleAvailable} copyLink={titleLink ? () => copyText(titleLink) : undefined} isCurrent={titleIsCurrent} />
           </div>
           <div className="lyrics-meta-copy">
             <div className="lyrics-record-meta">
-              {knownArtist(current) && <p title={knownArtist(current)}>{knownArtist(current)}</p>}
+              {displayArtist && <p title={displayArtist}>{displayArtist}</p>}
               {current.album && current.album !== season?.title && <small title={current.album}>{current.album}</small>}
             </div>
             <div className="lyrics-source-meta">
@@ -1180,7 +1203,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
                 </button>
               )}
               {!dockLyrics && (
-                <button aria-label="查看评论" disabled={!current.source.aid} onClick={openComments}>
+                <button aria-label="查看评论" disabled={!commentAid} onClick={openComments}>
                   <MessageCircle size={20} />
                 </button>
               )}
@@ -1222,7 +1245,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
         style={lyricRange.windowed ? ({'--lyric-window-top': `${lyricRange.topSpacerPx}px`, '--lyric-window-bottom': `${lyricRange.bottomSpacerPx}px`} as CSSProperties) : undefined}
         aria-live={lyricRange.windowed ? undefined : 'polite'}
       >
-        {loading && !displayLines.length ? (
+        {!chapter && loading && !displayLines.length ? (
           <div className="lyrics-status">
             <LoaderCircle className="spin" />
             正在读取歌词
@@ -1307,15 +1330,15 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           </div>
         ) : (
           <div className="lyrics-status">
-            <span>{error || '还没有歌词，手动搜索并选择一个版本吧'}</span>
-            <button className="load-more" onClick={() => setChooserOpen(true)}>
+            <span>{(!chapter && error) || '还没有歌词，手动搜索并选择一个版本吧'}</span>
+            <button className="load-more" onClick={editLyrics}>
               匹配或导入歌词
             </button>
           </div>
         )}
       </div>
       {(isMobile ? chaptersOpen : desktopChaptersPresent) && <ChapterDirectory model={chapters} mobile={isMobile} open={chaptersOpen} fullscreen={videoFullscreen} />}
-      {biasOpen && !subtitles.lines && (
+      {!chapter && biasOpen && !subtitles.lines && (
         <LyricsBiasControl
           value={stored?.biasMs || 0}
           enabled={syncedLyrics}
@@ -1360,7 +1383,7 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           </div>
         </div>
       )}
-      {!(offline ? videoOfflineNotice : videoIssue?.scope === videoScope) && (floatingError || subtitles.message || autoAlignment.message || (error && displayLines.length > 0)) && (
+      {!(offline ? videoOfflineNotice : videoIssue?.scope === videoScope) && (floatingError || subtitles.message || autoAlignment.message || (!chapter && error && displayLines.length > 0)) && (
         <div className={`lyrics-toast${autoAlignment.message && !floatingError && !subtitles.message ? ' lyrics-alignment-toast' : ''}`} role={floatingError || autoAlignment.failed ? 'alert' : 'status'}>
           {floatingError || subtitles.message || autoAlignment.message || error}
           {floatingError && (
@@ -1370,16 +1393,17 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           )}
         </div>
       )}
+      {open && chapterEditor?.isCurrent() && chapterEditor.song && chapterEditor.songLibrary.query.data && <ChapterSongEditor index={chapterEditor.song.index} model={chapterEditor} base={chapterEditor.songLibrary.query.data} save={chapterEditor.songLibrary.save} onClose={() => setChapterEditor(undefined)} />}
       {open && chooserOpen && <TrackLyricsDialog key={current.id} track={current} stored={stored} onClose={() => setChooserOpen(false)} onSaved={subtitles.clearOverride} />}
       {open && rateOpen && <MobilePlaybackRate onClose={() => setRateOpen(false)} />}
       {open && seasonOpen && season && <SeasonBrowser locateCurrent summary={season} onClose={() => setSeasonOpen(false)} />}
       {open && partsOpen && videoDetail && <MobilePartsPage locateCurrent detail={videoDetail} onBack={() => setPartsOpen(false)} />}
-      {commentsPresent && current.source.aid && (
+      {commentsPresent && !!commentAid && (
         <CommentsPanel
           open={commentsOpen && open}
           key={current.id}
           trackId={current.id}
-          aid={current.source.aid}
+          aid={commentAid}
           bvid={videoDescriptionBvid(current.source)}
           onClose={closeComments}
           chapters={
@@ -1395,9 +1419,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
           video={mediaMode === 'video' ? videoCover.current : null}
         />
       )}
-      {open && editing && (
+      {activeEditor && (
         <MetadataDialog
-          track={editing}
+          track={activeEditor.track}
+          isCurrent={activeEditor.isCurrent}
           onClose={() => setEditing(null)}
           onSaved={updated => {
             usePlayerStore.getState().updateTrack(updated)

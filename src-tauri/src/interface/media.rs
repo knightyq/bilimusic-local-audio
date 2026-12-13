@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{Manager, State};
 #[derive(Default, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QualityPreferences {
     pub audio_id: u32,
@@ -31,6 +32,7 @@ pub fn preferences(c: &Connection) -> rusqlite::Result<QualityPreferences> {
     .unwrap_or_default())
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn media_preferences(
     database: State<'_, Database>,
 ) -> Result<QualityPreferences, CommandError> {
@@ -41,6 +43,7 @@ pub fn media_preferences(
     preferences(&connection).map_err(CommandError::database)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn media_set_preferences(
     database: State<'_, Database>,
     audio_id: Option<u32>,
@@ -58,6 +61,7 @@ pub fn media_set_preferences(
     preferences(&c).map_err(CommandError::database)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_media_options(
     provider: State<'_, BilibiliProvider>,
     bvid: String,
@@ -75,6 +79,7 @@ pub async fn bili_media_options(
         .map_err(CommandError::bilibili)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_season(
     provider: State<'_, BilibiliProvider>,
     mid: i64,
@@ -90,6 +95,7 @@ pub async fn bili_season(
         .map_err(CommandError::bilibili)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_season_cover(
     provider: State<'_, BilibiliProvider>,
     mid: i64,
@@ -104,6 +110,7 @@ pub async fn bili_season_cover(
         .map_err(CommandError::bilibili)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_video_chapters(
     provider: State<'_, BilibiliProvider>,
     bvid: String,
@@ -118,6 +125,7 @@ pub async fn bili_video_chapters(
         .map_err(CommandError::bilibili)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_subtitles(
     app: tauri::AppHandle,
     bvid: String,
@@ -130,6 +138,7 @@ pub async fn bili_subtitles(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_subtitle_lines(
     app: tauri::AppHandle,
     bvid: String,
@@ -162,6 +171,7 @@ fn subtitle_request(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn media_set_subtitle_preference(
     offline_media: State<'_, crate::infrastructure::offline_media::OfflineMedia>,
     language: Option<String>,
@@ -234,6 +244,7 @@ pub fn observe_native_listening(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn listening_scope(database: State<'_, Database>) -> Result<String, CommandError> {
     let connection = database.0.lock().map_err(CommandError::database)?;
     account_session(&connection).map_err(CommandError::database)
@@ -294,6 +305,7 @@ pub async fn record(
     tx.commit().map_err(|e| e.to_string())
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn listening_record(
     app: tauri::AppHandle,
     scope: String,
@@ -314,6 +326,7 @@ pub async fn listening_record(
     .map_err(CommandError::database)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn listening_statistics(database: State<'_, Database>) -> Result<Value, CommandError> {
     let c = database
         .0
@@ -324,6 +337,7 @@ pub fn listening_statistics(database: State<'_, Database>) -> Result<Value, Comm
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn listening_hydrate_tags(
     database: State<'_, Database>,
     provider: State<'_, BilibiliProvider>,
@@ -338,6 +352,7 @@ pub async fn listening_hydrate_tags(
 /// Tauri deserializes command arguments one by one, so a parameter object is
 /// the only way to keep this command readable without an arity suppression.
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CreatorCatalogRequest {
     pub action: String,
@@ -349,6 +364,7 @@ pub struct CreatorCatalogRequest {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn bili_creator_catalog_v2(
     provider: State<'_, BilibiliProvider>,
     database: State<'_, Database>,
@@ -389,6 +405,7 @@ pub async fn bili_creator_catalog_v2(
 /// Deprecated flat-argument form of [`bili_creator_catalog_v2`], kept for
 /// plugin and older frontend builds. New callers must use the `_v2` command.
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 #[expect(
     clippy::too_many_arguments,
     reason = "deprecated flat IPC shim; use bili_creator_catalog_v2"

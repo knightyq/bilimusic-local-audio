@@ -1,6 +1,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CachedSongRecognition {
@@ -13,6 +14,7 @@ pub struct CachedSongRecognition {
     pub updated_at: i64,
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UploaderAffinity {

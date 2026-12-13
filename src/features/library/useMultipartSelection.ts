@@ -70,10 +70,6 @@ export function useMultipartSelection(videos: Track[], knownParts?: PartsByVideo
       })
     },
     enter: () => setSelecting(true),
-    enterWith: (id: string) => {
-      setSelecting(true)
-      setChoices(new Map([[id, null]]))
-    },
     exit: () => {
       setSelecting(false)
       setChoices(new Map())

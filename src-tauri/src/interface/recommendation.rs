@@ -157,6 +157,7 @@ impl Drop for WebLoginGuard<'_> {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QrGenerateResponse {
     pub attempt_id: String,
@@ -164,6 +165,7 @@ pub struct QrGenerateResponse {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QrPollResponse {
     pub status: &'static str,
@@ -173,6 +175,7 @@ pub struct QrPollResponse {
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationRefreshResponse {
     pub snapshot: Option<RecommendationSnapshotRecord>,
@@ -180,6 +183,7 @@ pub struct RecommendationRefreshResponse {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn netease_qr_login_generate(
     state: State<'_, RecommendationState>,
     terms_accepted: bool,
@@ -194,6 +198,7 @@ pub async fn netease_qr_login_generate(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn netease_qr_login_poll(
     state: State<'_, RecommendationState>,
     attempt_id: String,
@@ -245,6 +250,7 @@ pub async fn netease_qr_login_poll(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn netease_qr_login_cancel(
     state: State<'_, RecommendationState>,
     attempt_id: String,
@@ -261,6 +267,7 @@ pub async fn netease_qr_login_cancel(
 /// Mobile presents the provider page in a separate native view.
 #[cfg(desktop)]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn netease_web_login(
     app: tauri::AppHandle,
     state: State<'_, RecommendationState>,
@@ -356,6 +363,7 @@ pub async fn netease_web_login(
 
 #[cfg(mobile)]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn netease_web_login(
     app: tauri::AppHandle,
     state: State<'_, RecommendationState>,
@@ -398,6 +406,7 @@ pub async fn netease_web_login(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn netease_web_login_cancel(
     app: tauri::AppHandle,
     state: State<'_, RecommendationState>,
@@ -481,6 +490,7 @@ fn discard_netease_cookies(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_sources(
     state: State<'_, RecommendationState>,
 ) -> Result<Vec<RecommendationSourceRecord>, CommandError> {
@@ -490,6 +500,7 @@ pub fn recommendation_sources(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_daily(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -507,8 +518,7 @@ pub(super) async fn netease_account_read(
     state: &RecommendationState,
     source_id: &str,
     expected_token: &str,
-    path: &str,
-    parameters: std::collections::BTreeMap<String, String>,
+    read: crate::infrastructure::plugins::ApplicationRead,
 ) -> Result<Value, CommandError> {
     let credentials = || {
         let database = state.database()?;
@@ -516,24 +526,30 @@ pub(super) async fn netease_account_read(
         let (source, music_u, csrf) =
             recommendation_store::source_credentials(&connection, source_id)
                 .map_err(CommandError::recommendation)?
-                .ok_or_else(CommandError::recommendation_not_found)?;
-        if source.credential_token != expected_token {
+                .ok_or_else(CommandError::recommendation_source_changed)?;
+        if source.provider != "netease" || source.credential_token != expected_token {
             return Err(CommandError::recommendation_source_changed());
         }
-        Ok((music_u, csrf))
+        Ok((source.provider_uid, music_u, csrf))
     };
-    let (music_u, csrf) = credentials()?;
+    let (uid, music_u, csrf) = credentials()?;
+    let (path, parameters) = read
+        .bind_account(Some(&uid))
+        .ok_or_else(CommandError::recommendation_source_changed)?;
     let response = state
         .provider()?
-        .authenticated_form(path, &music_u, &csrf, parameters)
-        .await
-        .map_err(CommandError::netease)?;
-    credentials()?;
-    Ok(response)
+        .authenticated_form(&path, &music_u, &csrf, parameters)
+        .await;
+    // A stale response, including an error, must not describe a replacement login.
+    if credentials()?.0 != uid {
+        return Err(CommandError::recommendation_source_changed());
+    }
+    response.map_err(CommandError::netease)
 }
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn recommendation_refresh(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -675,6 +691,7 @@ pub async fn recommendation_refresh(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn recommendation_bind(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -700,6 +717,7 @@ pub async fn recommendation_bind(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn recommendation_bind_manual(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -725,6 +743,7 @@ pub async fn recommendation_bind_manual(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(serde::Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 struct RecommendationBindingRef {
     source_id: String,
@@ -735,6 +754,7 @@ struct RecommendationBindingRef {
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(serde::Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct PrepareRecommendationTrack {
     track: TrackInput,
     reference: RecommendationBindingRef,
@@ -744,6 +764,7 @@ pub struct PrepareRecommendationTrack {
 /// or library. The lyric body is filled by the standard selected-lyrics cache.
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_prepare_tracks(
     state: State<'_, RecommendationState>,
     library: State<'_, Database>,
@@ -862,6 +883,7 @@ fn bind_song(
 /// Arguments for [`recommendation_match_fail_v2`].
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[derive(serde::Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationMatchFailRequest {
     pub source_id: String,
@@ -876,6 +898,7 @@ pub struct RecommendationMatchFailRequest {
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_match_fail_v2(
     state: State<'_, RecommendationState>,
     request: RecommendationMatchFailRequest,
@@ -913,6 +936,7 @@ pub fn recommendation_match_fail_v2(
 /// plugin and older frontend builds. New callers must use the `_v2` command.
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 #[expect(
     clippy::too_many_arguments,
     reason = "deprecated flat IPC shim; use recommendation_match_fail_v2"
@@ -948,6 +972,7 @@ pub fn recommendation_match_fail(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_match_reset(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -963,6 +988,7 @@ pub fn recommendation_match_reset(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_source_rename(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -984,6 +1010,7 @@ pub fn recommendation_source_rename(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_source_remove(
     state: State<'_, RecommendationState>,
     source_id: String,
@@ -997,6 +1024,7 @@ pub fn recommendation_source_remove(
 
 #[cfg(any(not(feature = "external-desktop-plugins"), test))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recommendation_clear_all(
     state: State<'_, RecommendationState>,
 ) -> Result<usize, CommandError> {
@@ -1245,6 +1273,9 @@ fn now_millis() -> i64 {
         .map(|value| value.as_millis() as i64)
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+mod account_routes;
 
 #[cfg(test)]
 mod tests {

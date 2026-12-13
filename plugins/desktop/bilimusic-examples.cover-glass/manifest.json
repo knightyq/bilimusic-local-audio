@@ -1,0 +1,15 @@
+{
+  "format": "bmplugin/1",
+  "id": "bilimusic-examples.cover-glass",
+  "version": "1.0.0",
+  "hostApiVersion": 1,
+  "minAppVersion": "0.6.0",
+  "platforms": ["macos", "windows", "linux", "ios", "android", "car", "harmony"],
+  "entry": null,
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {"id": "cover-glass", "title": "封面流光", "entry": "themes/material.json"}
+    ]
+  }
+}

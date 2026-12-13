@@ -76,8 +76,13 @@ pub unsafe extern "C" fn bilimusic_ios_resolve(request: i64, raw: *const c_char)
     let Some(app) = APP.get().cloned() else {
         return;
     };
+    let payload = serde_json::from_slice::<Value>(&track);
+    let transition = payload
+        .as_ref()
+        .ok()
+        .filter(|v| v["kind"].is_null())
+        .map(|_| crate::native_playback::begin_transition());
     tauri::async_runtime::spawn(async move {
-        let payload = serde_json::from_slice::<Value>(&track);
         if let Ok(event) = &payload {
             if event["kind"] == "diagnostic" {
                 crate::native_playback::record_diagnostic(&app, event);
@@ -85,7 +90,10 @@ pub unsafe extern "C" fn bilimusic_ios_resolve(request: i64, raw: *const c_char)
             }
         }
         let result = match &payload {
-            Ok(track) => crate::native_playback::resolve(&app, track.clone()).await,
+            Ok(track) => {
+                let Some(current) = transition else { return };
+                crate::native_playback::resolve_with_guard(&app, track.clone(), current).await
+            }
             Err(_) => Err(crate::interface::error::CommandError::validation(
                 "歌曲信息无效",
             )),

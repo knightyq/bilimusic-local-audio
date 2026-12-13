@@ -9,6 +9,7 @@ use crate::infrastructure::{
 use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn offline_playable_tracks(
     proxy: State<'_, MediaProxy>,
     database: State<'_, Database>,
@@ -63,6 +64,7 @@ pub async fn offline_playable_tracks(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn playback_cache_status(proxy: State<'_, MediaProxy>) -> Result<CacheStatus, String> {
     let cache = proxy.cache()?.clone();
     tauri::async_runtime::spawn_blocking(move || cache.status())
@@ -70,6 +72,7 @@ pub async fn playback_cache_status(proxy: State<'_, MediaProxy>) -> Result<Cache
         .map_err(|_| "无法读取播放缓存".to_owned())?
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn playback_cache_limit(
     app: AppHandle,
     proxy: State<'_, MediaProxy>,
@@ -83,6 +86,7 @@ pub async fn playback_cache_limit(
     .map_err(|_| "无法保存播放缓存设置".to_owned())?
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn playback_cache_clear(
     app: AppHandle,
     proxy: State<'_, MediaProxy>,

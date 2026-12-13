@@ -9,36 +9,85 @@ const source = {provider: 'bilibili', videoId: 'BV1'}
 const song = {title: 'Title', artists: ['Artist']}
 const binary = Uint8Array.of(1, 17, 255, 64)
 const requests = {
-  'host.getInfo': [], 'host.requestPermission': ['chapters.read'],
-  'commands.bind': ['edit', () => null], 'commands.execute': ['edit'],
-  'views.open': ['editor'], 'views.close': ['page'], 'views.handle': ['editor', {load: () => null}],
-  'views.post': ['page', 'changed', null], 'views.createArtwork': [{bytes: binary, mime: 'image/png'}],
+  'host.getInfo': [],
+  'host.requestPermission': ['chapters.read'],
+  'commands.bind': ['edit', () => null],
+  'commands.execute': ['edit'],
+  'views.open': ['editor'],
+  'views.close': ['page'],
+  'views.handle': ['editor', {load: () => null}],
+  'views.post': ['page', 'changed', null],
+  'views.createArtwork': [{bytes: binary, mime: 'image/png'}],
   'views.referenceArtwork': [{url: 'https://example.org/cover.jpg'}],
   'views.publishSlot': ['ranking', {status: 'ready', rows: [{id: 'song', title: 'Title'}], layout: {span: 'full', maxColumns: 1}}],
-  'workspace.open': [{kind: 'video', source}], 'workspace.showActions': [{target: {kind: 'video', source}, actions: ['download']}],
+  'workspace.open': [{kind: 'video', source}],
+  'workspace.showActions': [{target: {kind: 'video', source}, actions: ['download']}],
   'workspace.notify': [{severity: 'success', message: 'Saved'}],
   'notifications.send': [{title: 'BiliMusic', body: 'Saved'}],
-  'workspace.prompt': [{kind: 'progress', title: 'Request', detail: ''}], 'workspace.updateProgress': ['task', {completed: 1}],
-  'workspace.getAppearance': [], 'settings.get': [], 'settings.read': [], 'settings.update': [{enabled: true}],
-  'diagnostics.log': ['info', 'ready', {count: 1}], 'diagnostics.readOwn': [],
-  'player.getState': [], 'player.getQueue': [], 'player.run': [{kind: 'seek', positionMs: 400}],
+  'workspace.prompt': [{kind: 'progress', title: 'Request', detail: ''}],
+  'workspace.updateProgress': ['task', {completed: 1}],
+  'workspace.getAppearance': [],
+  'settings.get': [],
+  'settings.read': [],
+  'settings.update': [{enabled: true}],
+  'diagnostics.log': ['info', 'ready', {count: 1}],
+  'diagnostics.readOwn': [],
+  'player.playList': [{snapshot: 'list', sourceEntryId: 'entry'}],
+  'player.getQueueEntries': [],
+  'player.getState': [],
+  'player.getQueue': [],
+  'player.run': [{kind: 'seek', positionMs: 400}],
   'player.editQueue': [{revision: 'rev', edit: {kind: 'add', tracks: ['track'], where: 'last', enrich: [{track: 'track', revision: 'r', evidence: 'e', fields: ['lyrics']}]}}],
-  'catalog.search': [{kind: 'lyrics', query: song}], 'catalog.resolve': [{source}],
-  'catalog.readCollection': ['collection'], 'catalog.matchExternal': [song, {candidate: 'track'}],
-  'library.listPlaylists': [], 'library.listTracks': [{kind: 'recent'}], 'library.resolveSelection': ['selected'], 'library.choosePlaylist': [],
+  'catalog.search': [{kind: 'lyrics', query: song}],
+  'catalog.resolve': [{source}],
+  'catalog.readCollection': ['collection'],
+  'catalog.matchExternal': [song, {candidate: 'track'}],
+  'library.listPlaylists': [],
+  'library.listTracks': [{kind: 'recent'}],
+  'library.resolveSelection': ['selected'],
+  'library.choosePlaylist': [],
   'library.commit': [{operationId: 'save', actions: [{kind: 'playlist.add', playlist: 'list', revision: 'r', tracks: ['track']}]}],
-  'metadata.read': ['track'], 'lyrics.read': ['track'],
-  'chapters.readCurrent': [], 'chapters.commit': [{editToken: 'edit-token', entries: [{startMs: 0, title: 'Title'}]}],
+  'metadata.read': ['track'],
+  'lyrics.read': ['track'],
+  'chapters.readCurrent': [],
+  'chapters.commit': [{editToken: 'edit-token', entries: [{startMs: 0, title: 'Title'}]}],
   'statistics.query': [{startMs: 0, endMs: 1000, dimension: 'artist'}],
-  'downloads.list': [], 'downloads.request': [{target: {video: source}}], 'downloads.manage': [{action: 'remove', items: ['download']}],
-  'files.pick': [{mode: 'save'}], 'files.read': ['file', {length: 4}], 'files.write': ['file', binary, {commit: true}], 'files.release': ['file'],
-  'clipboard.read': [{type: 'text'}], 'clipboard.write': [{type: 'image', value: binary}],
-  'audio.probe': [{file: 'file'}], 'audio.sample': [{source: 'file', file: 'file', durationMs: 1000}],
+  'downloads.list': [],
+  'downloads.request': [{target: {video: source}}],
+  'downloads.manage': [{action: 'remove', items: ['download']}],
+  'files.pick': [{mode: 'save'}],
+  'files.read': ['file', {length: 4}],
+  'files.write': ['file', binary, {commit: true}],
+  'files.release': ['file'],
+  'clipboard.read': [{type: 'text'}],
+  'clipboard.write': [{type: 'image', value: binary}],
+  'audio.probe': [{file: 'file'}],
+  'audio.sample': [{source: 'file', file: 'file', durationMs: 1000}],
   'http.request': [{url: 'https://example.org/', method: 'POST', responseType: 'json', body: {test: true}}],
-  'accounts.list': ['netease'], 'accounts.connect': ['netease'], 'accounts.disconnect': ['account'], 'accounts.request': [{route: 'netease.daily-songs', connection: 'account'}],
-  'storage.get': [['name']], 'storage.scan': [{prefix: 'group'}], 'storage.commit': [{set: {name: 'value'}, expected: {name: null}}],
-  'tasks.schedule': [{id: 'scheduled', command: 'edit', atMs: 1000}], 'tasks.list': [], 'tasks.cancel': ['task'],
-  'extensions.provide': [{contract: 'catalog.lyrics-search', version: 1}, () => ({items: []})], 'extensions.list': ['catalog.lyrics-search'],
+  'accounts.list': ['netease'],
+  'accounts.connect': ['netease'],
+  'accounts.disconnect': ['account'],
+  'accounts.request': [{route: 'netease.daily-songs', connection: 'account'}],
+  'storage.get': [['name']],
+  'storage.scan': [{prefix: 'group'}],
+  'storage.commit': [{set: {name: 'value'}, expected: {name: null}}],
+  'blob.put': [{key: 'body', bytes: new Uint8Array([1, 2, 3])}],
+  'blob.get': [{key: 'body'}],
+  'blob.openRead': [{key: 'body'}],
+  'blob.read': [{readId: 'lease', offset: 0, length: 64}],
+  'blob.closeRead': [{readId: 'lease'}],
+  'blob.stat': [{key: 'body'}],
+  'blob.list': [{}],
+  'blob.delete': [{key: 'body'}],
+  'blob.usage': [],
+  'blob.createUpload': [{key: 'body'}],
+  'blob.write': [{uploadId: 'upload', offset: 0, bytes: new Uint8Array([1])}],
+  'blob.finish': [{uploadId: 'upload'}],
+  'tasks.schedule': [{id: 'scheduled', command: 'edit', atMs: 1000}],
+  'tasks.list': [],
+  'tasks.cancel': ['task'],
+  'extensions.provide': [{contract: 'catalog.lyrics-search', version: 1}, () => ({items: []})],
+  'extensions.list': ['catalog.lyrics-search'],
   'extensions.call': [{provider: 'author.lyrics', contract: 'catalog.lyrics-search', version: 1, method: 'search', input: null}]
 }
 
@@ -52,10 +101,12 @@ test('documents and exposes every public method exactly once', async () => {
   deepStrictEqual(new Set(Object.keys(METHODS)), expected)
   deepStrictEqual(new Set(Object.keys(requests)), expected)
   const calls = []
-  const {sdk, dispose} = createSdk({request: (method, args) => {
-    calls.push({method, args})
-    return true
-  }})
+  const {sdk, dispose} = createSdk({
+    request: (method, args) => {
+      calls.push({method, args})
+      return true
+    }
+  })
   for (const [method, args] of Object.entries(requests)) {
     validateArgs(method, args)
     const [namespace, action] = method.split('.')
@@ -83,13 +134,15 @@ test('rejects structurally invalid calls and transports cancellation and safe er
   throws(() => validateArgs('tauri.invoke', []), {code: 'unsupported'})
   let count = 0
   const controller = new AbortController()
-  const {sdk} = createSdk({request: (method, args, options) => {
-    count++
-    equal(method, 'player.getState')
-    deepStrictEqual(args, [])
-    equal(options.signal, controller.signal)
-    throw {code: 'rate_limited', retryAtMs: 50, message: 'Try later', internalSecret: 'hidden'}
-  }})
+  const {sdk} = createSdk({
+    request: (method, args, options) => {
+      count++
+      equal(method, 'player.getState')
+      deepStrictEqual(args, [])
+      equal(options.signal, controller.signal)
+      throw {code: 'rate_limited', retryAtMs: 50, message: 'Try later', internalSecret: 'hidden'}
+    }
+  })
   await rejects(sdk.player.getState({signal: controller.signal}), error => {
     equal(error instanceof PluginError, true)
     deepStrictEqual(error.toJSON(), {code: 'rate_limited', message: 'Try later', retryAtMs: 50, field: undefined})
@@ -128,12 +181,27 @@ test('dispatches commands, views, subscriptions and extension providers per inst
   deepStrictEqual(released, ['player.trackChanged', 'extension/author.service@1'])
 })
 
+test('subscribes blob usage changes through storage.changed', async () => {
+  const released = []
+  const {sdk, dispatch, dispose} = createSdk({request: () => null, subscribe: name => () => released.push(name)})
+  const seen = []
+  const usage = {kind: 'write', limitBytes: 20, usedBytes: 3, objectCount: 1, physicalBytes: 3}
+  const off = sdk.blob.onChanged(event => seen.push(event))
+  await dispatch('event', {event: 'storage.changed', payload: {sequence: 1, atMs: 100, value: usage}})
+  deepStrictEqual(seen, [usage])
+  off()
+  deepStrictEqual(released, ['storage.changed'])
+  dispose()
+})
+
 test('nested local commands do not round-trip or inherit a user gesture', async () => {
   const attempts = []
-  const {sdk, dispatch} = createSdk({request(method, _, options) {
-    attempts.push({method, options})
-    return true
-  }})
+  const {sdk, dispatch} = createSdk({
+    request(method, _, options) {
+      attempts.push({method, options})
+      return true
+    }
+  })
   sdk.commands.bind('inner', async (payload, context) => {
     deepStrictEqual(context, {trigger: 'programmatic'})
     return [payload, await sdk.host.getInfo()]
@@ -151,15 +219,22 @@ test('supports binary payloads and a narrow page-only bridge', async () => {
   throws(() => encodeSdkValue({$bytes: 'fake'}), {code: 'invalid_argument'})
   const calls = []
   let receive
-  const view = createViewClient({request: (method, args) => {
-    calls.push([method, args])
-    return wire
-  }, subscribe: handler => {
-    receive = handler
-    return () => { receive = null }
-  }})
+  const view = createViewClient({
+    request: (method, args) => {
+      calls.push([method, args])
+      return wire
+    },
+    subscribe: handler => {
+      receive = handler
+      return () => {
+        receive = null
+      }
+    }
+  })
   let delivered
-  const off = view.on('stateChanged', value => { delivered = value })
+  const off = view.on('stateChanged', value => {
+    delivered = value
+  })
   receive({event: 'stateChanged', payload: wire})
   await Promise.resolve()
   deepStrictEqual(delivered, {values: [null, binary]})
@@ -170,7 +245,13 @@ test('supports binary payloads and a narrow page-only bridge', async () => {
   await view.resolveArtwork('ref', {metadata: true, size: 'preview'})
   await view.releaseArtwork('/__bilimusic-artwork/token.png')
   await view.request('load', [binary])
-  deepStrictEqual(calls, [['context', []], ['artwork', ['ref']], ['artworkInfo', ['ref', 'preview']], ['artworkRelease', ['/__bilimusic-artwork/token.png']], ['request', ['load', [{$bytes: 'ARH/QA=='}]]]])
+  deepStrictEqual(calls, [
+    ['context', []],
+    ['artwork', ['ref']],
+    ['artworkInfo', ['ref', 'preview']],
+    ['artworkRelease', ['/__bilimusic-artwork/token.png']],
+    ['request', ['load', [{$bytes: 'ARH/QA=='}]]]
+  ])
 })
 
 test('rejects unsupported SDK payload shapes at the documented limits', () => {
@@ -195,7 +276,9 @@ test('scrolling cancels in-flight artwork but reuses the decoded image when a ro
   const original = globalThis.IntersectionObserver
   let intersect
   globalThis.IntersectionObserver = class {
-    constructor(fn) { intersect = fn }
+    constructor(fn) {
+      intersect = fn
+    }
     observe() {}
     unobserve() {}
     disconnect() {}
@@ -205,23 +288,38 @@ test('scrolling cancels in-flight artwork but reuses the decoded image when a ro
   const released = []
   const row = () => ({
     isConnected: true,
-    ownerDocument: {createElement() { return {decode: async () => {}, remove() { this.removed = true }} }},
-    append(image) { this.image = image }
+    ownerDocument: {
+      createElement() {
+        return {
+          decode: async () => {},
+          remove() {
+            this.removed = true
+          }
+        }
+      }
+    },
+    append(image) {
+      this.image = image
+    }
   })
   const first = row()
   const second = row()
-  const covers = createArtworkObserver({client: {
-    resolveArtwork(ref, {signal}) {
-      loading.set(ref, signal)
-      if (ref === 'missing') return Promise.resolve(null)
-      if (ref === 'fast') {
-        fastRequests++
-        return Promise.resolve({url: '/__bilimusic-artwork/fast.png'})
+  const covers = createArtworkObserver({
+    client: {
+      resolveArtwork(ref, {signal}) {
+        loading.set(ref, signal)
+        if (ref === 'missing') return Promise.resolve(null)
+        if (ref === 'fast') {
+          fastRequests++
+          return Promise.resolve({url: '/__bilimusic-artwork/fast.png'})
+        }
+        return new Promise((_resolve, reject) => signal.addEventListener('abort', reject, {once: true}))
+      },
+      async releaseArtwork(url) {
+        released.push(url)
       }
-      return new Promise((_resolve, reject) => signal.addEventListener('abort', reject, {once: true}))
-    },
-    async releaseArtwork(url) { released.push(url) }
-  }})
+    }
+  })
   try {
     covers.observe(first, async () => 'slow')
     covers.observe(second, async () => ['missing', 'fast'])
@@ -251,7 +349,9 @@ test('artwork observers share the page budget and evict the least recently seen 
   const original = globalThis.IntersectionObserver
   const observers = []
   globalThis.IntersectionObserver = class {
-    constructor(callback) { observers.push(callback) }
+    constructor(callback) {
+      observers.push(callback)
+    }
     observe() {}
     disconnect() {}
   }
@@ -262,12 +362,23 @@ test('artwork observers share the page budget and evict the least recently seen 
       requests.push(ref)
       return {url: ref, cost: 2 * 1024 * 1024}
     },
-    async releaseArtwork(url) { released.push(url) }
+    async releaseArtwork(url) {
+      released.push(url)
+    }
   }
   const row = () => ({
     isConnected: true,
-    ownerDocument: {createElement: () => ({decode: async () => {}, remove() { this.removed = true }})},
-    append(image) { this.image = image }
+    ownerDocument: {
+      createElement: () => ({
+        decode: async () => {},
+        remove() {
+          this.removed = true
+        }
+      })
+    },
+    append(image) {
+      this.image = image
+    }
   })
   const main = createArtworkObserver({client})
   const dialog = createArtworkObserver({client})
@@ -303,7 +414,9 @@ test('artwork in the new viewport loads when old image decodes never settle', as
   const original = globalThis.IntersectionObserver
   let intersect
   globalThis.IntersectionObserver = class {
-    constructor(callback) { intersect = callback }
+    constructor(callback) {
+      intersect = callback
+    }
     observe() {}
     disconnect() {}
   }
@@ -311,19 +424,29 @@ test('artwork in the new viewport loads when old image decodes never settle', as
   const released = []
   const row = (ref, stalled) => ({
     isConnected: true,
-    ownerDocument: {createElement: () => ({
-      decode: () => stalled ? new Promise(() => {}) : Promise.resolve(),
-      removeAttribute() {},
-      remove() {}
-    })},
-    append() { ready.push(ref) }
+    ownerDocument: {
+      createElement: () => ({
+        decode: () => (stalled ? new Promise(() => {}) : Promise.resolve()),
+        removeAttribute() {},
+        remove() {}
+      })
+    },
+    append() {
+      ready.push(ref)
+    }
   })
   const old = ['a', 'b', 'c'].map(ref => row(ref, true))
   const next = row('new', false)
-  const covers = createArtworkObserver({client: {
-    async resolveArtwork(ref) { return {url: '/__bilimusic-artwork/' + ref + '.png'} },
-    async releaseArtwork(url) { released.push(url) }
-  }})
+  const covers = createArtworkObserver({
+    client: {
+      async resolveArtwork(ref) {
+        return {url: '/__bilimusic-artwork/' + ref + '.png'}
+      },
+      async releaseArtwork(url) {
+        released.push(url)
+      }
+    }
+  })
   try {
     old.forEach((entry, index) => covers.observe(entry, () => String(index)))
     covers.observe(next, () => 'new')
@@ -369,4 +492,83 @@ test('validates independent ranking layout hints and optional ranked-list tab la
   validateArgs('views.publishSlot', ['chart', {...model, layout: {maxColumns: 2, span: 'auto'}}])
   throws(() => validateArgs('views.publishSlot', ['chart', {...model, layout: {span: 'stretch'}}]), {code: 'invalid_argument'})
   throws(() => validateArgs('views.publishSlot', ['card', {title: 'Music Reviews', layout: {span: 'full'}}]), {code: 'invalid_argument'})
+})
+
+test('artwork prefers visible rows and replaces the same identity only when decoded', async () => {
+  const original = globalThis.IntersectionObserver
+  let intersect
+  globalThis.IntersectionObserver = class {
+    constructor(fn) {
+      intersect = fn
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const loaded = [],
+    released = []
+  const row = top => ({
+    isConnected: true,
+    getBoundingClientRect: () => ({top, bottom: top + 20, left: 0, right: 20}),
+    ownerDocument: {
+      defaultView: {innerHeight: 100, innerWidth: 100},
+      createElement() {
+        return {
+          decode: async () => {},
+          remove() {
+            this.removed = true
+          }
+        }
+      }
+    },
+    append(image) {
+      this.image = image
+    }
+  })
+  const covers = createArtworkObserver({
+    client: {
+      async resolveArtwork(ref) {
+        loaded.push(ref)
+        return ref === 'failed' ? null : {url: ref, width: 20, height: 20}
+      },
+      async releaseArtwork(url) {
+        released.push(url)
+      }
+    }
+  })
+  const near = row(110),
+    visible = row(10)
+  const tick = () => new Promise(resolve => setImmediate(resolve))
+  try {
+    covers.observe(near, async () => 'near')
+    covers.observe(visible, async () => 'first', {identity: 'song'})
+    intersect([near, visible].map(target => ({target, isIntersecting: true})))
+    await tick()
+    deepStrictEqual(loaded, ['first', 'near'])
+    const originalImage = visible.image
+    covers.observe(visible, async () => 'failed', {identity: 'song'})
+    await tick()
+    equal(originalImage.removed, undefined)
+    covers.observe(visible, async () => 'replacement', {identity: 'song'})
+    equal(originalImage.removed, undefined)
+    await tick()
+    equal(visible.image.src, 'replacement')
+    deepStrictEqual(released, ['first'])
+    covers.observe(visible, async () => 'unrelated', {identity: 'other-song'})
+    equal(visible.image.removed, true)
+  } finally {
+    covers.disconnect()
+    globalThis.IntersectionObserver = original
+  }
+})
+
+test('only numeric view positions cross the checkpoint bridge', async () => {
+  const calls = []
+  const view = createViewClient({request: (method, args) => {
+    calls.push([method, args])
+    return null
+  }, subscribe: () => {}})
+  for (const state of [{}, {title:'private'}, {tab:-1}, {index:0.5}, {scrollTop:100000001}]) await rejects(view.savePosition(state), {code:'invalid_argument'})
+  await view.savePosition({tab:0, index:36, scrollTop:510})
+  deepStrictEqual(calls, [['savePosition',[{tab:0,index:36,scrollTop:510}]]])
 })

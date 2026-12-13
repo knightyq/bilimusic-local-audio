@@ -79,6 +79,7 @@ enum Credential {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct ConnectionInfo {
     provider: String,
     label: String,
@@ -88,6 +89,7 @@ pub struct ConnectionInfo {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct NativeConnection {
     reference: String,
     provider: String,
@@ -339,6 +341,7 @@ impl PluginServices {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_account_info(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -365,6 +368,7 @@ pub async fn extension_account_info(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_account_list(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -390,6 +394,7 @@ pub async fn extension_account_list(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_account_connect(
     window: WebviewWindow,
     instance: String,
@@ -446,6 +451,7 @@ pub async fn extension_account_connect(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_account_disconnect(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -473,6 +479,7 @@ pub async fn extension_account_disconnect(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_account_request(
     window: WebviewWindow,
     instance: String,

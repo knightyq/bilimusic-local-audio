@@ -40,6 +40,7 @@ struct ImageData<'a> {
 }
 
 #[derive(Clone, Copy, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardKind {
     Text,
@@ -56,6 +57,7 @@ impl ClipboardKind {
 }
 
 #[derive(Clone, Copy, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardAction {
     Read,
@@ -270,6 +272,7 @@ fn ios_output(operation: &Operation, result: Value) -> Result<Value, PluginFailu
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_clipboard(
     window: WebviewWindow,
     request: String,

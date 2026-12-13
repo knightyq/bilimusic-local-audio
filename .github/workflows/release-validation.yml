@@ -2,9 +2,9 @@ name: release-workflow-validation
 on:
   workflow_dispatch:
   push:
-    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/deploy_website.py', 'scripts/security-audit.mjs', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_ohos_toolchain.py', 'scripts/ohos.py', 'platforms/ohos/cli-toolchain-pin.json', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml', '.github/workflows/website-deploy.yml']
+    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/cnb_release.py', 'scripts/release_site.py', 'scripts/updater_artifacts.py', 'scripts/deploy_website.py', 'scripts/security-audit.mjs', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_ohos_toolchain.py', 'scripts/ohos.py', 'platforms/ohos/cli-toolchain-pin.json', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml', '.github/workflows/website-deploy.yml']
   pull_request:
-    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/deploy_website.py', 'scripts/security-audit.mjs', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_ohos_toolchain.py', 'scripts/ohos.py', 'platforms/ohos/cli-toolchain-pin.json', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml', '.github/workflows/website-deploy.yml']
+    paths: ['docs/changes/**', 'scripts/release_changelog.py', 'scripts/publish_release.py', 'scripts/cnb_release.py', 'scripts/release_site.py', 'scripts/updater_artifacts.py', 'scripts/deploy_website.py', 'scripts/security-audit.mjs', 'scripts/prepare_release.py', 'scripts/release_packages.py', 'scripts/verify_release_downloads.mjs', 'scripts/download_release_asset.mjs', 'scripts/verify_release_manifests.mjs', 'scripts/backup_release_metadata.mjs', 'scripts/release_patch.py', 'scripts/release_build.py', 'scripts/release_ohos_toolchain.py', 'scripts/ohos.py', 'platforms/ohos/cli-toolchain-pin.json', 'scripts/release_feedback.mjs', 'scripts/tests/**', '.github/actions/release-desktop/**', '.github/workflows/release-publish.yml', '.github/workflows/release-validation.yml', '.github/workflows/website-deploy.yml']
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,7 @@ jobs:
       - run: python scripts/release_changelog.py --check
       - run: python scripts/release_changelog.py --pending >> "$GITHUB_STEP_SUMMARY"
       - run: python -m unittest discover -s scripts/tests -p 'test_release*.py' -v
-      - run: python -m unittest scripts/tests/test_deploy_website.py
+      - run: python -m unittest scripts/tests/test_deploy_website.py scripts/tests/test_cnb_release.py
       - run: node --test scripts/tests/test_release*.mjs
       - run: node scripts/security-audit.mjs
       - uses: docker://rhysd/actionlint:1.7.11@sha256:6f03470d0152251d7f07f7c4dc019dbe7024c72cd952f839544c7798843efa8f

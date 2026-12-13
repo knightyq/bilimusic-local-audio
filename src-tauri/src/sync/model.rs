@@ -53,6 +53,7 @@ pub struct Snapshot {
     pub records: BTreeMap<String, Record>,
 }
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Conflict {
     pub key: String,

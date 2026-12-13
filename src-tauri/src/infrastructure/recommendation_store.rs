@@ -97,6 +97,7 @@ impl From<rusqlite::Error> for RecommendationStoreError {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationSourceRecord {
     pub id: String,
@@ -124,6 +125,7 @@ pub struct RecommendationSourceRecord {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationSongRecord {
     pub source_id: String,
@@ -160,6 +162,7 @@ pub struct RecommendationSongRecord {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationSnapshotRecord {
     pub source: RecommendationSourceRecord,

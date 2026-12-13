@@ -269,10 +269,11 @@ if __name__ == '__main__':
             parse_fragment(file.name, file.read_bytes())
         print(f'Validated {len(files)} changelog fragments')
     else:
-        published = json.loads((ROOT / 'website/releases.json').read_text())
+        active = ROOT / 'website/current/releases.json'
+        published = json.loads((active if active.exists() else ROOT / 'website/releases.json').read_text())
         source = git(ROOT, 'rev-parse', 'HEAD').decode().strip()
         targets = {entry['id']: (entry.get('build', 0), source) for entry in published['platforms']
-                   if entry['status'] == 'available' and entry.get('sourceCommit')}
+                   if entry['status'] in ('available', 'pending') and entry.get('sourceCommit')}
         pending = collect_changes(targets, published)
         print('## 待发布改动\n')
         print(f'源码 `{source[:12]}`，按已发布安装包的源码逐端比较。\n')

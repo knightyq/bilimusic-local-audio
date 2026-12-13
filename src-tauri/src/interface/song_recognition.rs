@@ -8,6 +8,7 @@ use crate::infrastructure::repositories::song_recognition::{
 use tauri::State;
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recognition_cache_get(
     database: State<'_, Database>,
     cache_key: String,
@@ -19,6 +20,7 @@ pub fn recognition_cache_get(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recognition_cache_put(
     database: State<'_, Database>,
     entry: CachedSongRecognition,
@@ -45,6 +47,7 @@ pub fn recognition_cache_put(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn music_lexicon_recognize(
     title: String,
 ) -> Result<Option<ServerSongRecognition>, CommandError> {
@@ -54,6 +57,7 @@ pub async fn music_lexicon_recognize(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recognition_user_artists(
     database: State<'_, Database>,
 ) -> Result<Vec<String>, CommandError> {
@@ -62,6 +66,7 @@ pub fn recognition_user_artists(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn recognition_uploader_affinities(
     database: State<'_, Database>,
     expected_session: String,

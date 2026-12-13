@@ -146,7 +146,6 @@
 }
 :root[data-extension-theme] :is(.rail, .library-panel, .queue-drawer) { background: var(--panel); }
 :root[data-extension-theme] .content-stage { background: transparent; }
-:root[data-extension-theme] .playlist-sticky-toolbar { position: static; background: transparent; }
 :root[data-extension-theme] .player-dock { --dock-fill: var(--panel); --dock-divider: var(--line); }
 :root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock:not([data-dock-lyrics-open], [data-dock-crossfade]),
 :root[data-extension-theme-backgrounds~="player"] :is(.app-shell, .desktop-lyrics-surface, .mobile-player-surface):not(.lyrics-immersive) > .player-dock[data-dock-crossfade]:not([data-dock-lyrics-open])::before {
@@ -163,7 +162,7 @@
   background: linear-gradient(var(--extension-theme-lyrics-shade), var(--extension-theme-lyrics-shade)),
     var(--extension-theme-backgrounds-lyrics) center / cover, var(--base);
 }
-:root[data-extension-theme-backgrounds~="lyrics"] .immersive-backdrop > img { visibility: hidden; }
+:root[data-extension-theme-backgrounds~="lyrics"] .immersive-backdrop:not([data-cover-glow]) > img { visibility: hidden; }
 .plugin-section .theme-options { flex-wrap: wrap; }
 :root[data-extension-theme] :is(button, input, textarea, a):focus-visible { outline-color: var(--extension-theme-focus); }
 :root[data-extension-theme] ::selection { color: var(--ink); background: var(--extension-theme-selection); }

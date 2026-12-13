@@ -111,13 +111,13 @@ function ConfigurationEditor({plugin, fields, showHeading}: Readonly<{plugin: st
               setStatus('')
             }
             return (
-              <div className="plugin-config-row" key={field.key}>
+              <div className="plugin-config-row" data-field={field.type} key={field.key}>
                 <label htmlFor={control}>
                   {field.label}
                   <small>{field.scope === 'device' ? '此设备' : '当前账号'}</small>
                 </label>
                 {field.type === 'boolean' ? (
-                  <button id={control} className="auto-resume-switch" type="button" role="switch" aria-checked={value === true} disabled={saving || conflict} onClick={() => change(value !== true)}>
+                  <button id={control} data-focus={`plugin-config:${plugin}:${field.key}`} className="auto-resume-switch" type="button" role="switch" aria-checked={value === true} disabled={saving || conflict} onClick={() => change(value !== true)}>
                     <span aria-hidden="true" />
                   </button>
                 ) : field.type === 'enum' ? (

@@ -1,0 +1,9 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "all"
+  ],
+  "summary": "按 1.100.1 的 rustfmt 重排更新检查代码，恢复主分支的格式检查。",
+  "detail": "1055287e 与 2cfc2213 改动 update_install.rs 和 updates.rs 时没有按当前 stable rustfmt 的 import 排序与断言换行格式化，主分支 checks 的 cargo fmt --check 因此失败，所有基于最新 main 的 PR 一并受阻。",
+  "pr": 180
+}

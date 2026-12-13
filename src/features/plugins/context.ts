@@ -1,10 +1,12 @@
 import {ask} from '@tauri-apps/plugin-dialog'
 import {invoke} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
+import type {ArtworkSource} from '../../shared/artworkQueue'
+import {artworkThumbnail} from '../../shared/artworkThumbnail'
 import {requireRandomUuid} from '../../shared/randomUuid'
 import type {PluginPlatform} from '../../services/pluginRegistry'
 
-import type {PluginConfiguration, PluginManifest as SdkManifest, ProviderDeclaration} from '../../../packages/plugin-sdk/sdk.mjs'
+import type {IconReference, IconDeclaration, ViewDeclaration, PluginConfiguration, PluginManifest as SdkManifest, ProviderDeclaration} from '../../../packages/plugin-sdk/sdk.mjs'
 
 export type Data = Record<string, unknown>
 export type Call = {request: string; plugin: string; version: string; instance: string; method: string; args: unknown[]; context: Data; manifest: PluginManifest; grants: Grant[]; signal: AbortSignal}
@@ -16,10 +18,11 @@ export type PluginManifest = Pick<SdkManifest, 'minWebView'> & {
   platforms: PluginPlatform[]
   permissions: Permission[]
   contributes?: {
-    commands?: {id: string; title: string; shortcut?: string; placements?: string[]}[]
-    views?: {id: string; title: string; entry: string; presentation: string}[]
+    commands?: {id: string; title: string; icon?: string | IconReference; shortcut?: string; placements?: string[]}[]
+    views?: ViewDeclaration[]
+    icons?: IconDeclaration[]
     settings?: {id: string; title: string; type: string; default: unknown; options?: string[]; min?: number; max?: number; maxLength?: number}[]
-    slots?: ({id: string; title: string; command?: string} & ({placement: 'explore.cards'; template: 'card'} | {placement: 'explore.rankings'; template: 'rankedList'; tabLabel?: string}))[]
+    slots?: ({id: string; title: string; icon?: IconReference; command?: string} & ({placement: 'explore.cards'; template: 'card'} | {placement: 'explore.rankings'; template: 'rankedList'; tabLabel?: string}))[]
     configuration?: PluginConfiguration
     deviceLayout?: NonNullable<NonNullable<SdkManifest['contributes']>['deviceLayout']>
     providers?: ProviderDeclaration[]
@@ -49,6 +52,37 @@ export function record(input: unknown): Data {
   return input as Data
 }
 
+// Mirror plugin_io::covers for an early rejection. Native resource loading
+// independently checks the actual request URL and network destination.
+function coversArtwork(rule: unknown, url: URL) {
+  const {origin, pathPrefix, methods} = record(rule)
+  if (typeof origin !== 'string' || typeof pathPrefix !== 'string' || !Array.isArray(methods) || !methods.includes('GET')) return false
+  let allowed: URL
+  try {
+    allowed = new URL(origin)
+  } catch {
+    return false
+  }
+  if (allowed.origin !== url.origin) return false
+  return url.pathname === pathPrefix || url.pathname.startsWith(pathPrefix.endsWith('/') ? pathPrefix : pathPrefix + '/')
+}
+
+export function artworkScope(session: PluginSession, source: string) {
+  session.grant('views.open')
+  const scope = session.grant('http.request').scope
+  let url: URL
+  try {
+    url = new URL(source)
+  } catch {
+    return failure('invalid_argument', '图片地址无效')
+  }
+  const ranges = scope && record(scope).allow
+  if (url.protocol !== 'https:' || url.username || url.password || source.includes('#') || /%(?:25|2f|5c|2e)/i.test(url.pathname) || !Array.isArray(ranges) || !ranges.some(rule => coversArtwork(rule, url))) {
+    failure('permission_denied', '图片地址超出授权范围')
+  }
+  return scope
+}
+
 export function string(input: unknown, max = 512): string {
   if (typeof input !== 'string' || !input.length || input.length > max) failure('invalid_argument', '请求文字无效')
   return input
@@ -74,7 +108,9 @@ const MIB = 1024 * 1024
 const artworkLimits = {view: 8 * MIB, instance: 16 * MIB, host: 64 * MIB}
 let hostArtworkBytes = 0
 
+export type ArtworkConsumer = {kind: 'page' | 'provider' | 'playback' | 'slot'; id: string; identity?: string; revision?: string; size?: 'thumbnail' | 'preview'}
 type Resource = {
+  lifetime?: AbortController
   kind: string
   value: unknown
   name?: string
@@ -139,7 +175,9 @@ export class PluginSession {
       failure('limit_exceeded', '插件图片资源已达到内存限额')
     }
     const handle = existing ?? requireRandomUuid()
-    this.values.set(handle, {kind, value, name, view, artworkBytes, release})
+    if (previous && previous.value !== value) previous.lifetime?.abort()
+    const lifetime = previous?.value === value ? previous?.lifetime : undefined
+    this.values.set(handle, {kind, value, name, view, artworkBytes, release, lifetime})
     this.accountArtwork(additionalBytes, view)
     if (name) this.handles.set(name, handle)
     return handle
@@ -182,7 +220,59 @@ export class PluginSession {
       failure('stale_context', '这个图片引用已失效')
     }
     const url = object.value as string
-    return object.kind === 'remoteArtwork' ? {url, scope: this.grant('http.request').scope ?? null} : url
+    return object.kind === 'remoteArtwork' ? {url, scope: artworkScope(this, url)} : url
+  }
+
+  artworkRequest(ref: string, consumer: ArtworkConsumer): ArtworkSource {
+    const view = consumer.kind === 'page' ? consumer.id : undefined
+    const source = this.artworkSource(ref, view)
+    const resource = this.values.get(ref)!
+    const lifetime = (resource.lifetime ??= new AbortController())
+    return this.pictureSource(ref, consumer, source, lifetime, () => this.values.get(ref)?.lifetime === lifetime)
+  }
+
+  providerArtwork(url: string, consumer: ArtworkConsumer): ArtworkSource {
+    if (consumer.kind !== 'provider') failure('invalid_argument', '封面仅限内容目录使用')
+    this.allow('extensions.provide', 'contracts', 'bilimusic.content.browse')
+    return this.pictureSource(url, consumer, {url, scope: artworkScope(this, url)}, this.abortController, () => true)
+  }
+
+  private pictureSource(ref: string, consumer: ArtworkConsumer, source: ReturnType<PluginSession['artworkSource']>, lifetime: AbortController, valid: () => boolean): ArtworkSource {
+    const size = consumer.size ?? 'thumbnail'
+    const raw = typeof source === 'string' ? source : source.url
+    const url = typeof source === 'string' && !raw.startsWith('data:image/') ? artworkThumbnail(raw, size) : raw
+    if (!url) failure('invalid_argument', '图片来源不可用')
+    const check = () => {
+      this.check()
+      if (lifetime.signal.aborted || !valid()) failure('stale_context', '图片已失效')
+      if (typeof source !== 'string') artworkScope(this, raw)
+    }
+    return {
+      instance: this.instance,
+      plugin: this.manifest.id,
+      identity: consumer.identity ?? ref,
+      revision: JSON.stringify([ref, consumer.revision]),
+      size,
+      signal: lifetime.signal,
+      check,
+      read: async signal => {
+        check()
+        const ticket = requireRandomUuid()
+        const input = {instance: this.instance, ticket, consumer: consumer.kind + ':' + consumer.id, source: url, scoped: typeof source !== 'string', size}
+        const cancel = () => {
+          void invoke('extension_cancel_artwork', {instance: this.instance, ticket}).catch(() => undefined)
+        }
+        signal.addEventListener('abort', cancel, {once: true})
+        try {
+          if (signal.aborted) failure('cancelled', '图片已取消')
+          const data = await invoke<ArrayBuffer | number[]>('extension_artwork', {input})
+          check()
+          return new Blob([Array.isArray(data) ? new Uint8Array(data) : data])
+        } finally {
+          signal.removeEventListener('abort', cancel)
+        }
+      }
+    }
   }
 
   release(raw: unknown) {
@@ -190,6 +280,7 @@ export class PluginSession {
     const entry = this.values.get(handle)
     if (!entry) return
     this.values.delete(handle)
+    entry.lifetime?.abort()
     if (entry.name) this.handles.delete(entry.name)
     if (entry.view) this.viewHandles.get(entry.view)?.delete(handle)
     this.accountArtwork(-entry.artworkBytes, entry.view)

@@ -212,6 +212,22 @@ export function CollectionsView({
       {!root && folder && <FolderMenu folder={folder} onChanged={refresh} onRemoved={() => onFolderRemoved?.(folder.id)} />}
     </div>
   )
+  const search = searchOpen && (
+    <label className="collections-search detail-search">
+      <Search size={16} />
+      <input ref={filterInput} aria-label="搜索收藏合集" placeholder="搜索合集或收藏夹" value={filter} readOnly={organizer.editing} onChange={event => setFilter(event.target.value)} />
+      <button
+        type="button"
+        aria-label="关闭合集搜索"
+        onClick={() => {
+          setFilter('')
+          setSearchOpen(false)
+        }}
+      >
+        <X size={16} />
+      </button>
+    </label>
+  )
   return (
     <section className="collections-view collections-embedded">
       {hideHeading && root ? (
@@ -227,28 +243,23 @@ export function CollectionsView({
             )
           }
         />
-      ) : (
+      ) : root ? (
         <div className="collections-heading">
-          <h3>{folder?.name || '收藏'}</h3>
+          <h3>收藏</h3>
           {actions}
         </div>
+      ) : (
+        <>
+          <div className="collections-heading">
+            <h3>{folder?.name || '收藏'}</h3>
+          </div>
+          <div className="playlist-sticky-toolbar">
+            <div className="collections-heading collections-tools-only">{actions}</div>
+            {search}
+          </div>
+        </>
       )}
-      {searchOpen && (
-        <label className="collections-search detail-search">
-          <Search size={16} />
-          <input ref={filterInput} aria-label="搜索收藏合集" placeholder="搜索合集或收藏夹" value={filter} readOnly={organizer.editing} onChange={event => setFilter(event.target.value)} />
-          <button
-            type="button"
-            aria-label="关闭合集搜索"
-            onClick={() => {
-              setFilter('')
-              setSearchOpen(false)
-            }}
-          >
-            <X size={16} />
-          </button>
-        </label>
-      )}
+      {root && search}
       {query.error && (
         <p className="inline-error">
           {commandErrorMessage(query.error)}{' '}

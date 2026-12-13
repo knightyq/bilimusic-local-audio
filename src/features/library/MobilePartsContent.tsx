@@ -53,12 +53,23 @@ export function MobilePartsContent({
           <span>›</span>
         </button>
       )}
-      <label className="mobile-page-search">
-        <Search size={18} />
-        <input type="search" aria-label="搜索分 P" placeholder="搜索分 P" value={query} onChange={event => setQuery(event.target.value)} />
-      </label>
-      <VideoPartsList locateCurrent={locateCurrent} tracks={tracks} visibleTracks={visible} playbackTracks={playbackTracks} queueSource={queueSource ?? {kind: 'video', title: detail.title, collectionRef: detail.bvid}} />
-      {!visible.length && <p className="mobile-page-empty">没有匹配的分 P</p>}
+      <VideoPartsList
+        stickyToolbar
+        locateCurrent={locateCurrent}
+        tracks={tracks}
+        visibleTracks={visible}
+        playbackTracks={playbackTracks}
+        queueSource={queueSource ?? {kind: 'video', title: detail.title, collectionRef: detail.bvid}}
+        toolbarSearch={
+          tracks.length > 0 && (
+            <label className="mobile-page-search">
+              <Search size={18} />
+              <input type="search" aria-label="搜索分 P" placeholder="搜索分 P" value={query} onChange={event => setQuery(event.target.value)} />
+            </label>
+          )
+        }
+      />
+      {!tracks.length && <p className="mobile-page-empty">没有匹配的分 P</p>}
     </MobilePage>
   )
 }

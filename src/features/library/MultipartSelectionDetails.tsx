@@ -38,29 +38,28 @@ export function MultipartSelectionDetails({
   const detail = useQuery({queryKey: accountQueryKey('collection-parts', video.source.bvid), queryFn: () => getVideoParts(video.source.bvid), enabled: !knownParts})
   const data = detail.data
   const parts = (knownParts ?? data?.parts.map(part => toTrack(data, part)) ?? []).filter(part => part.source.cid > 0 && include(part)).map(apply)
-  const empty = detail.error && !knownParts ? (
-    <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void detail.refetch()}>
-      {commandErrorMessage(detail.error)} · 重试
-    </button>
-  ) : (
-    <p className="batch-message" role="status">
-      {!knownParts && detail.isLoading ? '正在加载分 P…' : '暂无可选分 P'}
-    </p>
-  )
+  const empty =
+    detail.error && !knownParts ? (
+      <button type="button" className="ui-btn ui-btn-ghost" onClick={() => void detail.refetch()}>
+        {commandErrorMessage(detail.error)} · 重试
+      </button>
+    ) : (
+      <p className="batch-message" role="status">
+        {!knownParts && detail.isLoading ? '正在加载分 P…' : '暂无可选分 P'}
+      </p>
+    )
   return (
     <div id={id} className="multipart-selection-details" role="group" aria-label={`${video.videoTitle || video.title} 的分 P`}>
-      {parts.length > 0 ? (
-        parts.map(part => (
-          <div className="multipart-selection-part" key={part.id}>
-            <span className="multipart-selection-page">P{part.source.page}</span>
-            <strong title={part.title}>{part.title}</strong>
-            <small>{part.durationSeconds ? formatDuration(part.durationSeconds) : '—'}</small>
-            <TrackSelectionSlot selecting checked={selection.partChecked(video, part)} title={part.title} focusId={`select-part-${part.id}`} onSelect={() => selection.togglePart(video, part, parts)} />
-          </div>
-        ))
-      ) : (
-        empty
-      )}
+      {parts.length > 0
+        ? parts.map(part => (
+            <div className="multipart-selection-part" key={part.id}>
+              <span className="multipart-selection-page">P{part.source.page}</span>
+              <strong title={part.title}>{part.title}</strong>
+              <small>{part.durationSeconds ? formatDuration(part.durationSeconds) : '—'}</small>
+              <TrackSelectionSlot selecting checked={selection.partChecked(video, part)} title={part.title} focusId={`select-part-${part.id}`} onSelect={() => selection.togglePart(video, part, parts)} />
+            </div>
+          ))
+        : empty}
     </div>
   )
 }

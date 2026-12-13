@@ -1,5 +1,5 @@
 import type {PluginManifest} from '@bilimusic/plugin-sdk'
-import {contract} from '../sdk-source.mjs'
+import {contract} from './sdk-source.js'
 
 const {validateManifest} = contract
 

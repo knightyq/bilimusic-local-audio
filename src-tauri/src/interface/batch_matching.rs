@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MatchSnapshot {
     session: String,
@@ -55,6 +56,7 @@ pub(super) struct MatchGuard<'a> {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn lyric_match_version(
     database: State<'_, Database>,
     expected_account_session: String,
@@ -136,6 +138,7 @@ fn snapshot(
     })
 }
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct BatchMatchPreflight {
     total: usize,
@@ -172,6 +175,7 @@ fn preflight(c: &Connection, track_ids: &[String]) -> Result<BatchMatchPreflight
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn batch_match_preflight(
     database: State<'_, Database>,
     track_ids: Vec<String>,
@@ -362,6 +366,7 @@ pub(super) fn save_manual_pair(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn batch_match_prepare(
     database: State<'_, Database>,
     track_id: String,
@@ -381,6 +386,7 @@ pub fn batch_match_prepare(
 
 // Compatibility entry point for older frontends.
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn batch_match_snapshot(
     database: State<'_, Database>,
     track_id: String,
@@ -391,6 +397,7 @@ pub fn batch_match_snapshot(
 }
 /// Arguments for [`batch_match_commit_v2`].
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct BatchMatchCommitRequest {
     pub track_id: String,
@@ -407,6 +414,7 @@ pub struct BatchMatchCommitRequest {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn batch_match_commit_v2(
     app: tauri::AppHandle,
     database: State<'_, Database>,
@@ -466,6 +474,7 @@ pub fn batch_match_commit_v2(
 /// Deprecated flat-argument form of [`batch_match_commit_v2`], kept for plugin
 /// and older frontend builds. New callers must use the `_v2` command.
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 #[expect(
     clippy::too_many_arguments,
     reason = "deprecated flat IPC shim; use batch_match_commit_v2"

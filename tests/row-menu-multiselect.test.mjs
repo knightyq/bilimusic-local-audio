@@ -3,12 +3,12 @@ import {createRequire} from 'node:module'
 import test from 'node:test'
 import {build} from 'esbuild'
 import {createElement as h} from 'react'
-import {cleanup, fireEvent, render, waitFor, within} from '@testing-library/react'
 import {installDom, removeDom} from './helpers/jsdom.mjs'
 
 const require = createRequire(import.meta.url)
 const {QueryClient, QueryClientProvider} = require('@tanstack/react-query')
 const dom = installDom()
+const {cleanup, fireEvent, render, waitFor, within} = await import('@testing-library/react')
 const {window} = dom
 Object.defineProperty(window.navigator, 'userAgent', {value: 'Android Chrome/130'})
 window.matchMedia = media => ({media, matches: true, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}})
@@ -64,6 +64,7 @@ const bundle = await build({
       export {useTrackActions} from './src/features/library/trackActionStore'
       export {accountQueryKey} from './src/services/queryKeys'
       export {linkedFolderKey} from './src/services/linkedFolders'
+      export {rememberVideoPages} from './src/services/videoPages'
       export {installMobileGestures} from './src/shared/mobileGestures'
     `,
     resolveDir: process.cwd()
@@ -79,12 +80,30 @@ const bundle = await build({
 })
 const mod = {exports: {}}
 new Function('exports', 'require', 'module', bundle.outputFiles[0].text)(mod.exports, require, mod)
-const {CreatorPage, TrackActionsHost, LibraryView, LinkedFolderView, VideoPartsList, useTrackActions, accountQueryKey, linkedFolderKey, installMobileGestures} = mod.exports
+const {CreatorPage, TrackActionsHost, LibraryView, LinkedFolderView, VideoPartsList, useTrackActions, accountQueryKey, linkedFolderKey, rememberVideoPages, installMobileGestures} = mod.exports
 installMobileGestures()
 const client = new QueryClient({defaultOptions: {queries: {staleTime: Infinity, retry: false, gcTime: Infinity}}})
 const host = within(document.body)
 const menu = () => host.getByRole('menu', {name: '歌曲操作'})
-const openSelection = () => fireEvent.click(within(menu()).getByRole('menuitem', {name: '多选'}))
+
+function assertRowMenu(...actions) {
+  const items = within(menu())
+  assert.equal(items.queryByRole('menuitem', {name: '多选'}), null)
+  for (const name of actions) assert.ok(items.getByRole('menuitem', {name}))
+}
+
+function dismissRowMenu() {
+  fireEvent.click(within(menu().parentElement).getByRole('presentation'))
+  assert.equal(host.queryByRole('menu', {name: '歌曲操作'}), null)
+}
+
+function selectFromToolbar(view, toolbar = within(view.container.querySelector('.track-selection-toolbar'))) {
+  fireEvent.click(toolbar.getByRole('button', {name: '多选'}))
+  assert.equal(view.container.querySelectorAll('input.track-select:checked').length, 0)
+  fireEvent.click(view.getByRole('checkbox', {name: `选择 ${target.title}`}))
+  assertOnlyChecked(view, target.title)
+}
+
 const findDeepRow = (view, selector = `[aria-label="播放 ${target.title}"]`) =>
   waitFor(
     () => {
@@ -151,7 +170,7 @@ test('CreatorPage removes the browse disclosure on toolbar selection and opens t
   assert.equal(view.container.querySelector('.creator-inline-parts, .multipart-selection-details'), null)
 })
 
-test('mobile long-press on the 220th creator video opens both actions and selects only that video in place', async () => {
+test('mobile long-press on the 220th creator video opens its parts action and toolbar selection keeps the row in place', async () => {
   const view = creator()
   const row = await findDeepRow(view)
   view.container.scrollTop = 12_000
@@ -159,38 +178,64 @@ test('mobile long-press on the 220th creator video opens both actions and select
   fireEvent.touchStart(row, {touches: [point]})
   const actions = await host.findByRole('menu', {name: '歌曲操作'})
   fireEvent.touchEnd(row, {touches: [], changedTouches: [point]})
-  assert.ok(within(actions).getByRole('menuitem', {name: '查看分集'}))
-  const select = within(actions).getByRole('menuitem', {name: '多选'})
-  fireEvent.click(select, {detail: 1})
+  assertRowMenu('查看分集', '播放', '下载歌曲')
+  const openParts = within(actions).getByRole('menuitem', {name: '查看分集'})
+  fireEvent.click(openParts, {detail: 1})
   assert.equal(menu(), actions, 'releasing the hold must leave the menu open')
-  fireEvent.touchStart(select, {touches: [point]})
-  fireEvent.touchEnd(select, {touches: [], changedTouches: [point]})
-  fireEvent.click(select, {detail: 1})
-  assertOnlyChecked(view, target.title)
+  fireEvent.touchStart(openParts, {touches: [point]})
+  fireEvent.touchEnd(openParts, {touches: [], changedTouches: [point]})
+  fireEvent.click(openParts, {detail: 1})
+  const browse = await view.findByRole('region', {name: `${target.title}的选集`})
+  assert.ok(await within(browse).findByText('续篇'))
+  const outer = within(view.container.querySelector('.video-collection-list > .track-selection-toolbar'))
+  selectFromToolbar(view, outer)
+  assert.equal(browse.isConnected, false)
   assert.equal(view.container.scrollTop, 12_000)
   fireEvent.click(view.getByRole('button', {name: `展开 ${target.title} 的分 P`}))
   const parts = await within(view.getByRole('group', {name: `${target.title} 的分 P`})).findAllByRole('checkbox')
   assert.ok(parts.every(part => part.checked))
 })
 
-for (const mode of ['linked folder', 'playlist', 'standalone parts']) {
-  test(`the ${mode} row menu preselects the intended row`, async () => {
+test('linked folder rows keep their menu actions and can be selected from the toolbar', () => {
+  const playlist = {id: 'linked:42', biliFolderId: 42, name: '通勤电台', trackCount: videos.length}
+  client.setQueryData(linkedFolderKey(42), {folderId: 42, name: playlist.name, refreshedAt: Math.floor(Date.now() / 1000), videos})
+  rememberVideoPages(target.bvid, partDetail(target).parts)
+  const view = mount(LinkedFolderView, {playlist, onUnlink() {}})
+
+  // Bring the target and nearby matches into the first batch through the folder search.
+  const search = '搜索歌单中的视频'
+  fireEvent.click(view.getByRole('button', {name: search}))
+  fireEvent.change(view.getByRole('searchbox', {name: search}), {target: {value: '有声书 22'}})
+  assert.ok(view.getByText(videos[220].title))
+
+  const actions = ['播放', '查看分 P', '下载歌曲', '从 B 站收藏夹移除']
+  fireEvent.click(view.getByRole('button', {name: `操作 ${target.title}`}))
+  assertRowMenu(...actions)
+  dismissRowMenu()
+  fireEvent.contextMenu(view.getByText(target.title).closest('.result-main'))
+  assertRowMenu(...actions)
+  dismissRowMenu()
+  selectFromToolbar(view)
+})
+
+for (const mode of ['playlist', 'standalone parts']) {
+  test(`${mode} rows keep their menu actions and can be selected from the toolbar`, async () => {
     const playlist = {id: 'row-menu-playlist', name: '通勤电台', trackCount: videos.length}
     let view
-    if (mode === 'linked folder') {
-      client.setQueryData(linkedFolderKey(42), {folderId: 42, name: playlist.name, refreshedAt: Math.floor(Date.now() / 1000), videos})
-      view = mount(LinkedFolderView, {playlist: {...playlist, id: 'linked:42', biliFolderId: 42}, onUnlink() {}})
-    } else if (mode === 'playlist') {
+    if (mode === 'playlist') {
       client.setQueryData(accountQueryKey('library', 'saved', playlist.id), tracks)
       view = mount(LibraryView, {playlist})
     } else {
       view = mount(VideoPartsList, {tracks, probeVideoPages: false})
     }
-    if (mode === 'linked folder') {
-      const name = await view.findByText(target.title, {}, {timeout: 4000})
-      fireEvent.contextMenu(name.closest('.result-main'))
-    } else fireEvent.contextMenu(await findDeepRow(view))
-    openSelection()
-    assertOnlyChecked(view, target.title)
+    const row = (await findDeepRow(view)).closest(mode === 'playlist' ? '.library-track' : '.video-part-row')
+    const actions = mode === 'playlist' ? ['下一首播放', '下载歌曲'] : ['播放', '下载歌曲']
+    fireEvent.click(within(row).getByRole('button', {name: '歌曲操作'}))
+    assertRowMenu(...actions)
+    dismissRowMenu()
+    fireEvent.contextMenu(row)
+    assertRowMenu(...actions)
+    dismissRowMenu()
+    selectFromToolbar(view)
   })
 }

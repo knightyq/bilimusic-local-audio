@@ -1,3 +1,5 @@
+import {useModalFocus} from '../../shared/useModalFocus'
+import {OverlayRoot} from '../../shared/Frames'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {useEffect, useRef, useState} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
@@ -94,11 +96,8 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
   useEffect(() => {
     if (job) setPage('progress')
   }, [job?.id])
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    dialog.current?.focus()
-    return () => previous?.focus()
-  }, [])
+  const layer = useRef<HTMLDivElement>(null)
+  useModalFocus(layer, true, dialog)
   useEffect(() => {
     if (page === 'seasons' || page === 'sources' || page === 'local' || page === 'spotify') dialog.current?.focus()
   }, [page])
@@ -120,7 +119,7 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
       setError('')
     }
   }
-  useOverlayDismiss(dialog, true, back)
+  useOverlayDismiss(layer, true, back)
   const endImport = () => {
     clearPlaylistImport()
     void refresh()
@@ -223,32 +222,13 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
     processed = job?.rows.filter(row => row.status !== 'pending').length || 0
   const results = job?.rows.map((row, index) => ({row, index})).filter(({row}) => `${row.song.title} ${row.song.artists.join(' ')}`.toLocaleLowerCase().includes(resultQuery.toLocaleLowerCase()) && (filter === 'all' || row.status === 'missing')) || []
   return (
-    <div
+    <OverlayRoot
+      mode="import"
+      ref={layer}
       className={`playlist-import-backdrop${page === 'sources' ? ' source-picker' : ''}`}
       role="presentation"
       onClick={event => {
         if (event.target === event.currentTarget) dismiss()
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.stopPropagation()
-          back()
-        }
-        if (event.key === 'Tab') {
-          const items = [...dialog.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input,textarea,select:not(:disabled),[tabindex="0"]')].filter(el => el.getClientRects().length)
-          const first = items[0],
-            last = items.at(-1)
-          if (document.activeElement === dialog.current) {
-            event.preventDefault()
-            ;(event.shiftKey ? last : first)?.focus()
-          } else if (event.shiftKey && document.activeElement === first) {
-            event.preventDefault()
-            last?.focus()
-          } else if (!event.shiftKey && last && document.activeElement === last) {
-            event.preventDefault()
-            first?.focus()
-          }
-        }
       }}
     >
       <div ref={dialog} className="playlist-import-dialog" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
@@ -619,6 +599,6 @@ function ImportFavoritesFlow({onClose, onImported, onViewCollections}: Omit<Impo
         )}
       </div>
       {replacement && job?.session && <ReplacementDialog entry={replacement} session={job.session} onSaved={replacementSaved} onClose={() => setReplacement(undefined)} />}
-    </div>
+    </OverlayRoot>
   )
 }

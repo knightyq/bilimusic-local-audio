@@ -8,7 +8,8 @@ import {verifyFrontendBuild} from './verify-frontend-build.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const selected = androidLargeScreenTarget(process.argv.slice(2))
-const workspace = join(root, 'artifacts/build/large-screen/source', selected.label)
+const frontendOnly = selected.args.includes('--frontend-only')
+const workspace = join(root, 'artifacts/build/large-screen/source', frontendOnly ? 'preflight' : selected.label)
 const cache = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TARGET_DIR) : join(root, 'artifacts/build/large-screen/cargo')
 const env = {...process.env, CARGO_TARGET_DIR: cache}
 const excluded = new Set(['.git', '.env', 'node_modules', 'target', 'gen', 'build', '.gradle', '.build', '.swiftpm', '.tauri', '.android-icons', '.ios-icons', '.DS_Store'])
@@ -19,10 +20,18 @@ function run(command, args) {
 }
 await rm(workspace, {recursive: true, force: true})
 await mkdir(workspace, {recursive: true})
-for (const name of ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'index.html', 'large-screen.html', 'src', 'src-tauri', 'native', 'public', 'assets', 'scripts', 'packages/plugin-sdk']) {
+for (const name of ['package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts', 'index.html', 'large-screen.html', 'src', 'src-tauri', 'native', 'public', 'assets', 'scripts', 'packages/plugin-sdk', 'packages/plugin-ui']) {
   await cp(join(root, name), join(workspace, name), {recursive: true, filter: path => !excluded.has(basename(path)) && !basename(path).startsWith('.env.')})
 }
 await symlink(join(root, 'node_modules'), join(workspace, 'node_modules'), 'dir')
+if (frontendOnly) {
+  // Use the same source snapshot as Tauri without starting the NDK or Gradle.
+  env.TAURI_ENV_PLATFORM = 'android'
+  run('npm', ['run', 'build:large-screen'])
+  const {files} = await verifyFrontendBuild(join(workspace, 'dist-large-screen'), 'large-screen', 'chrome66', 'android')
+  console.log('Android large-screen snapshot verified:', Object.keys(files).length, 'assets')
+  process.exit(0)
+}
 run('node', ['scripts/mobile-version.mjs', 'large-screen'])
 // Each Gradle ABI task starts Tauri with the platform configuration.
 await cp(join(workspace, 'src-tauri/tauri.large-screen.conf.json'), join(workspace, 'src-tauri/tauri.android.conf.json'))

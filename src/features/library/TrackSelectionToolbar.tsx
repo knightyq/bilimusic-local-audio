@@ -1,12 +1,18 @@
 import {useLayoutEffect, useRef, type ReactNode} from 'react'
 
-export function TrackSelectionToolbar({selecting, children, actions}: {readonly selecting: boolean; readonly children: ReactNode; readonly actions: ReactNode}) {
-  return (
-    <div className="track-selection-toolbar">
+export function TrackSelectionToolbar({selecting, children, actions, sticky, search}: {readonly selecting: boolean; readonly children: ReactNode; readonly actions: ReactNode; readonly sticky?: boolean; readonly search?: ReactNode}) {
+  const controls = (
+    <>
       <div className="track-selection-normal" inert={selecting}>
         {children}
       </div>
       {selecting && actions}
+    </>
+  )
+  return (
+    <div className={sticky ? 'track-selection-toolbar playlist-sticky-toolbar' : 'track-selection-toolbar'}>
+      {sticky ? <div className="track-selection-main">{controls}</div> : controls}
+      {search}
     </div>
   )
 }

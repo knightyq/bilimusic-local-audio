@@ -116,6 +116,7 @@ test('OHOS reuses native audio transport with real Tauri Channel delivery and pl
       album: '专辑',
       coverUrl: undefined,
       durationSeconds: 120,
+      liked: false,
       position: 4,
       volume: 0.7,
       playing: true,

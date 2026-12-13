@@ -1,13 +1,19 @@
 import {inflateRawSync} from 'node:zlib'
 import type {PluginManifest} from '@bilimusic/plugin-sdk'
 import type {ThemeAssetKind} from '@bilimusic/plugin-sdk/theme'
-import {contract, theme} from '../sdk-source.mjs'
+import {contract, limits, theme} from './sdk-source.js'
 
 const {isPackagePath, manifestResources, validateManifest} = contract
 const {ICON_THEME_LIMIT, THEME_ASSET_SLOTS, THEME_LIMITS, validateIconThemeDocument, validateThemeDocument, validThemeAsset} = theme
 
-/** Hard limits applied to plugin archives. */
-export const LIMITS = Object.freeze({archive: 16 * 1024 * 1024, expanded: 64 * 1024 * 1024, files: 2048, manifest: 64 * 1024})
+/** Hard limits applied to plugin archives, generated from packages/plugin-sdk/limits.json. */
+export const LIMITS = Object.freeze({
+  archive: limits.PACKAGE_LIMITS.archiveBytes,
+  expanded: limits.PACKAGE_LIMITS.expandedBytes,
+  files: limits.PACKAGE_LIMITS.fileCount,
+  manifest: limits.PACKAGE_LIMITS.manifestBytes,
+  entrySource: limits.RUNTIME_LIMITS.entrySourceBytes
+})
 const localSignature = 0x04034b50
 const centralSignature = 0x02014b50
 const endSignature = 0x06054b50
@@ -73,11 +79,23 @@ function verifyTheme(files: ReadonlyMap<string, Uint8Array>, entry: string): voi
   check(themeBytes <= THEME_LIMITS.total, `Theme resources exceed their size limit: ${entry}`)
 }
 
-function verifyIconTheme(files: ReadonlyMap<string, Uint8Array>, entry: string): void {
+function verifyIconTheme(files: ReadonlyMap<string, Uint8Array>, entry: string) {
   const source = files.get(entry)
   check(source !== undefined, `Missing icon theme document: ${entry}`)
   check(source.length <= ICON_THEME_LIMIT, `Icon theme document exceeds its size limit: ${entry}`)
-  validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
+  return validateIconThemeDocument(JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(source)), source.length)
+}
+
+function verifyEntrySource(files: ReadonlyMap<string, Uint8Array>, entry: string): void {
+  const source = files.get(entry)
+  check(source !== undefined, `Missing plugin entry source: ${entry}`)
+  check(source.length > 0, `Plugin entry source is empty: ${entry}`)
+  check(source.length <= LIMITS.entrySource, `Plugin entry source exceeds its limit: ${entry} (${source.length} bytes, limit ${LIMITS.entrySource} bytes); move data into assets/ or reduce dependencies`)
+  try {
+    textDecoder.decode(source)
+  } catch {
+    throw new Error(`Plugin entry source is not valid UTF-8: ${entry}`)
+  }
 }
 
 function verifyFiles(files: ReadonlyMap<string, Uint8Array>): PluginManifest {
@@ -86,6 +104,18 @@ function verifyFiles(files: ReadonlyMap<string, Uint8Array>): PluginManifest {
   check(bytes !== undefined && bytes.length > 0 && bytes.length <= LIMITS.manifest, 'Plugin manifest is missing or exceeds its limit')
   const manifest = validateManifest(JSON.parse(textDecoder.decode(bytes)))
   for (const name of manifestResources(manifest)) check(files.has(name), `Missing plugin package resource: ${name}`)
+  // Theme-only plugins have no entry; executable ones must stay inside the runtime's source window.
+  if (manifest.entry) verifyEntrySource(files, manifest.entry)
+  for (const view of manifest.contributes?.views ?? []) {
+    if (view.renderer === 'standard') verifyEntrySource(files, view.uiEntry)
+    else textDecoder.decode(files.get(view.entry))
+  }
+  const documents = new Map<string, ReturnType<typeof verifyIconTheme>>()
+  for (const icon of manifest.contributes?.icons ?? []) {
+    const document = documents.get(icon.entry) ?? verifyIconTheme(files, icon.entry)
+    documents.set(icon.entry, document)
+    check(Object.hasOwn(document.icons, icon.name), 'Unknown vector icon: ' + icon.name)
+  }
   for (const contribution of manifest.contributes?.themes ?? []) verifyTheme(files, contribution.entry)
   for (const iconTheme of manifest.contributes?.iconThemes ?? []) verifyIconTheme(files, iconTheme.entry)
   return manifest

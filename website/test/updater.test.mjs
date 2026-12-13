@@ -42,3 +42,28 @@ test('32-bit and 64-bit TV update downloads retain separate counters', () => {
   const releases = {version: '0.3.5', platforms: ['android-large', 'android-large-armv7'].map(id => ({id, status: 'available'}))}
   for (const platform of ['android-large', 'android-large-armv7']) assert.equal(validateUpdateDownload({version: '0.3.5', platform, source: 'ota'}, releases).platform, platform)
 })
+
+import {clientUpdatePath, updateRoute} from '../updater.mjs'
+test('a single endpoint preserves legacy reads and routes identified clients to the same signed asset', () => {
+  const endpoint = '/api/v1/updater'
+  assert.equal(clientUpdatePath(endpoint), null)
+  assert.equal(clientUpdatePath(endpoint + '?check=1'), null)
+  assert.throws(() => clientUpdatePath(endpoint + '?version=0.6.1'), {status: 400})
+  const route = clientUpdatePath(endpoint + '?platform=mac&version=0.6.1&build=1')
+  const catalog = {version: '0.6.2', platforms: [{id: 'mac', status: 'available', build: 1}]}
+  const item = {size: 123, build: 1, signature: 'signed', sha256: 'a'.repeat(64), url: 'https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.6.2/BiliMusic_mac.tar.gz', cnbUrl: 'https://cnb.cool/bilimusic-desktop/releases/-/releases/download/v0.6.2/BiliMusic_mac.tar.gz'}
+  const feed = {version: catalog.version, platforms: {'darwin-aarch64': item}}
+  const pick = path => updateRoute(path, catalog, feed)
+  const result = pick(route).platforms['darwin-aarch64']
+  assert.equal(result.signature, item.signature)
+  for (const [url, expected] of [
+    [result.url, item.cnbUrl],
+    [result.fallbacks[0], item.url]
+  ]) {
+    assert.equal(new URL(url).origin, 'https://bilimusic.cn')
+    assert.equal(pick(new URL(url).pathname).location, expected)
+  }
+  item.build++
+  assert.equal(pick(route), null)
+  assert.throws(() => pick(new URL(result.url).pathname), {status: 409})
+})

@@ -1,0 +1,8 @@
+{
+  "kind": "changed",
+  "platforms": [
+    "all"
+  ],
+  "summary": "卸载插件并清除私有数据时，同时删除该插件的 Blob 对象、chunk、上传与配额授予。",
+  "detail": "plugin_uninstall 在 retainPrivate=false 时调用 BlobStorage::purge：一个 IMMEDIATE 事务删除 blob_object、blob_chunk、blob_object_chunk、blob_upload、blob_gc 与 blob_quota 中该插件的行，随后删除 data/<pluginId> 和未完成上传的临时文件，并清掉进程内该插件的读租约。默认保留私有数据时不动 Blob；从未使用过 Blob 的安装不会因为卸载创建 plugin-blobs/ 或打开 SQLite。配额授予随数据删除，重装回到 20 MiB 默认额度。 关联 #157。"
+}

@@ -16,5 +16,28 @@
         <receiver android:name="app.bilimusic.player.MediaButtonReceiver" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MEDIA_BUTTON" /></intent-filter>
         </receiver>
+        <receiver
+            android:name="app.bilimusic.player.MusicWidgetCompact"
+            android:exported="true"
+            android:label="@string/widget_compact_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_music_2x2_info" />
+        </receiver>
+        <receiver
+            android:name="app.bilimusic.player.MusicWidgetWide"
+            android:exported="true"
+            android:label="@string/widget_wide_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_music_2x4_info" />
+        </receiver>
+        <receiver android:name="app.bilimusic.player.WidgetActionReceiver" android:exported="false" />
+        <!-- 三档密度调试开关：仅 adb/root 等持有 DUMP 的调用方可广播；设置页直接走插件命令。 -->
+        <receiver android:name="app.bilimusic.player.WidgetDensityReceiver" android:exported="true" android:permission="android.permission.DUMP">
+            <intent-filter><action android:name="app.bilimusic.player.WIDGET_DENSITY" /></intent-filter>
+        </receiver>
     </application>
 </manifest>

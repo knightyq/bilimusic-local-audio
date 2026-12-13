@@ -14,7 +14,7 @@ Android 手机和平板共用一个安装包，大屏版按架构独立检查。
 
 ## 下载与安装
 
-- 官网不可达或返回备案拦截页时，读取 Gitee、GitHub 的 main 分支清单。安装包也支持双源回退。
+- 0.6.1 起，客户端向官网请求更新，按官网返回的顺序尝试下载。官网通过 HTTP 302 跳转到实际存储地址，客户端继续验证安装包。官网不可达时保留当前版本，稍后重新检查。
 - Android 下载后校验清单中的大小和 SHA-256，再由系统确认包名、签名与版本。手机版与大屏版不能相互覆盖。首次安装更新可能需要允许“安装未知应用”，授权返回后再次点安装。
 - 桌面端校验 Tauri 更新签名，更新包与普通 DMG／NSIS 安装包分别发布。macOS 使用 `.app.tar.gz`，Windows 使用 NSIS `.exe`。
 - 后端生成一次性更新计划，前端只提交计划 ID，不能指定下载安装地址。下载／安装串行，离开设置不会重复开始下载。
@@ -22,9 +22,15 @@ Android 手机和平板共用一个安装包，大屏版按架构独立检查。
 
 没有安装能力或签名更新包时保留官网入口。
 
+## Bilimusic fix（Android ARM64）
+
+仅 `app.bilimusic.fix` 从 [修改版 GitHub Releases](https://github.com/knightyq/bilimusic-local-audio/releases) 检查和下载更新，其他发行版仍用上游流程。应用读取最近 20 条发布记录，忽略草稿和预发行，从匹配的 ARM64 APK 中选择版本最高的一项。GitHub 不可达时提示重试，不回退到官方安装包。
+
+发包时使用 `v0.6.1.02` 这样的正式标签，并上传同版本的签名附件 `Bilimusic-fix-0.6.1.02-arm64.apk`。`.02` 对应构建 3、`versionCode=60102`；APK 必须沿用修改版应用 ID 与签名。只有 Releases API 同时提供附件大小和 SHA-256 时才支持应用内下载，否则打开发布页。Android 安装前仍验证应用 ID、版本和签名。更新说明读取该 Release 的列表条目。
+
 ## 生成发布说明
 
-每项改动在 [`docs/changes/`](changes/) 记录一次。[CHANGELOG.md](../CHANGELOG.md) 提供待发布预览和已发布日志的入口。`prepare_release.py` 默认从各端已经发布的 `sourceCommit` 到本次实际构建的 `source` 生成说明。GitHub 和 Gitee 的说明保留技术条目及 PR 链接，官网补充简短的改动摘要，客户端从发布清单的 `updateNotes` 读取适用于本次更新的记录。未发布的平台继续使用原有记录。相同构建号的安装包替换保留已有应用内更新记录，官网和发布页仍可补充本次改动。
+每项改动在 [`docs/changes/`](changes/) 记录一次。[CHANGELOG.md](../CHANGELOG.md) 提供待发布预览和已发布日志的入口。`prepare_release.py` 默认从各端已经发布的 `sourceCommit` 到本次实际构建的 `source` 生成说明。GitHub 的说明保留技术条目及 PR 链接，官网补充简短的改动摘要，客户端从发布清单的 `updateNotes` 读取适用于本次更新的记录。未发布的平台继续使用原有记录。相同构建号的安装包替换保留已有应用内更新记录，官网和发布页仍可补充本次改动。
 
 准备本地候选时沿用 `--build-dir`、`--output`、`--revision` 和 `--previous-manifest`，平台补丁仍需 `--previous-updater`。新平台或旧清单缺少来源时，用 `--changelog-base <完整提交号>` 指定缺失平台的基线。本机需要相应的 Git 提交。保留 `--notes` 与 `--patch-change` 用于手动历史发布。
 
@@ -40,13 +46,15 @@ npm run build:updater
 
 收集构建产物时，将 macOS `.app.tar.gz` 及同名 `.sig`、Windows原始 `.exe` 及同名 `.sig` 一起放入 `build-info.json` 所在构建目录。现有 `prepare_release.py` 会生成带版本／修订号的 OTA 资产和 `updater.json`；`validate_bundle` 检查大小、哈希、签名文本与公钥 ID。客户端在安装前完成密码学校验。签名或归档缺失不能伪装成支持桌面 OTA。
 
-发布流程先上传并校验安装包、归档、签名，再激活 `updater.json`，同步到官网、Gitee 与 GitHub。不得把本地测试包写入线上清单。普通安装包的 `releases.json` 和现有回滚流程保持不变。
+发布流程先校验 GitHub 和 CNB 上的安装包与归档，签名与许可保存在 GitHub。官网和 GitHub main 同步发布下载与更新清单。不得把本地测试包写入线上清单。
 
-## 上传前检查 Gitee 附件空间
+## 旧客户端兼容
 
-正式发布仍使用 `uv run scripts/publish_release.py --bundle <发布目录> --ssh-host <发布主机>`。脚本在传包到发布主机前预检 Gitee 容量，拿到服务器发布锁后再核对一次，随后由两个工作线程分别创建发行版、上传和校验附件。中断后使用同一候选继续，已有附件通过校验后会复用。日志记录暂存、来源校验、双站上传、下载检查及激活阶段的耗时。
+官网沿用 `/api/v1/releases` 和 `/api/v1/updater`。新版请求附带 platform、version 和 build，不含账号与设备标识。官网只返回匹配平台的清单和下载路径。官网页面和发布工具使用已有的 `/api/releases`、`/api/updater` 获取完整清单。
 
-只查容量时运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only`。预检统计 Gitee API 可枚举的所有发行版附件，按实际上传的压缩文档包和新增文件计算空间，续跑时扣除已有附件。按普通仓库单文件 100 MB、总附件 1 GB 检查。平台的总配额还包括其他仓库附件，预检结果应视为发行版附件用量，仓库的总用量以 Gitee 后台为准。空间不足时查看失效附件，保留当前下载、更新及回退所需文件。 [Gitee 发行版附件限制](https://help.gitee.com/repository/release/create)
+未携带客户端信息的旧版请求保留 0.6.1 构建 1。旧客户端通过 GitHub 或 Gitee 升级，0.6.0.2 还可以使用 cnbUrl。首次发布 0.6.1 需提供 GITEE_TOKEN，此后停止发布到 Gitee。再次更新前，官网自动保存 legacy-v1.json，GitHub 保留 website 下原有两份清单，后续清单写入 website/current/。保留桥接版本的附件和签名。
+
+发布前运行 `uv run scripts/publish_release.py --bundle <发布目录> --preflight-only` 核验本地包和两张候选清单。正式发布需要 GitHub 写权限、CNB_RELEASE_TOKEN 和官网 SSH 配置。
 
 ## 云端一键发布（GitHub Actions）
 
@@ -54,22 +62,26 @@ npm run build:updater
 
 `car` 构建一个 `BiliMusic_<version>_<rev>_Android_LargeScreen_universal.apk`，包含 ARM64 和 ARMv7，包名为 `app.bilimusic.large`。`android-all` 同时构建手机／平板 APK 和车机通用 APK。车机的 `android-large` 与 `android-large-armv7` 更新条目共享附件、构建号、SHA-256 和字节数，官网显示一个「车机 / TV · ARM64 / ARMv7」入口。构建号必须高于两个车机条目现有的构建号，签名沿用生产证书，旧通用包和分架构包都可覆盖更新。
 
-发布校验要求车机通用 APK 小于 60 MiB，单架构 APK 小于 40 MiB。两个 ABI 分别核验 ELF 架构、符号剥离和插件恢复公钥，包体仍受 Gitee 单文件 100 MB 上限约束。
+发布校验要求车机通用 APK 小于 60 MiB，单架构 APK 小于 40 MiB。两个 ABI 分别核验 ELF 架构、符号剥离和插件恢复公钥。
 
-首次运行保留默认勾选的 **dry_run**。云端并行构建并核验正式签名安装包，生成候选清单与更新日志，连通发布服务器并检查 Gitee 附件容量。查看运行页的 **Summary** 和候选清单 Artifact。正式发布时重新运行同一工作流并取消勾选 **dry_run**，确认实际候选构建号和目标。
+首次运行保留默认勾选的 **dry_run**。云端并行构建并核验正式签名安装包，生成候选清单与更新日志，连通发布服务器并检查两张清单的 GitHub 和 CNB 地址。查看运行页的 **Summary** 和候选清单 Artifact。正式发布时重新运行同一工作流并取消勾选 **dry_run**，确认实际候选构建号和目标。
 
 ```bash
 gh workflow run release-publish.yml --ref main -f targets=car -f build_number=auto -f dry_run=true
 gh workflow run release-publish.yml --ref main -f targets=car -f build_number=auto -f dry_run=false
 ```
 
-正式运行上传安装包并校验公开下载，更新官网及两处镜像 `main` 的下载与更新清单。三处复核通过后，清理当前 Gitee Release 中已经失去下载清单和 updater 引用的旧安装包。GitHub 保留安装包历史。填入可追踪的 `feedback_id` 时，发布核验通过后从服务器本机读取数据库配置，追加中文回复并标记已解决。dry run 只检查连接和反馈可回复状态，并显示回复预览。
+如果所有目标已构建成功，发布时上传失败，可以在同一工作流的 `reuse_run` 填写**原构建运行的数字 ID**，沿用原来的 `targets` 和构建号，留空 `prebuilt_ohos`。只接受本仓库 main 手动发布失败的运行，要求各目标的构建产物齐全且未过期。复用时跳过构建，重新核对线上基线、签名、源码和包摘要。标签及更新日志仍对应构建时的提交。若重试再次失败，继续使用最初构建的运行 ID。暂存使用 4 路 2 MiB 分片，完成后在服务器校验整包 SHA-256。
 
-发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。镜像 `main` 由发布任务的内置 GitHub token 写入，需要 `contents: write` 和允许此写入的分支规则。
+正式运行由构建节点直接上传到 GitHub 和 CNB。官网通过 SSH 接收清单和基线，核对现有内容、备份、切换并校验健康状态与下载统计。GitHub main 的两张清单在同一次提交内切换。
+
+发布工作流仅允许手动从 `main` 运行，签名和部署凭据放在限定为 `main` 的 `release-production` 环境。Android 使用 `BILIMUSIC_ANDROID_RELEASE_KEY_DER`（Base64 编码 PKCS#8 DER）与 `BILIMUSIC_ANDROID_RELEASE_CERT_PEM`，macOS／Windows 使用 `TAURI_SIGNING_PRIVATE_KEY`（仅密钥有密码时配置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）。发布使用 `GITEE_TOKEN` 和 `RELEASE_SSH_PRIVATE_KEY`、`RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SSH_KNOWN_HOSTS`、`RELEASE_SITE_ROOT`。
+
+正式发布可在 `release-production` 中配置 `RELEASE_GH_TOKEN`，使用对发布仓库具有 `Contents: Read and write` 权限的细粒度个人访问令牌。未配置时使用工作流内置的 `github.token`。GitHub 镜像 `main` 的分支规则需允许所用令牌写入。
 
 ### 全端发布新基础版本
 
-项目版本高于线上版本时，第一次发布选择 `all` 或 `cloud-all`，并使用 `build_number=auto` 或 `1`。车机两条架构记录共用同一个 APK。候选自动生成新版发布历史、应用内更新说明和 4 个桌面签名更新条目。正式发布按新版 tag 创建 GitHub 和 Gitee Release。若 Gitee 还没有候选源码提交，发布脚本会同步 Gitee `main` 并等待提交 API 确认。若 Gitee 分支仅有独有的下载或更新清单提交，脚本会保留历史后合并。Gitee 分支规则需允许发布账号推送。
+项目版本高于线上版本时，第一次发布选择 `all` 或 `cloud-all`，并使用 `build_number=auto` 或 `1`。车机两条架构记录共用同一个 APK。候选自动生成新版发布历史、应用内更新说明和 4 个桌面签名更新条目。正式发布按新版 tag 创建 GitHub  和 CNB Release。
 
 ```bash
 gh workflow run release-publish.yml --ref main -f targets=all -f build_number=auto -f dry_run=true
@@ -80,7 +92,9 @@ gh workflow run release-publish.yml --ref main -f targets=ohos -f build_number=a
 
 鸿蒙在 Apple Silicon `macos-15` 上构建 API 26 ARM64 未签名 HAP。官方 DevEco CLI 归档包含 ARM64 原生编译工具和 sysroot、ArkTS 与资源打包组件、Hvigor、ohpm 和 DevEco 自带的 Node。Previewer 只保留组件元数据和资源编译依赖的动态库。云端使用 Temurin 17 和完整的 Node/npm 安装，供 Hvigor 首次安装 pnpm。
 
-归档只存放在发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/`，两级工具链目录权限为 `0700`，归档权限为 `0600`。runner 使用发布 SSH 凭据经并发 SFTP 分段取包，按 `platforms/ohos/cli-toolchain-pin.json` 校验整包字节数和 SHA-256。Actions 缓存存放用发布 SSH 私钥派生密钥加密的归档，每次恢复都验证并解压到 runner 的临时目录。更换 SDK 时先在隔离环境验包，再上传新文件并提交对应 pin。
+Actions 优先恢复用 `RELEASE_SSH_PRIVATE_KEY` 派生密钥加密的归档。缓存未命中时，runner 使用 `release-production` 中的 `OHOS_TOOLCHAIN_GITHUB_TOKEN` 从私有仓库 `licpp/bilimusic-ci-toolchains` 的 `ohos-<sdkVersion>` Release 下载。令牌需有该仓库的 Contents 读取权限，可用变量 `OHOS_TOOLCHAIN_REPO` 指定其他私有仓库。
+
+令牌未配置或 GitHub 请求出现网络或 HTTP 错误时，runner 使用发布 SSH 凭据，经并发 SFTP 从阿里云发布服务器的 `/opt/bilimusic-ci-toolchains/ohos/` 分段取包。两级工具链目录权限为 `0700`，归档权限为 `0600`。下载和缓存恢复都按 `platforms/ohos/cli-toolchain-pin.json` 校验整包字节数和 SHA-256，再解压到 runner 的临时目录。未配置 SSH 私钥时跳过缓存的恢复与写入。更换 SDK 时先在隔离环境验包，再将新归档上传到私有 Release 和 SFTP 目录，并提交对应 pin。
 
 如需使用预构建 HAP，可在干净的候选源码提交上执行以下命令，构建号与工作流计划一致。
 
@@ -103,15 +117,15 @@ npm run release:patch -- --targets mac,ios,ohos --build auto --dry-run
 npm run release:patch -- --targets mac,ios,ohos --build auto
 ```
 
-脚本读取 `~/.config/BiliMusic/plugin-signing/deploy.json` 中的 `websiteSsh` 和 `websiteRoot`，支持 `RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SITE_ROOT` 覆盖。默认使用已登录的 `gh`、`gitee` 与 SSH 配置，也可从环境变量提供凭据。Android 默认读取 `~/.config/BiliMusic/signing/` 中经生产指纹核验的证书和密钥。macOS 和 Windows 沿用本机 Tauri 密钥。候选目录写到 `artifacts/release-patch/`。
+脚本读取 `~/.config/BiliMusic/plugin-signing/deploy.json` 中的 `websiteSsh` 和 `websiteRoot`，支持 `RELEASE_SSH_HOST`、`RELEASE_SSH_USER`、`RELEASE_SITE_ROOT` 覆盖。默认使用已登录的 `gh`、环境变量 `CNB_RELEASE_TOKEN` 与 SSH 配置，也可从环境变量提供凭据。Android 默认读取 `~/.config/BiliMusic/signing/` 中经生产指纹核验的证书和密钥。macOS 和 Windows 沿用本机 Tauri 密钥。候选目录写到 `artifacts/release-patch/`。
 
 已有安装包可用 `--prebuilt-dir <目录>` 跳过构建。该目录可包含合并的 `build-info.json` 和对应包，也可包含云端的 `patch-<目标>` Artifact 目录。脚本核对目标集合、源码、构建号、包大小、SHA-256 和适用签名。已经生成候选且发布中断时，可使用 `npm run release:patch -- --resume-bundle <候选目录>` 使用同一计划续跑。关联反馈时添加 `--feedback <UUID>`。
 
 ### 下载核验与清理
 
-本轮变更包从 Gitee 公开链接和官网实际提供的 APK 直链完整下载并核验 SHA-256。官网 APK 通过 HTTPS 并发读取 2 MiB 分片，核对各片位置、总字节数和整包摘要。服务器忽略 Range 时使用流式下载，并在中断后尝试续传。GitHub 使用 Release API 的官方摘要和大小，并检查公开链接 HTTP HEAD 或 Range。未变更包默认只做 HEAD 存活和大小校验，GitHub 仍核对官方摘要。按需加 `--verify-all-unchanged` 全量复核旧包，或加 `--strict-github-full-download` 下载并散列 GitHub 上的所有包。传统 `--full-download-audit` 仍可一次启用两类下载校验。
+GitHub 核对 Release API 的 SHA-256 和大小，并检查变更包的公开下载响应。CNB 校验上传摘要、大小、匿名 Range 响应与本地文件头。任一渠道未通过时不切换官网清单。
 
-使用底层 `publish_release.py` 时，可显式加 `--prune-gitee-stale` 清理已无引用的 Gitee 安装包。此操作要求三处验证全部通过。Gitee 容量预检在任何上传之前执行，按发布前可用容量计算。
+清单切换后复核官网与 GitHub 的公开 JSON。保留历史资产，禁止删除冻结清单指向的安装包和更新归档。
 
 ## 官网与统计
 
@@ -145,5 +159,5 @@ npm run release:patch -- --targets mac,ios,ohos --build auto
 ### 正式发布
 
 - [ ] 按各发布目标自上次正式发布以来的源码范围检查更新日志，包含其他工作区或协作者已合入的改动。核对本次目标的版本、构建号、下载链接与更新说明，并保留其他平台的当前条目。
-- [ ] 先上传并校验两处镜像的安装包与所需签名，再切换官网和镜像 `main` 的下载清单及适用的 `updater.json`。按 [官网发布说明](../website/README.md#发布安装包) 核对官网、GitHub 和 Gitee 的下载与更新地址，使用客户端实际读取的地址验证。完成后同步本地 `main`，保存发布报告和回退资料。
-- [ ] 三处复核通过后再清理失效资产。Gitee 保留最新正式 Release，仅清理当前下载或更新清单已无引用的旧 Release 和附件。保留 GitHub 发布历史、源码标签、最新安装包、签名材料、当前发布缓存和回退所需的文件。
+- [ ] 核对 GitHub、CNB 下载与签名，复核官网和 GitHub main 的两张清单，保存发布报告。
+- [ ] 保留历史包、源码标签、签名材料和回退文件，检查旧版升级路径。

@@ -8,6 +8,10 @@ import {floatingCapability, setFloatingLyrics, useFloatingLyrics, type FloatingC
 import {isMobile, isOHOS, isAndroid} from '../../services/platform'
 import {commandErrorMessage} from '../../services/desktopApi'
 
+function previewLine(language: string) {
+  if (language === 'bilingual') return 'The wind rises'
+  return language === 'translation' ? 'Listen closely' : '慢慢听'
+}
 export function FloatingLyricsSettings() {
   const {enabled, busy, error} = useFloatingLyrics()
   const {fontSize, locked, showUnlockButton, activeColor, inactiveColor, alignment, language, update} = useFloatingPreferences()
@@ -49,63 +53,26 @@ export function FloatingLyricsSettings() {
         </div>
         {capability?.supported && (fontSupported || colorSupported) && (
           <div className="floating-settings-layout">
-            <div className="floating-settings-preview" aria-label="悬浮歌词样式预览" style={{'--preview-active': activeColor, '--preview-inactive': inactiveColor, '--preview-font-size': `${fontSize}px`} as CSSProperties}>
-              <small>样式预览</small>
-              <div className="floating-preview-lines">
-                <FloatingLyricMarquee identity="preview-first" active={false} timeMs={0} centerSlot={alignment === 'center' ? 0 : undefined}>
-                  <p>
-                    {language === 'translation' ? (
-                      'The wind rises'
-                    ) : (
-                      <>
-                        <span>起风</span>了
-                      </>
-                    )}
-                  </p>
-                </FloatingLyricMarquee>
-                <FloatingLyricMarquee identity="preview-next" active={false} timeMs={0} centerSlot={alignment === 'center' ? 1 : undefined}>
-                  <p>{language === 'bilingual' ? 'The wind rises' : language === 'translation' ? 'Listen closely' : '慢慢听'}</p>
-                </FloatingLyricMarquee>
+            <div className="floating-settings-row">
+              <div className="floating-settings-preview" aria-label="悬浮歌词样式预览" style={{'--preview-active': activeColor, '--preview-inactive': inactiveColor, '--preview-font-size': `${fontSize}px`} as CSSProperties}>
+                <small>样式预览</small>
+                <div className="floating-preview-lines">
+                  <FloatingLyricMarquee identity="preview-first" active={false} timeMs={0} centerSlot={alignment === 'center' ? 0 : undefined}>
+                    <p>
+                      {language === 'translation' ? (
+                        'The wind rises'
+                      ) : (
+                        <>
+                          <span>起风</span>了
+                        </>
+                      )}
+                    </p>
+                  </FloatingLyricMarquee>
+                  <FloatingLyricMarquee identity="preview-next" active={false} timeMs={0} centerSlot={alignment === 'center' ? 1 : undefined}>
+                    <p>{previewLine(language)}</p>
+                  </FloatingLyricMarquee>
+                </div>
               </div>
-            </div>
-            <div className="floating-settings-controls">
-              {alignmentSupported && (
-                <div className="floating-palette-setting">
-                  <span>歌词对齐</span>
-                  <div className="cache-capacity-options floating-alignment-options" role="group" aria-label="歌词对齐">
-                    <button type="button" aria-pressed={alignment === 'edges'} onClick={() => update({alignment: 'edges'})}>
-                      两端
-                    </button>
-                    <button type="button" aria-pressed={alignment === 'center'} onClick={() => update({alignment: 'center'})}>
-                      居中
-                    </button>
-                  </div>
-                </div>
-              )}
-              {alignmentSupported && (
-                <div className="floating-palette-setting">
-                  <span>歌词语言</span>
-                  <div className="cache-capacity-options floating-alignment-options" role="group" aria-label="悬浮歌词语言">
-                    {floatingLanguages.map(item => (
-                      <button key={item.id} type="button" aria-pressed={language === item.id} onClick={() => update({language: item.id})}>
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {fontSupported && (
-                <label className="floating-font-setting">
-                  <span>
-                    歌词字号
-                    <output>
-                      {fontSize}
-                      <small>px</small>
-                    </output>
-                  </span>
-                  <input aria-label="悬浮歌词字号" type="range" min="18" max="48" step="2" value={fontSize} style={{'--range-fill': `${((fontSize - 18) / 30) * 100}%`} as CSSProperties} onChange={event => update({fontSize: Number(event.target.value)})} />
-                </label>
-              )}
               {colorSupported && (
                 <div className="floating-palette-setting">
                   <span>歌词配色</span>
@@ -113,6 +80,47 @@ export function FloatingLyricsSettings() {
                 </div>
               )}
             </div>
+            {(alignmentSupported || fontSupported) && (
+              <div className="floating-settings-row floating-settings-options">
+                {alignmentSupported && (
+                  <div className="floating-settings-choice-groups">
+                    <div className="floating-palette-setting">
+                      <span>歌词对齐</span>
+                      <div className="floating-choice-options floating-alignment-options" role="group" aria-label="歌词对齐">
+                        <button type="button" className="ui-btn ui-btn-ghost" aria-pressed={alignment === 'edges'} onClick={() => update({alignment: 'edges'})}>
+                          两端
+                        </button>
+                        <button type="button" className="ui-btn ui-btn-ghost" aria-pressed={alignment === 'center'} onClick={() => update({alignment: 'center'})}>
+                          居中
+                        </button>
+                      </div>
+                    </div>
+                    <div className="floating-palette-setting">
+                      <span>歌词语言</span>
+                      <div className="floating-choice-options floating-language-options" role="group" aria-label="悬浮歌词语言">
+                        {floatingLanguages.map(item => (
+                          <button key={item.id} type="button" className="ui-btn ui-btn-ghost" aria-pressed={language === item.id} onClick={() => update({language: item.id})}>
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {fontSupported && (
+                  <label className="floating-font-setting">
+                    <span>
+                      歌词字号
+                      <output>
+                        {fontSize}
+                        <small>px</small>
+                      </output>
+                    </span>
+                    <input aria-label="悬浮歌词字号" type="range" min="18" max="48" step="2" value={fontSize} style={{'--range-fill': `${((fontSize - 18) / 30) * 100}%`} as CSSProperties} onChange={event => update({fontSize: Number(event.target.value)})} />
+                  </label>
+                )}
+              </div>
+            )}
           </div>
         )}
         {capability?.supported && !fontSupported && !colorSupported && <p className="floating-settings-note">字号与配色由系统桌面歌词管理。</p>}

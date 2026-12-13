@@ -1,0 +1,81 @@
+/* Wallpaper and veil are separate from the content so a filter never blurs text
+   or turns the scrolling stage into a containing block for fixed controls. */
+:root[data-theme-material~="background"] .app-shell {
+  isolation: isolate;
+  background: var(--extension-theme-app-color, var(--base));
+}
+.theme-backdrop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.theme-backdrop-image {
+  position: absolute;
+  top: var(--material-bleed);
+  bottom: var(--material-bleed);
+  left: var(--material-bleed);
+  right: var(--material-bleed);
+  background: var(--extension-theme-backgrounds-app, none) center / cover;
+  filter: var(--material-filter);
+}
+.theme-backdrop-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  visibility: hidden;
+}
+.theme-backdrop-image img[data-ready] { visibility: visible; }
+.theme-backdrop::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--material-veil);
+}
+
+/* Fixed surfaces only. Keep scroll containers and individual rows unfiltered. */
+:root[data-theme-material~="chrome"] .rail,
+:root[data-theme-material~="chrome"] .topbar {
+  background: var(--material-chrome);
+  -webkit-backdrop-filter: var(--material-chrome-filter);
+  backdrop-filter: var(--material-chrome-filter);
+}
+:root[data-theme-material~="chrome"] .app-shell:not(.lyrics-immersive) > .player-dock {
+  --dock-fill: var(--material-chrome);
+}
+:root[data-theme-material~="chrome"] .app-shell:not(.lyrics-immersive) > .player-dock:not([data-dock-crossfade]),
+:root[data-theme-material~="chrome"] .app-shell:not(.lyrics-immersive) > .player-dock[data-dock-crossfade]::before {
+  -webkit-backdrop-filter: var(--material-chrome-filter);
+  backdrop-filter: var(--material-chrome-filter);
+}
+:root[data-extension-theme][data-theme-material~="panel"] .hero,
+:root[data-theme-material~="panel"] .library-panel,
+:root[data-theme-material~="panel"] .playlist-card,
+:root[data-theme-material~="panel"] .settings-group-body,
+:root[data-theme-material~="panel"] .quick-actions > button:not(:hover),
+:root[data-theme-material~="panel"] .now-card {
+  background: var(--material-panel);
+}
+:root[data-theme-material~="panel"] .settings-organized .settings-group-body > .settings-card:not(:hover) {
+  background: transparent;
+}
+:root[data-theme-material~="overlay"] .queue-drawer,
+:root[data-theme-material~="overlay"] .action-menu-panel,
+:root[data-theme-material~="overlay"] .collection-dialog {
+  background: var(--material-overlay);
+  -webkit-backdrop-filter: var(--material-overlay-filter);
+  backdrop-filter: var(--material-overlay-filter);
+}
+
+/* Android WebView can clip scrolling content under a filtered fixed bar even
+   when CSS.supports succeeds. Keep the blurred wallpaper and translucent bars. */
+:root[data-platform="android"][data-theme-material~="chrome"] .app-shell {
+  --material-chrome-filter: none;
+}

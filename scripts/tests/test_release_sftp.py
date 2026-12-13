@@ -79,6 +79,22 @@ class ReleaseSFTPTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(assembled.stat().st_mode), 0o644)
         self.assertFalse(parts.exists())
 
+    def test_smaller_parts_repair_checkpoints_from_the_previous_part_size(self):
+        asset = self.asset('update.bin', b'abcdefghijkl')
+        parts = self.work / 'parts' / asset['name']
+        parts.mkdir(parents=True)
+        (parts / '0').write_bytes(b'abcdefgh')
+        (parts / '8').write_bytes(b'ijkl')
+        (parts / '4.upload-interrupted').write_bytes(b'ef')
+        with patch.object(release, 'release_input_lock', return_value=contextlib.nullcontext()), \
+                patch.object(release, 'upload_release_part') as transfer:
+            def write_part(connect, source, destination, offset, size):
+                Path(destination).write_bytes(source.read_bytes()[offset:offset + size])
+            transfer.side_effect = write_part
+            release.stage_inputs(self.control(), Mock(), str(self.work), self.bundle, {'assets': [asset]}, False)
+        self.assertCountEqual([call.args[3] for call in transfer.call_args_list], [0, 4])
+        self.assertEqual((self.work / 'assets' / asset['name']).read_bytes(), b'abcdefghijkl')
+
     def test_website_apks_are_readable_when_staged_or_reused(self):
         asset = self.asset('installer.apk', b'apk contents')
         source = self.work / 'assets' / asset['name']

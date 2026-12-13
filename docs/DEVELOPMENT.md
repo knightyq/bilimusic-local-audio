@@ -19,7 +19,30 @@ npm run tauri dev
 
 `npm run dev` 仅提供浏览器界面预览。平台请求、数据库、下载与登录需要通过原生窗口运行。
 
-插件声明、独立预览工具和签名安装测试见 [插件开发](PLUGINS.md)。
+### Tauri 命令绑定
+
+新增或修改命令时，检查 `src-tauri/src/lib.rs` 的运行时注册和 `src-tauri/src/bindings.rs` 中对应的命令列表。应用命令与 `song-recognition` 插件命令分开导出。移动端专属命令在桌面导出测试中也需要提供签名，正式构建仍按平台注册。
+
+运行 `npm run bindings:update`，将生成文件和 Rust 改动一起提交。运行 `npm run bindings:check` 会在临时目录重新生成文件，核对命令名、插件前缀和文件内容。旧版 `download_track` 参数数量超出导出限制，新代码使用 `commands.downloadTrackV2`。
+
+前端从 `src/services/desktopCommands.ts` 引入 `commands` 或 `recognitionCommands`。涉及账号的写操作通过 `scopedCommand` 传递预期会话。插件 SDK 使用独立的宿主 API。
+
+### 最近搜索与插件页面交接测量
+
+在根目录执行下面的命令。浏览器只加载本地组件和正式构建的样式，使用受控的原生显示回调。
+
+```sh
+npm run build
+npx playwright install chromium
+node scripts/measure-plugin-views.mjs --record
+```
+
+可以通过 `CHROMIUM_PATH` 指定已安装的 Chromium。默认输出目录为 `artifacts/ui-plugin/views/`，可用 `UI_RESULTS` 改写。
+检查 `recent-search.png`、`reproduction.json` 和 `events.csv`。每次打开 30 条记录，测量弹层边界，再单独移除影响弹层高度的歌词样式声明做对照。
+返回时延迟 100ms 确认显示，统计原生内容不可见且宿主未提供占位的帧数。该数字只描述受控交接期间的宿主状态。
+省略 `--record` 会额外断言安全区、弹层高度和恢复过程的遮挡连续性。
+
+插件声明、独立预览工具和签名安装测试见 [插件开发](PLUGINS.md)。跨版本性能采样、回退演练与签收见 [界面与插件验收](plugin-platform/UI_DELIVERY.md)。
 
 仓库根 [`package.json`](../package.json) 用 npm workspaces 管理 [`packages/`](../packages/) 下的
 `@bilimusic/*` 包。`npm ci` 会把这些包链接进根 `node_modules`，仓库内脚本和测试可直接按包名引用；
@@ -206,6 +229,8 @@ npm run ohos:build    # 共用前端构建 + ARM64 HAP
 
 ### 插件宿主边界
 
+标准页只传递组件、受限属性和动作。宿主负责焦点、布局、安全区、图片调度与播放队列。目录排序、来源解析、刷新和缓存由提供方维护。改动入口、协议或权限时运行 `npm run plugins:contracts -- --check` 和 `npm run test:plugin-integration`。后者在仓库外安装实际 tarball 并运行官网示例。可用 `-- --help` 查看四套 Vite 模板和本机签名验证参数。参见[入口配置](plugin-platform/DEVELOPER.md#页面与内容入口)。
+
 - 宿主管理运行隔离、生命周期、平台适配、界面容器和通用 SDK。读取、写入、同步、网络和账号能力都有明确的权限、资源范围、会话校验与取消语义。任何同等授权的插件均通过同一接口调用。
 - 插件默认用一份源码和一个签名包覆盖各端。通用 SDK 在各端保持方法、类型、错误码及用户授权语义一致。系统和窗口差异由宿主适配。只有平台专有能力按平台声明，通过同一能力查询报告可用性。自定义页面沿用宿主的引擎基线，新增引擎要求按平台写入签名清单并在真实引擎验证。 [插件包兼容性](plugin-platform/PACKAGE.md#页面兼容性)
 - 多个插件可复用的业务用例可以封装在宿主 SDK，例如曲目搜索与匹配、原子歌单写入、用来源补全曲目信息、恢复及同步记录。接口用领域对象、操作意图和明确输入描述。插件决定何时调用、选择哪个来源、如何组合这些流程。
@@ -258,6 +283,17 @@ npm run ohos:build    # 共用前端构建 + ARM64 HAP
 - 系统标题歌词的设置、数据来源和文字清理跨端复用。Android 和鸿蒙按开关和原生时钟发布当前曲目标题，蓝牙输出也使用同一开关。队列保留真实曲目信息。此偏好只保存在当前设备。
 
 ## UI 控件与主题规范
+
+### 界面检查
+
+新增页面和弹层先看[视口、焦点与弹层接入](UI_VIEWPORT.md)和[公共控件与列表](UI_CONTROLS.md)。
+
+首次执行 `npx playwright install chromium --only-shell`，也可设置 `CHROMIUM_PATH`。`npm run storybook` 预览独立控件。`npm run check:ui -- --all` 构建普通版、大屏版和 Storybook，在 Chromium 中检查实际产物。`npm run check:ui -- --surface search` 局部复查。`--built` 仅适用于同一工作区刚完成的构建。CI 通过 `--base <完整提交哈希>` 追踪依赖，修改公共层或无法确定影响范围时跑全量。
+
+1. 新增页面、窗口、弹层、主题注入、插件模板和原生容器时，在 [入口清单](../tests/ui/surfaces.json) 登记文件职责、输入方式、主题和用例。文件、路由和声明的静态检查每次覆盖全部入口。
+2. 新控件补充 [Storybook](../tests/ui/) 的各状态和 [浏览器操作](../scripts/ui/browser.mjs)。`inventory` 仅登记入口，原生设备行为另行验证。共享故事与完整应用的样式分别运行。
+3. 业务样式限定在所属组件。复用语义色和公共控件。检查 [历史声明](../tests/ui/legacy.json) 时逐项核对文件、规则、选择器、属性、值和用途。删除旧声明时一并删除对应行。新增例外需要写明用途，例如二维码静区或系统窗口测量。检查会拒绝变值、重复及失效记录。
+4. `artifacts/ui-plugin/check/coverage.json` 记录运行范围和布局，截图供人工复核，失败的浏览器操作保留布局及 trace。用 `npx playwright show-trace <文件.zip>` 排查。更改输出目录可设置 `UI_RESULTS`。
 
 - 普通、主、次级、幽灵和危险操作复用 `.ui-btn` 系列或现有同类组件。保留全局低优先级按钮重置。
 - 背景、边框与文字使用 `--base`、`--panel`、`--panel-raised`、`--line`、`--ink` 等语义变量。必须为白色的二维码静区和开关圆钮用 `theme-white` 注释标明。

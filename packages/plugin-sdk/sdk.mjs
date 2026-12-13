@@ -196,30 +196,32 @@ export function createSdk(transport) {
             return local[method](...args);
         };
     }
+    function subscribe(name, handler) {
+        const group = checkSubscription(listeners, name, handler);
+        const registration = { handler: handler };
+        if (!group.size)
+            unsubscribe.set(name, transport.subscribe?.(name));
+        group.add(registration);
+        return () => {
+            if (!group.delete(registration))
+                return;
+            if (group.size === 0) {
+                const dispose = unsubscribe.get(name);
+                unsubscribe.delete(name);
+                listeners.delete(name);
+                if (typeof dispose === 'function')
+                    dispose();
+            }
+        };
+    }
     for (const [namespace, api] of Object.entries(sdk)) {
         if (Object.keys(EVENTS).some(name => name.startsWith(`${namespace}.`))) {
-            api.on = (event, handler) => {
-                const name = `${namespace}.${event}`;
-                const group = checkSubscription(listeners, name, handler);
-                const registration = { handler: handler };
-                if (!group.size)
-                    unsubscribe.set(name, transport.subscribe?.(name));
-                group.add(registration);
-                return () => {
-                    if (!group.delete(registration))
-                        return;
-                    if (group.size === 0) {
-                        const dispose = unsubscribe.get(name);
-                        unsubscribe.delete(name);
-                        listeners.delete(name);
-                        if (typeof dispose === 'function')
-                            dispose();
-                    }
-                };
-            };
+            api.on = (event, handler) => subscribe(`${namespace}.${event}`, handler);
         }
         if (namespace === 'settings')
             api.onChanged = handler => api.on('changed', (event) => handler(event.value));
+        if (namespace === 'blob')
+            api.onChanged = handler => subscribe('storage.changed', (event) => handler(event.value));
         Object.freeze(api);
     }
     async function dispatch(method, args) {

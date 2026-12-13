@@ -82,12 +82,14 @@ struct SubmitRating<'a> {
 }
 
 #[derive(Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 struct RatingSummary {
     average: f64,
     count: u64,
 }
 
 #[derive(Default, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 struct PublicStats {
     counts: BTreeMap<String, u64>,
     ratings: BTreeMap<String, RatingSummary>,
@@ -95,6 +97,7 @@ struct PublicStats {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MarketStats {
     #[serde(flatten)]
@@ -103,6 +106,7 @@ pub struct MarketStats {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct Rated {
     #[serde(flatten)]
     summary: RatingSummary,

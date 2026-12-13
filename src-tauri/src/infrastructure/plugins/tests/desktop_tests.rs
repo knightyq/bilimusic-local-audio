@@ -397,6 +397,37 @@ fn signed_desktop_activation_grants_update_and_rollback_are_local() {
             registry.rollback_executable(ID).await,
             Err(PluginError::PermissionRequired)
         ));
+        // Reinstall the same release after rollback. Neither the discarded
+        // permission nor an asset with the same name may survive the switch.
+        assert!(matches!(
+            registry.install_executable(ID, two.clone(), vec![]).await,
+            Err(PluginError::PermissionRequired)
+        ));
+        registry
+            .install_executable(
+                ID,
+                two.clone(),
+                vec![Grant {
+                    name: "chapters.write".into(),
+                    scope: None,
+                }],
+            )
+            .await
+            .unwrap();
+        let reopened = directory.client_for(Platform::Macos, &signing, vec![]);
+        let installed = reopened.active_executable(ID).await.unwrap();
+        assert_eq!(installed.manifest.version, two);
+        assert_eq!(
+            installed.asset("code/main.js").unwrap(),
+            b"export function activate() {return 2}"
+        );
+        registry.rollback_executable(ID).await.unwrap();
+        let rolled_back = registry.active_executable(ID).await.unwrap();
+        assert_eq!(rolled_back.manifest.version, one);
+        assert_eq!(
+            rolled_back.asset("code/main.js").unwrap(),
+            b"export function activate() {return 1}"
+        );
         registry
             .revoke_executable_permission(ID, "chapters.read")
             .await
@@ -457,15 +488,24 @@ fn signed_executable_is_rechecked_on_reopen() {
             .install_executable(ID, Version::new(1, 0, 0), vec![])
             .await
             .unwrap();
+        let first = registry.active_executable(ID).await.unwrap();
+        assert!(first.shares_assets(&registry.active_executable(ID).await.unwrap()));
+        registry.clear_verified_packages();
+        assert!(!first.shares_assets(&registry.active_executable(ID).await.unwrap()));
+        assert!(!registry.page_acceleration(Some(false)).unwrap());
+        let cold = registry.active_executable(ID).await.unwrap();
+        assert!(!cold.shares_assets(&registry.active_executable(ID).await.unwrap()));
+        let another = directory.client_for(Platform::Macos, &signing, vec![host.url.clone()]);
+        assert!(!another.page_acceleration(None).unwrap());
+        assert!(registry.page_acceleration(Some(true)).unwrap());
         assert_eq!(registry.active_executables().await.len(), 1);
-        fs::write(
-            directory
-                .0
-                .join("desktop-packages")
-                .join(format!("{digest}.bmplugin")),
-            b"tampered",
-        )
-        .unwrap();
+        let file = directory
+            .0
+            .join("desktop-packages")
+            .join(format!("{digest}.bmplugin"));
+        let mut bytes = fs::read(&file).unwrap();
+        bytes[0] ^= 1;
+        fs::write(file, bytes).unwrap();
         assert!(registry.active_executables().await.is_empty());
         let reopened = directory.client_for(Platform::Macos, &signing, vec![host.url.clone()]);
         assert!(!serde_json::to_value(reopened.snapshot().await).unwrap()["desktopInstalled"][0]["trusted"].as_bool().unwrap());

@@ -90,12 +90,13 @@ function restoreExtensionTheme(mode, expectedPlugin, expectedTheme) {
   })
   root.dataset.extensionTheme = snapshot.plugin
   var meta = document.querySelector('meta[name="theme-color"]')
-  var color = applyBootBackdrop(root, palette['--base'], snapshot.appBackdrop)
+  var shade = /, (0\.\d{1,2})\)$/.exec(palette['--extension-theme-app-shade'])
+  var color = applyBootBackdrop(root, palette['--base'], snapshot.appBackdrop, shade ? Number(shade[1]) : 1)
   if (meta) meta.setAttribute('content', color)
   return true
 }
 
-function applyBootBackdrop(root, base, backdrop) {
+function applyBootBackdrop(root, base, backdrop, shade) {
   if (typeof backdrop !== 'string' || !/^#[0-9a-f]{6}$/i.test(backdrop)) {
     root.style.removeProperty('--extension-theme-app-backdrop')
     root.style.removeProperty('--extension-theme-app-color')
@@ -105,7 +106,7 @@ function applyBootBackdrop(root, base, backdrop) {
   for (var index = 1; index <= 5; index += 2) {
     var baseChannel = parseInt(base.slice(index, index + 2), 16)
     var background = parseInt(backdrop.slice(index, index + 2), 16)
-    composite += ('0' + Math.round(baseChannel * 0.82 + background * (1 - 0.82)).toString(16)).slice(-2)
+    composite += ('0' + Math.round(baseChannel * shade + background * (1 - shade)).toString(16)).slice(-2)
   }
   root.style.setProperty('--extension-theme-app-backdrop', backdrop)
   root.style.setProperty('--extension-theme-app-color', composite)

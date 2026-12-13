@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["ios", "android", "ohos"],
+  "summary": "平板评论、回复和章节编辑面板用满可用高度，横屏宽窗口保留右侧栏。"
+}

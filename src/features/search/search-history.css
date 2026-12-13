@@ -95,9 +95,9 @@
   .search-history-strip > .search-history-open { margin-right: 6px; }
 }
 .collection-dialog.collection-dialog-mobile-sheet.search-history-dialog { width: 100%; }
-.collection-dialog-sheet-layer > .collection-dialog.collection-dialog-mobile-sheet.search-history-dialog {
+:root[data-layout] .search-history-dialog[data-ui-panel="sheet"] {
   max-height: 72vh;
-  max-height: min(72dvh, calc(var(--visible-height, 100dvh) - max(48px, var(--safe-area-top,var(--native-safe-top,env(safe-area-inset-top,0px))))));
+  max-height: var(--ui-history-limit,72vh);
   overflow: hidden;
 }
 [data-layout="mobile"] .search-history-strip button,

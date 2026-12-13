@@ -1,4 +1,6 @@
 import {isTauri} from '@tauri-apps/api/core'
+
+declare const __BILIMUSIC_ANDROID_FIX__: boolean
 // Layout edition is independent from the native audio platform.
 export const isLargeScreen = import.meta.env?.VITE_BILIMUSIC_EDITION === 'large-screen'
 export const externalDesktopPlugins = import.meta.env?.VITE_BILIMUSIC_EXTERNAL_PLUGINS === '1'
@@ -6,6 +8,7 @@ export const externalDesktopPlugins = import.meta.env?.VITE_BILIMUSIC_EXTERNAL_P
 // before bundling the same frontend used by the other four platforms.
 export const isOHOS = isTauri() && import.meta.env?.VITE_BILIMUSIC_PLATFORM === 'ohos'
 export const isAndroid = isTauri() && !isOHOS && /Android/i.test(navigator.userAgent)
+export const hasPlaybackEffects = isAndroid && !isLargeScreen && typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__
 const androidChromium = isAndroid && /\bChrome\/(\d+)/.exec(navigator.userAgent)
 // The old car WebView can stall when video is seeked at HAVE_METADATA.
 export const needsDecodedFrameBeforeVideoSeek = isLargeScreen && !!androidChromium && Number(androidChromium[1]) < 75

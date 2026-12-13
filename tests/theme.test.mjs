@@ -264,12 +264,13 @@ test('iOS follows the system by handing the window back to the OS', () => {
 })
 
 test('the iOS plugin can unset the window override and survives a cold launch', async () => {
-  const native = await readFile('native/ios-player/ios/Sources/PlayerPlugin.swift', 'utf8')
+  const plugin = await readFile('native/ios-player/ios/Sources/PlayerPlugin.swift', 'utf8')
+  const native = await readFile('native/ios-player/ios/Sources/PlayerWindow.swift', 'utf8')
   // `.unspecified` is what makes WKWebView report the OS scheme again.
   assert.match(native, /overrideUserInterfaceStyle = \.unspecified/)
   // The preference, including `system`, must outlive the WebView.
   assert.match(native, /bilimusic-theme-preference/)
-  assert.match(native, /let theme: String\?/)
+  assert.match(plugin, /let theme: String\?/)
 })
 
 test('a WebView without matchMedia keeps working on an explicit theme', () => {

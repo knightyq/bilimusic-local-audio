@@ -15,6 +15,7 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
     pub scope: String,

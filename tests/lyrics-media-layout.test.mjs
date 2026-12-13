@@ -10,14 +10,15 @@ import {act, fireEvent, render, waitFor} from '@testing-library/react'
 const {QueryClient, QueryClientProvider} = createRequire(import.meta.url)('@tanstack/react-query')
 
 const mocks = {
-  platform: `export const isMobile=globalThis.mediaLayout.mobile,isIOS=false,isOHOS=false,isAndroid=isMobile,isLargeScreen=false;`,
-  ScrollingTrackTitle: `import {createElement} from 'react';export const ScrollingTrackTitle=({enabled})=>createElement('h1',{'data-marquee-enabled':enabled});`,
+  platform: `export const isMobile=globalThis.mediaLayout.mobile,isIOS=false,isOHOS=false,isAndroid=isMobile,isLargeScreen=false,hasPlaybackEffects=false;`,
+  ScrollingTrackTitle: `import {createElement} from 'react';export const ScrollingTrackTitle=({enabled,text})=>createElement('h1',{'data-marquee-enabled':enabled},text);`,
   useCompactLayout: `export const useCompactLayout=()=>globalThis.mediaLayout.compact;export const useTabletWidth=()=>!globalThis.mediaLayout.compact;`,
   playerStore: `export const usePlayerStore=selector=>selector(globalThis.mediaLayout.state);usePlayerStore.getState=()=>globalThis.mediaLayout.state;export const logicalPlaybackIdentity=()=>globalThis.mediaLayout.session,playbackClock=()=>globalThis.mediaLayout.state.progressSeconds,playbackRates=[1],reloadCurrentAudioSource=()=>{};`,
   floatingLyrics: `export const useFloatingLyrics=selector=>selector({error:''});`,
   useBiliSubtitles: `export const useBiliSubtitles=()=>({choices:[],toggle(){},active:Boolean(globalThis.mediaLayout.captions),preferred:false,lines:globalThis.mediaLayout.captions});`,
   useAutoLyricAlignment: `export const useAutoLyricAlignment=()=>({busy:false,message:'',failed:false,openBiasEditor(){}});`,
-  useSourceTitleMetadata: `export const useSourceTitleMetadata=()=>null;`,
+  useSourceTitleMetadata: `export const useSourceTitleMetadata=()=>globalThis.mediaLayout.detail;`,
+  CommentsPanel: `import {createElement} from 'react';export const CommentsPanel=({aid})=>createElement('output',{'data-comment-aid':aid});`,
   useArtworkFit: `export const useArtworkFit=()=>({stage:{current:null},onRatio(){}});`,
   mobileAudio: `export const controlMobileAudio=async(...args)=>globalThis.mediaLayout.native?.push(args);`,
   offlinePlayback: `export const useOfflinePlayback=selector=>selector(globalThis.mediaLayout);export const isPlaybackOffline=()=>Boolean(globalThis.mediaLayout.offline);`,
@@ -39,7 +40,6 @@ for (const [module, names] of Object.entries({
   PlayingVideoReplacement: ['PlayingVideoReplacement'],
   TouchOptions: ['TouchOptions'],
   MobilePartsPage: ['MobilePartsPage'],
-  CommentsPanel: ['CommentsPanel'],
   TrackLyricsDialog: ['TrackLyricsDialog'],
   DanmakuCanvas: ['DanmakuCanvas'],
   LyricsBiasControl: ['LyricsBiasControl'],
@@ -201,9 +201,19 @@ test('iOS keeps the moving lyric row unfiltered and paints depth on original and
   assert.ok(css.includes('p.active .lyric-word { -webkit-text-fill-color:currentColor;text-shadow:none; }'))
 })
 
+test('chapter playback displays its own title, artist and lyrics while preserving the video', async () => {
+  const render = await renderer(false)
+  const model = {items: [{startMs: 0, title: '序幕'}], directoryOpen: false, duration: 240, origin: 'official'}
+  const markup = render(false, 'cover', false, {...model, song: {title: '遇见', artist: '孙燕姿', timed: true, lines: [{timeMs: 0, text: '听见冬天的离开'}]}})
+  for (const text of ['遇见', '孙燕姿', '听见冬天的离开']) assert.ok(markup.includes(text), text)
+  const restored = render(false, 'cover', false, model)
+  assert.ok(restored.includes('测试歌曲'))
+  assert.ok(!restored.includes('听见冬天的离开'))
+})
+
 test('desktop chapters float beside the original lyrics and media regions in all modes', async () => {
   const render = await renderer(false)
-  const chapters = {items: [{startMs: 0, title: '序幕'}], directoryOpen: true, duration: 240, origin: 'official'}
+  const chapters = {items: [{startMs: 0, title: '序幕'}], directoryOpen: true, duration: 240, origin: 'official', songLibrary: {query: {}}}
   for (const [compact, mode, fullscreen] of [
     [false, 'cover', false],
     [true, 'cover', false],
@@ -271,6 +281,13 @@ test('mobile chapter sheets use the resting comments height and respect the safe
   assert.match(comments, /\[data-chapter-editor\]\s*\{ height:var\(--bottom-sheet-resting-height\)/)
 })
 
+test('tablet comments fill the shared viewport even inside the chapter editor', () => {
+  const css = readFileSync(new URL('../src/styles/tablet.css', import.meta.url), 'utf8')
+  const rule = css.match(/\.comments-sheet-overlay\[data-tablet\] \.comments-panel\.comments-sheet\.mobile-comments\s*\{([^}]+)\}/)?.[1] ?? ''
+  assert.match(rule.trimStart(), /^height:\s*100%;/)
+  assert.match(rule, /max-height:\s*100%;/)
+})
+
 test('the replacement sheet caps its resting and keyboard heights below the device safe area', () => {
   const css = readFileSync(new URL('../src/styles/components/import-matching.css', import.meta.url), 'utf8')
   const rule = css.match(/^\.collection-dialog-sheet-layer > \.collection-dialog\.replacement-dialog\.collection-dialog-mobile-sheet\s*\{([^}]+)\}/m)?.[1] ?? ''
@@ -290,7 +307,7 @@ const playbackTrack = (cid, extra = {}) => ({
 async function fullscreenFixture(platform, captions) {
   const large = platform === 'car'
   const {LyricsView, LargePlayer} = await mediaModule(platform !== 'desktop', large)
-  const dom = new JSDOM('<main></main>', {url: 'http://localhost', pretendToBeVisual: true})
+  const dom = new JSDOM('<main></main><div id="lyrics-dock-actions"></div>', {url: 'http://localhost', pretendToBeVisual: true})
   const globals = ['window', 'document', 'localStorage', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'HTMLElement', 'HTMLVideoElement', 'ResizeObserver']
   const previous = globals.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   for (const name of globals) {
@@ -370,6 +387,23 @@ async function fullscreenFixture(platform, captions) {
       }
     }
   }
+}
+
+for (const platform of ['phone', 'desktop']) {
+  test(`${platform} comments use matching video details when the track is missing its aid`, async t => {
+    const f = await fullscreenFixture(platform)
+    t.after(() => f.cleanup())
+    const button = () => document.querySelector('[aria-label="查看评论"]')
+    assert.equal(button().disabled, true)
+    f.fixture.detail = {bvid: 'BVother', aid: 19, parts: []}
+    f.setPosition(1)
+    assert.equal(button().disabled, true)
+    f.fixture.detail = {bvid: 'BVtest', aid: 27, parts: []}
+    f.setPosition(2)
+    assert.equal(button().disabled, false)
+    fireEvent.click(button())
+    await waitFor(() => assert.ok(f.query('[data-comment-aid="27"]')))
+  })
 }
 
 test('car modes expose three stable controls and only video mounts the decoder', async t => {

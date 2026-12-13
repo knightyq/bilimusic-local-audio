@@ -34,9 +34,17 @@ test('download settings expose only folder-capable platforms and never link to d
   assert.doesNotMatch(settings + source('features/downloads/AndroidDownloadDestination.tsx'), /onOpenDownloads|查看下载|已下载音乐/)
 })
 
-test('safe mode and plugin refresh use styled controls with accessible busy feedback', () => {
+test('global plugin switches stay accessible without active plugins and leave management actions in place', () => {
+  const page = source('features/settings/PluginSettings.tsx')
+  const control = source('features/settings/PluginRuntimeSetting.tsx')
+  assert.match(page, /if \(!hasExtensionHost && !plugins.length\) return null/)
+  assert.match(page, /hasExtensionHost && \([\s\S]*<PluginRuntimeSetting setting="acceleration" \/>[\s\S]*<PluginRuntimeSetting setting="safe-mode" \/>[\s\S]*plugins.length > 0 &&/)
+  assert.match(control, /className="auto-resume-switch"[\s\S]*role="switch"[\s\S]*aria-describedby=[\s\S]*aria-checked=[\s\S]*aria-busy=/)
+  assert.match(control, /await invoke\('extension_set_safe_mode', \{enabled\}\)[\s\S]*bilimusic-plugin-safe-mode-changed/)
+  assert.match(control, /role="alert"/)
+  assert.match(source('styles/media-features.css'), /\.plugin-config-row > \.auto-resume-switch/)
   const settings = source('features/settings/ExtensionsSettings.tsx')
-  assert.match(settings, /<button className="plugin-secondary"[^>]*aria-pressed=\{enabled\}[^>]*>[\s\S]+开启插件安全模式/)
+  assert.doesNotMatch(settings, /PluginRuntimeSetting|extension_set_safe_mode|PageAcceleration|PluginSafeMode/)
   assert.match(settings, /<button[^>]+className="plugin-refresh"[^>]+aria-label="刷新诊断" title="刷新诊断" disabled=\{refreshing \|\| saving\}[^\n]*\n\s*<RefreshCw[^>]+refreshing \? 'spin'/)
   assert.match(source('features/settings/extensions-settings.css'), /\.extension-settings \.plugin-secondary\s*\{[^}]*border:1px solid var\(--line\)[^}]*background:var\(--panel\)/)
   for (const component of ['MyView.tsx', 'ExtensionsSettings.tsx']) assert.match(source(`features/settings/${component}`), /className="settings-card settings-navigation /)

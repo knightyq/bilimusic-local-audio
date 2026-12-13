@@ -17,6 +17,7 @@ const MAX_AGE_MS: u64 = 48 * 60 * 60 * 1000;
 const FLUSH_INTERVAL: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Area {
     Playback,
@@ -28,6 +29,7 @@ pub enum Area {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Step {
     Resolve,
@@ -60,11 +62,21 @@ pub enum Step {
     PluginExecute,
     PluginCapability,
     PluginRender,
+    PluginPackageCheck,
+    PluginPageCreated,
+    PluginPageLoaded,
+    PluginPagePainted,
+    PluginPageVisible,
+    PluginPageReopened,
+    PluginPagePresented,
+    PluginPageRestored,
     PluginDeactivate,
     PluginExit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "DiagnosticOutcome"))]
 #[serde(rename_all = "kebab-case")]
 pub enum Outcome {
     Started,
@@ -75,6 +87,7 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Domain {
     Library,
@@ -82,6 +95,7 @@ pub enum Domain {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
     Online,
@@ -97,6 +111,7 @@ pub enum Source {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "kebab-case")]
 pub enum Engine {
     WebAudio,
@@ -110,6 +125,7 @@ pub enum Engine {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct Input {
     pub operation: String,
@@ -239,6 +255,14 @@ impl Input {
                 | Step::PluginExecute
                 | Step::PluginCapability
                 | Step::PluginRender
+                | Step::PluginPackageCheck
+                | Step::PluginPageCreated
+                | Step::PluginPageLoaded
+                | Step::PluginPagePainted
+                | Step::PluginPageVisible
+                | Step::PluginPageReopened
+                | Step::PluginPagePresented
+                | Step::PluginPageRestored
                 | Step::PluginDeactivate
                 | Step::PluginExit
         );
@@ -373,6 +397,7 @@ fn safe_code(value: &str) -> bool {
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Record {
     pub at: u64,
@@ -1043,6 +1068,33 @@ mod tests {
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].1.record.at, now);
         assert_eq!(bytes, MAX_BYTES / 2);
+    }
+
+    #[test]
+    fn plugin_page_stage_steps_reach_the_journal() {
+        for step in [
+            Step::PluginPackageCheck,
+            Step::PluginPageCreated,
+            Step::PluginPageLoaded,
+            Step::PluginPagePainted,
+            Step::PluginPageVisible,
+            Step::PluginPageReopened,
+            Step::PluginPagePresented,
+            Step::PluginPageRestored,
+        ] {
+            let mut input = Input::new(&operation(), Area::Plugin, step, Outcome::Succeeded);
+            input.plugin_id = Some("author.tool".into());
+            input.plugin_version = Some("1.0.0".into());
+            input.elapsed_ms = Some(12);
+            let sanitized = input.sanitized().expect("page stages are journaled");
+            assert_eq!(sanitized.step, step);
+            assert_eq!(sanitized.plugin_id.as_deref(), Some("author.tool"));
+            assert_eq!(sanitized.elapsed_ms, Some(12));
+        }
+        let mut playback = Input::new(&operation(), Area::Plugin, Step::Start, Outcome::Succeeded);
+        playback.plugin_id = Some("author.tool".into());
+        playback.plugin_version = Some("1.0.0".into());
+        assert!(playback.sanitized().is_none());
     }
 
     #[test]

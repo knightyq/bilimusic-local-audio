@@ -1,6 +1,6 @@
 import {useState, type ComponentProps} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import {Album, ListChecks, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, RefreshCw, ScanSearch, Trash2, Unlink2} from '../../shared/icons'
+import {Album, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, RefreshCw, ScanSearch, Trash2, Unlink2} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, deletePlaylist, listPlaylistTracks, renamePlaylist, unlinkBiliFolder} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'
@@ -25,7 +25,7 @@ export function PlaylistMenu({
   disabled
 }: {
   readonly playlist: Playlist
-  readonly listActions?: {select: () => void; play: () => void; playNext: () => void; disabled: boolean}
+  readonly listActions?: {play: () => void; playNext: () => void; disabled: boolean}
   readonly onOpen?: () => void
   readonly onRemoved?: () => void
   readonly onRefresh?: () => Promise<unknown>
@@ -74,19 +74,6 @@ export function PlaylistMenu({
         {close => (
           <>
             <ExtensionCommands placement="playlist.context" menu onInvoke={close} getSelection={async () => ({playlist, tracks: await listPlaylistTracks(playlist.id)})} />
-            {listActions && (
-              <button
-                role="menuitem"
-                disabled={busy || listActions.disabled}
-                onClick={() => {
-                  close()
-                  listActions.select()
-                }}
-              >
-                <ListChecks size={16} />
-                多选歌曲
-              </button>
-            )}
             {onOpen && (
               <button
                 role="menuitem"

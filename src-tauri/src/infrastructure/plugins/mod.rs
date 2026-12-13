@@ -1,7 +1,13 @@
+// BLOB-02 wires this into `lib.rs` through `app.manage`. Until a plugin path
+// constructs it, the staged API is only exercised by its own tests.
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) mod blob;
+mod contracts_generated;
 mod desktop;
 mod desktop_trust;
 mod executable_package;
 mod icon_themes;
+pub(crate) mod limits_generated;
 mod permissions_generated;
 mod private_storage;
 pub(crate) mod providers;
@@ -48,7 +54,8 @@ pub use private_storage::{LegacyStorage, PrivateStorage, StoragePatch, StorageRo
 pub use schema::Platform;
 pub(crate) use schema::{stable_version as stable_plugin_version, valid_id as valid_plugin_id};
 pub use service::{
-    ApplicationRouteKind, ServiceAuth, ServiceDescriptor, application_service_route,
+    ApplicationRead, ApplicationRouteKind, RouteError, ServiceAuth, ServiceDescriptor,
+    application_service_route,
 };
 pub use settings::{Configuration, SettingsSnapshot, SettingsUpdate};
 pub use statistics::{MarketStats, Rated};
@@ -98,6 +105,8 @@ pub enum PluginError {
 }
 
 #[derive(Clone, Copy, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "PluginStatus"))]
 #[serde(rename_all = "lowercase")]
 enum Status {
     Online,
@@ -108,6 +117,7 @@ enum Status {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 struct Installed {
     entry: Entry,
     package: Package,
@@ -117,6 +127,7 @@ struct Installed {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 struct InstalledView {
     #[serde(flatten)]
@@ -127,6 +138,8 @@ struct InstalledView {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "PluginSnapshot"))]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     catalog: Option<Catalog>,
@@ -152,6 +165,7 @@ struct VerifiedCatalog {
 
 pub struct PluginRegistry {
     path: PathBuf,
+    private_blobs: Option<blob::BlobStorage>,
     version: Version,
     platform: Platform,
     key: Option<[u8; 32]>,
@@ -162,6 +176,7 @@ pub struct PluginRegistry {
     desktop_authority: tokio::sync::watch::Sender<()>,
     desktop_epoch_changes: std::sync::atomic::AtomicU64,
     desktop_memory_fence: std::sync::Mutex<Option<(u64, bool)>>,
+    verified_packages: std::sync::Mutex<desktop::VerifiedPackages>,
     desktop_clock: desktop_trust::TrustClock,
     recovery_key: Option<[u8; 32]>,
     origins: Vec<Url>,
@@ -240,6 +255,7 @@ impl PluginRegistry {
     ) -> Self {
         Self {
             path,
+            private_blobs: None,
             version,
             platform,
             key,
@@ -250,6 +266,7 @@ impl PluginRegistry {
             desktop_authority: tokio::sync::watch::Sender::default(),
             desktop_epoch_changes: std::sync::atomic::AtomicU64::new(0),
             desktop_memory_fence: std::sync::Mutex::new(None),
+            verified_packages: std::sync::Mutex::default(),
             desktop_clock: desktop_trust::TrustClock::default(),
             recovery_key: None,
             origins,
@@ -273,6 +290,13 @@ impl PluginRegistry {
     fn require_v4(&mut self, recovery_key: Option<[u8; 32]>) {
         self.desktop_v4_required = true;
         self.desktop_recovery_key = recovery_key;
+    }
+
+    /// Points the registry at the device-scoped Blob root so uninstalling a
+    /// plugin without keeping its private data also removes its Blob objects.
+    pub fn with_private_blobs(mut self, storage: blob::BlobStorage) -> Self {
+        self.private_blobs = Some(storage);
+        self
     }
 
     fn client(&self) -> Option<&reqwest::Client> {
@@ -453,6 +477,9 @@ impl PluginRegistry {
     ) -> Result<Snapshot, PluginError> {
         let _guard = self.operations.lock().await;
         self.uninstall_desktop(id, retain_private)?;
+        if !retain_private {
+            self.purge_private_blobs(id);
+        }
         if !self.requires_executable_packages() {
             let mut state = self.read_state();
             let original = state.installed.len();
@@ -462,6 +489,16 @@ impl PluginRegistry {
             }
         }
         Ok(self.snapshot_from(self.cached_catalog(), false))
+    }
+
+    /// Deletes a plugin's private Blob data when it is uninstalled without
+    /// keeping it. Best effort: the uninstall has already succeeded, and a
+    /// locked file must not report it as failed. A store that was never
+    /// created is left alone, so an uninstall does not bring it into being.
+    fn purge_private_blobs(&self, id: &str) {
+        if let Some(storage) = &self.private_blobs {
+            let _ = storage.purge_if_present(id);
+        }
     }
 
     fn read_state(&self) -> RegistryState {
@@ -577,6 +614,18 @@ impl PluginRegistry {
             desktop_catalog,
             selected_icon_theme: self.icon_theme_selection(),
         }
+    }
+
+    /// Publisher identity of an installed executable plugin, read from the
+    /// signed catalog. Blob data recorded under a different publisher is not
+    /// mounted; see `blob::BlobStorage::mount`.
+    pub fn blob_identity(&self, id: &str) -> Option<blob::BlobIdentity> {
+        let catalog = self.cached_desktop_catalog()?;
+        let entry = catalog.plugins.iter().find(|entry| entry.id == id)?;
+        Some(blob::BlobIdentity {
+            publisher: entry.author.clone(),
+            key_id: catalog.signing_key_id().map(str::to_owned),
+        })
     }
 
     pub async fn market_display_index(&self) -> Option<serde_json::Value> {

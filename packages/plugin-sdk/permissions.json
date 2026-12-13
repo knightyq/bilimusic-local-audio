@@ -270,5 +270,13 @@
     "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
     "label": {"zh": "调用其他插件", "en": "Call other plugins"},
     "standalone": false
+  },
+  {
+    "name": "storage.blob",
+    "introducedIn": "0.6.0",
+    "risk": "medium",
+    "platforms": {"include": ["macos", "windows", "linux", "ios", "android", "car", "harmony"]},
+    "label": {"zh": "读写插件私有 Blob 存储", "en": "Read and write plugin-private blob storage"},
+    "standalone": false
   }
 ]

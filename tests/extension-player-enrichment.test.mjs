@@ -1,58 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {build} from 'esbuild'
+import {buildPlayerFixture} from './fixtures/extension-player.mjs'
+import {validateArgs} from '../packages/plugin-sdk/contract.mjs'
 
-const stubs = {
-  '@tauri-apps/api/core': 'export const invoke = async (...args) => globalThis.extensionPlayerFixture.invoke(...args)',
-  '@tauri-apps/plugin-dialog': 'export const ask = () => false',
-  '../../services/accountScope': 'export const accountEpoch = () => 0',
-  '../../services/desktopApi': `
-    export const toTrackInput = track => track
-    export const fromStoredTrack = track => track
-    export const lyricMatchVersion = async () => 'first'
-    export const getVideoParts = () => Promise.resolve(globalThis.extensionPlayerFixture.detail ?? null)
-    export const loadRecognitionUploaderAffinities = async () => globalThis.extensionPlayerFixture.uploaderAffinities
-    export const searchLyrics = () => null
-    export const searchMetadataCatalog = () => null
-  `,
-  '../player/playerStore': `
-    export const usePlayerStore = {getState: () => globalThis.extensionPlayerFixture.player}
-    export const playbackRates = []
-    export const adoptSeasonQueue = () => null
-    export const logicalPlaybackIdentity = () => null
-    export const playbackIntent = () => null
-    export const seasonPlaybackQueue = () => null
-    export const updatePlaybackQueue = () => false
-  `,
-  '../../services/playlistImport': `
-    export const findImportCandidates = (...args) => globalThis.extensionPlayerFixture.findImportCandidates(...args)
-    export const searchReplacementVideos = () => []
-  `,
-  '../../services/mediaSources': 'export const getSeason = () => null; export const seasonTracks = () => []',
-  '../../services/playbackChapters': 'export const listOfficialChapters = () => []; export const readSavedChapters = () => null; export const writeSavedChapters = () => null'
-}
-
-const {outputFiles} = await build({
-  stdin: {
-    contents:
-      "export {musicHandlers, playerSnapshot} from './src/features/plugins/music'; export {PluginSession} from './src/features/plugins/context'; export {rememberExternalSongs, issueEnrichment} from './src/features/plugins/externalEvidence'; export {applicationRoutes} from './src/features/plugins/serviceRoutes'; export {chooseImportMatch} from './src/services/playlistImportModel'",
-    resolveDir: process.cwd()
-  },
-  bundle: true,
-  write: false,
-  platform: 'node',
-  format: 'esm',
-  plugins: [
-    {
-      name: 'extension-player-test',
-      setup(plugin) {
-        plugin.onResolve({filter: /.*/}, args => (Object.hasOwn(stubs, args.path) ? {path: args.path, namespace: 'fixture'} : null))
-        plugin.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({contents: stubs[args.path]}))
-      }
-    }
-  ]
-})
-const {musicHandlers, playerSnapshot, PluginSession, rememberExternalSongs, issueEnrichment, applicationRoutes, chooseImportMatch} = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+const {musicHandlers, playerSnapshot, PluginSession, rememberExternalSongs, issueEnrichment, applicationRoutes, chooseImportMatch} = await buildPlayerFixture()
 
 async function fixture(complete) {
   const invokeCalls = []
@@ -154,6 +105,90 @@ test('the SDK default add still appends to the end of an existing queue', async 
   )
 })
 
+test('SDK and host accept the same resolved list at the legacy playback and queue limits', async () => {
+  const {session, player, track} = await fixture()
+  session.grants.push({name: 'player.control', scope: {actions: ['play']}})
+  const tracks = Array.from({length: 2000}, (_, index) => session.handle('track', {...track, id: `track-${index}`}))
+  const played = []
+  player.playFromList = (items, id) => played.push([items.length, id])
+  const call = async (method, action) => {
+    const args = [action]
+    validateArgs(method, args)
+    return musicHandlers[method](session, {args, context: {userInitiated: true}, signal: new AbortController().signal})
+  }
+  await call('player.run', {kind: 'play', tracks, startAt: 1999})
+  assert.deepEqual(played, [[2000, 'track-1999']])
+  await call('player.editQueue', {revision: playerSnapshot(session).queueRevision, edit: {kind: 'add', tracks}})
+  assert.equal(player.queue.length, 2000)
+  await assert.rejects(call('player.run', {kind: 'play', tracks: tracks.concat(tracks[0])}), {code: 'invalid_argument'})
+  assert.equal(played.length, 1)
+})
+
+test('SDK and host preserve all 48 credited artists when matching external music', async () => {
+  const session = new PluginSession('test', {id: 'test.extension'}, [{name: 'catalog.search', scope: {kinds: ['video'], providers: ['bilibili']}}])
+  const artists = Array.from({length: 48}, (_, index) => `Artist ${index}`)
+  let received
+  globalThis.extensionPlayerFixture = {
+    uploaderAffinities: new Map(),
+    findImportCandidates(song) {
+      received = song.artists
+      return []
+    }
+  }
+  const args = [{title: '合唱', artists}]
+  validateArgs('catalog.matchExternal', args)
+  const result = await musicHandlers['catalog.matchExternal'](session, {args})
+  assert.equal(result.decision, 'missing')
+  assert.deepEqual(received, artists)
+  assert.throws(() => validateArgs('catalog.matchExternal', [{title: '合唱', artists: [...artists, 'extra']}]), {code: 'invalid_argument'})
+})
+
+test('legacy queue operations page handles lazily and validate every entry before changing order', async () => {
+  const {session, player, track} = await fixture()
+  player.queue = Array.from({length: 3000}, (_, id) => ({...track, id: String(id)}))
+  const read = cursor => musicHandlers['player.getQueue'](session, {args: [cursor]})
+  const first = read()
+  assert.equal(first.items.length, 50)
+  const ids = first.items.map(item => item.entryId)
+  let next = first.next
+  while (ids.length < 501) {
+    const page = read(next)
+    ids.push(...page.items.map(item => item.entryId))
+    next = page.next
+  }
+  const edit = (revision, kind, entryIds) => {
+    const args = [{revision, edit: {kind, entryIds}}]
+    validateArgs('player.editQueue', args)
+    return musicHandlers['player.editQueue'](session, {args, context: {userInitiated: true}, signal: new AbortController().signal})
+  }
+  player.queue = player.queue.slice(0, ids.length)
+  const current = read().revision
+  await assert.rejects(edit(first.revision, 'reorder', ids), {code: 'conflict'})
+  await assert.rejects(edit(current, 'reorder', [...ids.slice(1), ids[1]]), {code: 'invalid_argument'})
+  assert.equal(player.queue[0].id, '0')
+  const revision = await edit(current, 'reorder', ids.reverse())
+  assert.equal(player.queue[0].id, String(ids.length - 1))
+  let removed
+  player.removeQueueRows = rows => {
+    removed = rows
+  }
+  await edit(revision, 'remove', ids)
+  assert.deepEqual(
+    removed,
+    player.queue.map(item => item.id)
+  )
+})
+
+test('verified source evidence includes every credited artist up to the SDK limit', async () => {
+  const {session, track} = await fixture()
+  const connection = session.handle('connection', {provider: 'netease'})
+  const artists = Array.from({length: 48}, (_, index) => 'Artist ' + index)
+  rememberExternalSongs(session, connection, 'netease', {dailySongs: [{id: 43, name: '合唱', ar: artists}]}, applicationRoutes.get('netease.daily-songs').musicRecords)
+  const origin = {provider: 'netease', recordId: '43', connection}
+  assert.ok((await issueEnrichment(session, track, origin, {title: '合唱', artists})).enrichmentEvidence)
+  assert.deepEqual(await issueEnrichment(session, track, origin, {title: '合唱', artists: artists.slice(0, 24)}), {})
+})
+
 test('catalog.matchExternal uses comments and local uploader affinity in the choice and reported score', async () => {
   const session = new PluginSession('test', {id: 'test.extension'}, [{name: 'catalog.search', scope: {kinds: ['video'], providers: ['bilibili']}}])
   const song = {title: '再遇见', artists: ['苏打绿'], durationMs: 277_000}
@@ -208,4 +243,33 @@ test('catalog.resolve accepts the same bare IDs and Bilibili link shapes', async
     assert.equal(result.tracks[0].source.videoId, 'BV1234567890', url)
   }
   for (const url of ['BV123456789', 'https://bilibili.com/video/BV1234567890 extra', '//bilibili.com/video/BV1234567890', 'https://evil.test/bilibili.com/video/BV1234567890', 'HTTPS://bilibili.com/video/BV1234567890']) await assert.rejects(resolve(url), {code: 'invalid_argument'}, url)
+})
+
+test('cloud, playlist, and listening history evidence uses only the declared record ID and the issuing connection', async () => {
+  const session = new PluginSession('app', {id: 'test.author'}, [])
+  const ref = session.handle('connection', {provider: 'netease'})
+  const other = session.handle('connection', {provider: 'netease'})
+  const track = {id: 'video'}
+  const song = {id: 42, name: 'Source', ar: [{name: 'Band'}], al: {name: 'Album'}, dt: 190000}
+  const issue = (recordId, connection = ref) => issueEnrichment(session, track, {provider: 'netease', connection, recordId}, {title: 'Source', artists: ['Band']})
+  for (const [route, data, id] of [
+    ['cloud-songs', {data: [{id: 1, songId: 2, simpleSong: song}]}, '42'],
+    ['cloud-songs', {data: [{id: 1, songId: 43, songName: 'Source', artist: 'Band', album: 'Album'}]}, '43'],
+    ['playlist-detail', {playlist: {tracks: [{...song, id: 44}]}}, '44'],
+    ['recent-songs', {weekData: [], allData: [{song: {...song, id: 45}}]}, '45'],
+    ['search', {result: {songs: [{...song, id: 46}]}}, '46'],
+    ['cloud-songs', {data: [{simpleSong: {id: 47, name: 'Source', ar: [], al: {name: ' '}}, artist: 'Band', album: 'Album'}]}, '47'],
+    ['cloud-songs', {data: [{simpleSong: {id: null, name: ' ', ar: [{name: ''}], artists: [{}], album: {name: ''}}, songId: 48, songName: 'Source', artist: 'Band', album: 'Album'}]}, '48'],
+    ['cloud-songs', {data: [{simpleSong: {...song, id: 49}, songId: 3, artist: 'Other', album: 'Other'}]}, '49']
+  ]) {
+    rememberExternalSongs(session, ref, 'netease', data, applicationRoutes.get('netease.' + route).musicRecords)
+    const proof = await issue(id)
+    const entry = session.read('enrichment', proof.enrichmentEvidence)
+    assert.equal(entry.song.songId, id)
+    assert.equal(entry.song.album, 'Album')
+    assert.deepEqual(entry.song.artists, ['Band'])
+    assert.deepEqual(await issue(id, other), {})
+  }
+  assert.deepEqual(await issue('1'), {})
+  assert.deepEqual(await issue('2'), {})
 })

@@ -17,15 +17,16 @@ const stubComponents = [
   'AudioFocusSettings',
   'SyncSettings',
   'AndroidDownloadDestinationField',
-  'SettingsDisclosure',
   'ExtensionSettingsEntry',
   'PluginSettingsEntry',
+  'PluginBlobSettings',
   'PluginThemeSetting',
   'LocalDataSettings',
+  'LocalAudioSettings',
   'AutoMatchLinkedSetting'
 ]
 const mocks = {
-  platform: `export const isIOS=globalThis.titleLyricsTestPlatform==='ios';export const isAndroid=globalThis.titleLyricsTestPlatform==='android';export const isOHOS=globalThis.titleLyricsTestPlatform==='ohos';export const isMobile=isIOS||isAndroid||isOHOS;export const isLargeScreen=false;export const supportsSafeAreaTweak=isAndroid||isOHOS;`,
+  platform: `export const isIOS=globalThis.titleLyricsTestPlatform==='ios';export const isAndroid=globalThis.titleLyricsTestPlatform==='android';export const isOHOS=globalThis.titleLyricsTestPlatform==='ohos';export const isMobile=isIOS||isAndroid||isOHOS;export const isLargeScreen=false;export const hasPlaybackEffects=isAndroid;export const supportsSafeAreaTweak=isAndroid||isOHOS;`,
   query: 'export const useQuery=()=>({});',
   keys: 'export const accountQueryKey=(...args)=>args;',
   attention: 'export const useSyncAttention=select=>select({library:null,statistics:null,reveal:0});',
@@ -77,6 +78,7 @@ test('iOS settings omit system title lyrics even when the old preference is enab
       new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
       const html = renderToStaticMarkup(React.createElement(m.exports.SettingsView))
       assert.equal(html.includes('系统标题歌词'), platform === 'android' || platform === 'ohos', platform)
+      assert.equal(html.includes('播放效果'), platform === 'android', platform)
       assert.doesNotMatch(html, /异形屏适配/, platform)
       if (platform === 'android' || platform === 'ohos') assert.match(html, /aria-checked="true"/)
     }

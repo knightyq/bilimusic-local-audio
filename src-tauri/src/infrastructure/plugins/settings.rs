@@ -187,6 +187,7 @@ struct StoredSettings {
 pub struct Settings(BTreeMap<String, StoredSettings>);
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsUpdate {
     expected_revision: String,
@@ -194,6 +195,7 @@ pub struct SettingsUpdate {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct SettingsSnapshot {
     pub version: u32,
     pub revision: String,

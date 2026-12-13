@@ -28,6 +28,15 @@
 .plugin-developer .command-copy { flex-direction: column; align-items: stretch; }
 .plugin-developer .command-copy .button { align-self: flex-end; }
 .plugin-developer .plugin-action-links { grid-column: 1 / -1; }
+.plugin-examples { grid-column: 1 / -1; min-width: 0; margin-top: 8px; }
+.plugin-examples h3 { font-size: 18px; }
+.plugin-examples p { color: var(--muted); font-size: 14px; margin: 6px 0 14px; overflow-wrap: anywhere; }
+.plugin-examples .quiet-link { white-space: nowrap; }
+.plugin-examples details { border-top: 1px solid var(--line); }
+.plugin-examples summary { cursor: pointer; padding-block: 13px; font-size: 15px; font-weight: 600; }
+.plugin-examples summary::marker { color: var(--accent); }
+.plugin-examples summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.plugin-examples pre { margin: 0 0 16px; border-radius: 8px; padding: 16px; background: var(--bg); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plugin-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #plugin-browse:not([hidden]) {
   display: grid;

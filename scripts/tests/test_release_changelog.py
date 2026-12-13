@@ -323,36 +323,20 @@ class ReleaseChangelogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'ACL report does not match'):
             validate_bundle(bundle, Mock())
 
-        plan.update(repos={'github': 'licpp/BiliMusic-Desktop', 'gitee': 'yoaker/BiliMusic-Desktop'})
+        plan.update(repos={'github': 'licpp/BiliMusic-Desktop'})
         downloads = release_downloads(plan)
-        self.assertEqual(len(downloads), 24)
+        self.assertEqual(len(downloads), 12)
         self.assertTrue(all(d['changed'] for d in downloads.values()))
+        for url, entry in downloads.items():
+            self.assertTrue(url.startswith('https://github.com/licpp/BiliMusic-Desktop/releases/download/'))
+            self.assertEqual(entry['platform']['cnbUrl'].split('/download/')[1], url.split('/download/')[1])
+        self.assertFalse(any(c['id'] == 'gitee' for p in plan['manifest']['platforms'] for c in p['channels']))
         publisher = Publisher(plan, {}, self.repo / 'publish')
-        for channel in ('github', 'gitee'):
-            publisher.api = Mock(side_effect=[ApiError(channel, 'GET', '/releases/tags/v0.5.2', 404),
-                                              {'sha': source}, ApiError(channel, 'GET', '/commits/v0.5.2', 404),
-                                              {'id': 1, 'tag_name': 'v0.5.2', 'prerelease': True}, {'sha': source}])
-            publisher.release(channel)
-            self.assertEqual(publisher.api.call_args_list[3].args[3]['target_commitish'], source)
-        publisher.report.update(publicManifests={}, websiteDownloads=[], updaterPublic={}, downloads=downloads)
-        publisher.release = Mock(return_value={'id': 1})
-        live_files = [{'name': asset['name']} for asset in plan['assets']]
-        stale = {'name': 'BiliMusic_0.5.1_old.apk'}
-        publisher.list_assets = Mock(return_value=[*live_files, stale])
-        publisher.delete_asset = Mock()
-        publisher.prune(prune_gitee_stale=True)
-        publisher.delete_asset.assert_called_once_with('gitee', {'id': 1}, stale)
-
-        site = self.repo / 'site'
-        site.mkdir()
-        # Only the Android releases have direct website APK downloads.
-        assets = bundle / 'assets'
-        assets.mkdir()
-        apk_names = {p['file'] for p in plan['manifest']['platforms'] if p['file'].endswith('.apk')}
-        for name in apk_names:
-            (assets / name).write_bytes((bundle / name).read_bytes())
-        stage_website_apks(site, bundle, plan['manifest'])
-        self.assertEqual({p.name for p in (site / 'apk-downloads').iterdir()}, apk_names)
+        publisher.api = Mock(side_effect=[ApiError('github', 'GET', '/releases/tags/v0.5.2', 404),
+                                          {'sha': source}, ApiError('github', 'GET', '/commits/v0.5.2', 404),
+                                          {'id': 1, 'tag_name': 'v0.5.2', 'prerelease': True}, {'sha': source}])
+        publisher.release('github')
+        self.assertEqual(publisher.api.call_args_list[3].args[3]['target_commitish'], source)
 
     def test_release_note_validation_only_evicts_the_bounded_oldest_suffix(self):
         version = '0.4.6'

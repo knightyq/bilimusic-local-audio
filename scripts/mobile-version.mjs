@@ -38,13 +38,19 @@ export function mobileVersion(version, build = Number(process.env.BILIMUSIC_BUIL
   if (iosBranch > 9999 || minor > 99 || patch > 99) throw new Error('Version exceeds iOS numeric component limits.')
   return {version, build, nativeVersion: stable, androidVersionCode: code, iosBundleVersion: `${iosBranch}.${patch}.${preview ? iteration : revised ? 49 + build : 99}`, preview}
 }
-export function androidFixVersion(version, build = Number(process.env.BILIMUSIC_BUILD_NUMBER ?? '1')) {
+export function androidFixBuildNumber() {
+  return Number(process.env.BILIMUSIC_BUILD_NUMBER ?? process.env.TAURI_BILIMUSIC_BUILD_NUMBER ?? '2')
+}
+
+export function androidFixVersion(version, build = androidFixBuildNumber()) {
   const {nativeVersion} = mobileVersion(version, build)
   return build > 1 ? nativeVersion + '.' + String(build - 1).padStart(2, '0') : nativeVersion
 }
 
 export async function syncMobileVersion(root = new URL('../', import.meta.url), edition) {
-  const info = mobileVersion(JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version)
+  const version = JSON.parse(await readFile(new URL('package.json', root), 'utf8')).version
+  const info = mobileVersion(version)
+  let result = info
   for (const [file, platform, field, value] of [
     ['tauri.android.conf.json', 'android', 'versionCode', info.androidVersionCode],
     ['tauri.large-screen.conf.json', 'android', 'versionCode', info.androidVersionCode],
@@ -55,9 +61,12 @@ export async function syncMobileVersion(root = new URL('../', import.meta.url), 
       config = JSON.parse(await readFile(path, 'utf8'))
     config.bundle ??= {}
     config.bundle[platform] ??= {}
-    config.bundle[platform][field] = value
+    const fix = file === 'tauri.android.conf.json' && config.identifier === 'app.bilimusic.fix'
+    const platformInfo = fix ? mobileVersion(version, androidFixBuildNumber()) : info
+    if (edition && fix) result = platformInfo
+    config.bundle[platform][field] = fix ? platformInfo.androidVersionCode : value
     await writeFile(path, JSON.stringify(config, null, 2) + '\n')
   }
-  return info
+  return result
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(JSON.stringify(await syncMobileVersion(undefined, process.argv[2])))

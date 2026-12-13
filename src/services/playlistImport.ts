@@ -4,8 +4,8 @@ import {accountEpoch} from './accountScope'
 import {commandErrorMessage, getVideoParts, inDesktopShell, listPlaylistTracks, loadRecognitionUploaderAffinities, searchBilibili} from './desktopApi'
 import type {MetadataPatch, Playlist} from '../domain/library'
 import {toTrack} from './collectionTrack'
-import {chooseImportMatch, importKeyword, type ImportChoice, type ImportPlaylist, type ImportSong} from './playlistImportModel'
-import {rankImportSongCandidates, type ImportRankingOptions} from './externalSongMatch'
+import {chooseImportMatch, confirmedImportLeader, importShortlist, importKeyword, type ImportChoice, type ImportPlaylist, type ImportSong} from './playlistImportModel'
+import type {ImportRankingOptions} from './externalSongMatch'
 import type {Track} from '../domain/track'
 import type {BiliSearchPage} from '../domain/bilibili'
 import type {ImportedEntry, ImportedEntriesSnapshot} from '../domain/importedEntry'
@@ -227,7 +227,13 @@ async function search(keyword: string, signal: AbortSignal, interactive = false,
     throw error
   }
 }
-async function videoDetail(bvid: string, signal: AbortSignal) {
+const videoDetailCache = new Map<string, {expires: number; detail: Awaited<ReturnType<typeof getVideoParts>>}>()
+async function videoDetail(bvid: string, signal: AbortSignal, song?: ImportSong) {
+  const epoch = accountEpoch()
+  const key = song && JSON.stringify([epoch, song.sourceId, song.title, song.artists, bvid])
+  if (signal.aborted) throw abortError()
+  const cached = key && videoDetailCache.get(key)
+  if (cached && cached.expires > Date.now()) return cached.detail
   await new Promise<void>((resolve, reject) => {
     if (signal.aborted) {
       reject(abortError())
@@ -251,7 +257,6 @@ async function videoDetail(bvid: string, signal: AbortSignal) {
       signal.addEventListener('abort', cancel, {once: true})
     }
   })
-  const epoch = accountEpoch()
   try {
     const turn = detailGate
       .catch(() => undefined)
@@ -262,8 +267,13 @@ async function videoDetail(bvid: string, signal: AbortSignal) {
       })
     detailGate = turn.catch(() => undefined)
     await turn
+    if (signal.aborted || epoch !== accountEpoch()) throw abortError()
     const detail = await getVideoParts(bvid)
     if (signal.aborted || epoch !== accountEpoch()) throw abortError()
+    if (key && detail.bvid === bvid && detail.parts.length > 0 && detail.parts.length <= 50 && detail.parts.every(part => Number.isSafeInteger(part.cid) && part.cid > 0)) {
+      videoDetailCache.set(key, {expires: Date.now() + 120000, detail})
+      while (videoDetailCache.size > 80) videoDetailCache.delete(videoDetailCache.keys().next().value!)
+    }
     return detail
   } catch (error) {
     if (epoch === accountEpoch() && !biliRequestPause(error) && limited(error)) {
@@ -307,9 +317,9 @@ export async function searchReplacementVideos(query: string, page = 1, signal: A
   const result = await search(term, signal, true, page)
   return {...result, items: result.items.filter(item => validImportBvid(item.bvid))}
 }
-export async function resolveReplacementVideo(bvid: string, signal: AbortSignal): Promise<ImportChoice[]> {
+export async function resolveReplacementVideo(bvid: string, signal: AbortSignal, song?: ImportSong): Promise<ImportChoice[]> {
   if (!validImportBvid(bvid)) throw Error('无效的 BV 号')
-  const detail = await videoDetail(bvid, signal)
+  const detail = await videoDetail(bvid, signal, song)
   if (detail.bvid !== bvid) throw new BiliInvalidCandidateError()
   return detail.parts
     .filter(part => Number.isSafeInteger(part.cid) && part.cid > 0)
@@ -347,22 +357,22 @@ export async function findImportCandidates(song: ImportSong, signal: AbortSignal
     seen = new Set<string>()
   for (const keyword of [...new Set([importKeyword(song), importKeyword(song, true)])]) {
     const {items} = await search(keyword, signal)
-    const provisional = rankImportSongCandidates(
+    const selected = importShortlist(
       song,
       items.filter(item => validImportBvid(item.bvid)).map(item => ({bvid: item.bvid, title: item.title, uploaderName: item.uploaderName, uploaderId: item.uploaderId, durationSeconds: item.durationSeconds, description: item.description, playCount: item.playCount, commentCount: item.commentCount})),
       rankingOptions
     )
-    const selected = provisional.ranked.filter(item => !item.versionConflict).slice(0, 5)
     let inspected = 0
     for (const item of selected) {
-      const bvid = item.candidate.bvid
+      const bvid = item.bvid
       if (seen.has(bvid)) continue
       seen.add(bvid)
       inspected++
       try {
-        const resolved = await resolveReplacementVideo(bvid, signal)
-        const {description, playCount, commentCount, uploaderId} = item.candidate
+        const resolved = await resolveReplacementVideo(bvid, signal, song)
+        const {description, playCount, commentCount, uploaderId} = item
         choices.push(...resolved.map(choice => ({...choice, evidence: {...choice.evidence, description, playCount: choice.evidence.playCount ?? playCount, commentCount: choice.evidence.commentCount ?? commentCount, uploaderId: choice.evidence.uploaderId || uploaderId}})))
+        if (item.decisive && choices.length === 1 && confirmedImportLeader(song, choices[0], rankingOptions)) return choices
       } catch (error) {
         if (signal.aborted || limited(error) || !isUnavailableImportCandidate(error)) throw error
       }
@@ -726,6 +736,7 @@ export async function acceptImportCandidate(index: number, choice: ImportChoice)
 window.addEventListener('bilimusic-account-changing', () => {
   pausePlaylistImport()
   searchCache.clear()
+  videoDetailCache.clear()
   requestPolicy.reset()
   usePlaylistImport.setState({job: null, scope: ''})
 })

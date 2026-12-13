@@ -26,7 +26,16 @@ export type ReplacementProps = {entry: ImportedEntry; session: string; currentTr
 
 type PlaylistReplacementProps = {playlistId: string; currentTrack: Track; onSaved: (track: Track) => void; onClose: () => void}
 
-export function ReplacementDialog(props: ReplacementProps | PlaylistReplacementProps) {
+export type VideoPickerProps = {
+  selection: {id: string; song: {title: string; artists: string[]; durationSeconds?: number; coverUrl?: string}; cover?: ReactNode}
+  currentTrack?: Track
+  onSelect: (choice: ImportChoice) => void | Promise<void>
+  onClose: () => void
+}
+
+type SearchProps = ReplacementProps | PlaylistReplacementProps | VideoPickerProps
+
+export function ReplacementDialog(props: SearchProps) {
   return (
     <CollectionDialog title="更换视频" mobileSheet className="import-match-dialog replacement-dialog" onClose={props.onClose}>
       <ReplacementSearch {...props} />
@@ -36,12 +45,13 @@ export function ReplacementDialog(props: ReplacementProps | PlaylistReplacementP
 
 /** Shared content: desktop dialog, mobile sheet and remote-friendly large dialog
  * use exactly the same search/selection flow. Only the outer window differs. */
-export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementProps) {
+export function ReplacementSearch(props: SearchProps) {
   const {currentTrack, onClose} = props
-  const entry = 'playlistId' in props ? undefined : props.entry
-  const session = 'playlistId' in props ? undefined : props.session
-  const identity = entry?.entryId ?? currentTrack!.id
-  const song = entry?.song ?? {title: playlistTrackTitle(currentTrack!), artists: [currentTrack!.artist || ''].filter(Boolean), durationSeconds: currentTrack!.durationSeconds, coverUrl: currentTrack!.coverUrl}
+  const entry = 'entry' in props ? props.entry : undefined
+  const session = 'session' in props ? props.session : undefined
+  const selection = 'selection' in props ? props.selection : undefined
+  const identity = selection?.id ?? entry?.entryId ?? currentTrack!.id
+  const song = selection?.song ?? entry?.song ?? {title: playlistTrackTitle(currentTrack!), artists: [currentTrack!.artist || ''].filter(Boolean), durationSeconds: currentTrack!.durationSeconds, coverUrl: currentTrack!.coverUrl}
   const [duplicate, setDuplicate] = useState<ImportChoice>()
   const [target, setTarget] = useState(entry),
     [writeSession, setWriteSession] = useState(session),
@@ -137,7 +147,9 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
       intent = playbackIntent()
     const current = () => mounted.current && epoch === accountEpoch() && ticket === request.current && entryIdentity.current === targetId
     try {
-      if ('playlistId' in props) {
+      if ('selection' in props) {
+        if (current()) await props.onSelect(choice)
+      } else if ('playlistId' in props) {
         const saved = await replacePlaylistVideo(props.playlistId, props.currentTrack.id, choice.track, keepExisting)
         if (current()) {
           if (saved) {
@@ -231,7 +243,7 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
   return (
     <div className="import-match-content">
       <div className="import-match-origin">
-        <Artwork src={song.coverUrl} fallback={<Music2 />} />
+        {selection?.cover ?? <Artwork src={song.coverUrl} fallback={<Music2 />} />}
         <div>
           <strong>{song.title}</strong>
           <span>
@@ -318,14 +330,14 @@ export function ReplacementSearch(props: ReplacementProps | PlaylistReplacementP
                 <p>选择分 P</p>
                 {parts.map(choice => (
                   <div className="import-match-part" key={choice.track.id}>
-                    <button className="import-match-part-play" aria-label={`试听 ${choice.track.title}`} disabled={saving || removed} onClick={() => void preview(choice)}>
+                    <button data-focus={'replacement-part-play-' + choice.track.id} className="import-match-part-play" aria-label={`试听 ${choice.track.title}`} disabled={saving || removed} onClick={() => void preview(choice)}>
                       <Play size={16} />
                     </button>
                     <span>
                       <strong>{choice.evidence.partTitle || choice.track.title}</strong>
                       <small>{formatDuration(choice.track.durationSeconds)}</small>
                     </span>
-                    <button className="import-match-use" disabled={saving || removed || choice.track.id === currentTrackId} onClick={() => void applyChoice(choice)}>
+                    <button data-focus={'replacement-part-use-' + choice.track.id} className="import-match-use" disabled={saving || removed || choice.track.id === currentTrackId} onClick={() => void applyChoice(choice)}>
                       {saving ? <LoaderCircle size={16} className="spin" /> : <Check size={16} />}
                       <span>{choice.track.id === currentTrackId ? '已选' : '使用'}</span>
                     </button>

@@ -18,6 +18,7 @@ pub const LOCAL_MAX_STEP_DB: f64 = 1.2;
 pub const LOCAL_QUANTILE: f64 = 0.35;
 pub const LOCAL_DISPERSION_K: f64 = 0.25;
 
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LoudnessMode {

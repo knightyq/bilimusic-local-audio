@@ -79,6 +79,8 @@ export const SyncedVideo = memo(function SyncedVideo({
     const startupAlignment = {waitForDecodedFrame: needsDecodedFrameBeforeVideoSeek}
     const seekCooldown: {now: number; lastUnbufferedSeek?: number} = {now: 0}
     let startupRequested = false
+    let slowTimer: number | undefined
+    let slowReported = false
     let disposed = false
     let previousTime = playbackClock()
     let previousCheck = performance.now()
@@ -120,8 +122,14 @@ export const SyncedVideo = memo(function SyncedVideo({
         else waitForFrame()
       })
     }
+    const waitingForFrame = () => !disposed && !firstFrameShown && !stoppedForStall && !video.error && activeRef.current && !document.hidden && usePlayerStore.getState().status === 'playing'
     const sync = (force = false) => {
+      if (slowTimer !== undefined && !waitingForFrame()) {
+        window.clearTimeout(slowTimer)
+        slowTimer = undefined
+      }
       if (document.hidden || !activeRef.current || stoppedForStall) {
+        startupRequested = false
         video.pause()
         stableSince = performance.now()
         bufferedFrames?.reset()
@@ -138,12 +146,20 @@ export const SyncedVideo = memo(function SyncedVideo({
       // waiting for decoded data, once per playback intent rather than each tick.
       if (player.status === 'playing' && !startupRequested) {
         startupRequested = true
+        if (!firstFrameShown && !slowReported) {
+          slowTimer = window.setTimeout(() => {
+            slowTimer = undefined
+            if (!waitingForFrame()) return
+            slowReported = true
+            setSlowIssue(reportVideoIssue(trace, playbackIssue('video-buffer', null, '视频缓冲较慢', 'video_stalled')))
+          }, 5000)
+        }
         void video.play().catch((cause: unknown) => {
           if (!disposed && cause instanceof Error && cause.name === 'NotAllowedError') {
             setError(playbackIssue('video-start', null, '请再次点击播放视频', 'autoplay_blocked'))
           }
         })
-      } else if (player.status === 'paused') startupRequested = false
+      } else if (player.status !== 'playing') startupRequested = false
       seekCooldown.now = now
       pendingAlignment = synchronizeVideo(video, time, player.status === 'playing', previousTime, force || pendingAlignment, (now - previousCheck) / 1000, player.rate, firstFrameShown ? undefined : startupAlignment, seekCooldown)
       previousTime = time
@@ -193,9 +209,6 @@ export const SyncedVideo = memo(function SyncedVideo({
     video.src = videoUrl
     video.load()
     sync()
-    const slowTimer = window.setTimeout(() => {
-      if (!firstFrameShown && !stoppedForStall) setSlowIssue(reportVideoIssue(trace, playbackIssue('video-buffer', null, '视频缓冲较慢', 'video_stalled')))
-    }, 5000)
     const timer = window.setInterval(ready, 250)
     const unsubscribe = usePlayerStore.subscribe((state, previous) => {
       if (state.status !== previous.status || state.rate !== previous.rate) sync()
@@ -217,8 +230,7 @@ export const SyncedVideo = memo(function SyncedVideo({
   }, [src, videoUrl, retry, onReady, onFailed, diagnostic, codecs, legacyAvc, useLegacyAvc, track.source.bvid, track.source.cid])
   useEffect(() => {
     activeRef.current = active && !suspended
-    if (activeRef.current) syncRef.current(true)
-    else ref.current?.pause()
+    syncRef.current(true)
   }, [active, suspended])
   return (
     <>

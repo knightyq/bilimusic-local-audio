@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件 Blob 支持按用户授予的配额运行，并在超额时按最近使用顺序清理缓存对象。",
+  "detail": "宿主新增配额 grant（50/100/200/512 MiB 档位，默认 20 MiB）与宿主命令 plugin_blob_quota/plugin_blob_grant，插件无法自行扩容。写入超过配额时按 last_used_at 从旧到新回收 cache: true 的对象，非缓存对象永不自动删除；单对象超过配额返回 storage_full。调低配额时立即清理缓存。 关联 #156。"
+}

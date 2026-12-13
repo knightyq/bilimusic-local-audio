@@ -37,6 +37,7 @@ pub(super) const PERMISSIONS: &[&str] = &[
     "tasks.background",
     "extensions.provide",
     "extensions.call",
+    "storage.blob",
 ];
 
 const ALL_PLATFORMS: &[Platform] = &[

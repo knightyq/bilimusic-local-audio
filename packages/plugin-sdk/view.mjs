@@ -48,6 +48,11 @@ export function createViewClient(transport) {
         };
     }
     const client = {
+        savePosition: async (position, options) => {
+            if (!position || !Object.keys(position).length || !Object.entries(position).every(([key, n]) => ['scrollTop', 'index', 'tab'].includes(key) && Number.isInteger(n) && n >= 0 && n <= 100000000))
+                throw new PluginError('invalid_argument', 'Invalid page position');
+            await request('savePosition', [position], options);
+        },
         getContext: (options) => request('context', [], options),
         request: (action, payload = null, options) => {
             if (!eventName(action))
@@ -82,6 +87,7 @@ function current() {
     return client;
 }
 export const view = Object.freeze({
+    savePosition: (position, options) => current().savePosition(position, options),
     getContext: (options) => current().getContext(options),
     request: (action, payload, options) => current().request(action, payload, options),
     resolveArtwork: ((ref, options) => current().resolveArtwork(ref, options)),
@@ -161,6 +167,17 @@ export function createArtworkObserver({ root = null, rootMargin = '80px', client
     function release(url) {
         void client.releaseArtwork(url).catch(() => { });
     }
+    function replaceImage(entry, image, result) {
+        if (entry.image)
+            evict(entry);
+        entry.replacing = false;
+        entry.target.append(image);
+        entry.image = image;
+        entry.url = result.url;
+        // Older hosts omit the native memory charge. Keep their decoded surfaces bounded too.
+        const cost = result.cost ?? (result.width || 320) * (result.height || 320) * 4 + 64 * 1024;
+        remember(entry, cost);
+    }
     async function render(entry, controller) {
         const { signal } = controller;
         const active = () => !signal.aborted && entry.target.isConnected;
@@ -187,13 +204,9 @@ export function createArtworkObserver({ root = null, rootMargin = '80px', client
                 image.decoding = 'async';
                 const ready = await loadArtworkImage(image, result.url, signal);
                 if (ready && active()) {
-                    entry.target.append(image);
-                    entry.image = image;
-                    entry.url = heldUrl;
+                    // Keep the previous decoded pixels until a replacement is ready.
+                    replaceImage(entry, image, result);
                     heldUrl = undefined;
-                    // Older hosts omit the native memory charge. Keep their decoded surfaces bounded too.
-                    const cost = result.cost ?? (result.width || 320) * (result.height || 320) * 4 + 64 * 1024;
-                    remember(entry, cost);
                     return;
                 }
                 release(heldUrl);
@@ -208,8 +221,29 @@ export function createArtworkObserver({ root = null, rootMargin = '80px', client
                 release(heldUrl);
         }
     }
+    function visible(entry) {
+        const view = entry.target.ownerDocument.defaultView;
+        if (!view)
+            return true;
+        const bounds = root && 'getBoundingClientRect' in root ? root.getBoundingClientRect() : { top: 0, left: 0, right: view.innerWidth, bottom: view.innerHeight };
+        const rect = entry.target.getBoundingClientRect();
+        return rect.bottom > bounds.top && rect.right > bounds.left && rect.top < bounds.bottom && rect.left < bounds.right;
+    }
     function drain() {
-        for (const entry of queue) {
+        // IntersectionObserver includes the prefetch margin. Recheck actual bounds
+        // when a slot becomes available because the user may have scrolled meanwhile.
+        if (!queue.size || page.inFlight >= 3) {
+            if (queue.size)
+                page.waiting.add(drain);
+            else
+                page.waiting.delete(drain);
+            return;
+        }
+        const pending = [...queue];
+        for (const entry of pending)
+            entry.visible = visible(entry);
+        pending.sort((a, b) => Number(b.visible) - Number(a.visible));
+        for (const entry of pending) {
             // Match the native worst-case reservation for a local image of this size.
             const side = entry.size === 'preview' ? 640 : 512;
             const reserved = 2 * 768 * 1024 + side * side * 4;
@@ -239,10 +273,11 @@ export function createArtworkObserver({ root = null, rootMargin = '80px', client
             const entry = targets.get(target);
             if (!entry)
                 continue;
-            entry.visible = isIntersecting;
+            entry.withinMargin = isIntersecting;
+            entry.visible = isIntersecting && visible(entry);
             if (!isIntersecting)
                 cancel(entry);
-            else if (entry.image) {
+            else if (entry.image && !entry.replacing) {
                 page.retained.delete(entry);
                 page.retained.add(entry);
             }
@@ -261,9 +296,20 @@ export function createArtworkObserver({ root = null, rootMargin = '80px', client
         drain();
     }
     return {
-        observe(target, references, { size = 'thumbnail' } = {}) {
+        observe(target, references, { size = 'thumbnail', identity } = {}) {
+            const previous = targets.get(target);
+            if (identity && previous?.identity === identity) {
+                cancel(previous);
+                previous.references = references;
+                previous.size = size;
+                previous.replacing = true;
+                if (previous.withinMargin)
+                    queue.add(previous);
+                drain();
+                return;
+            }
             unobserve(target);
-            targets.set(target, { target, references, size });
+            targets.set(target, { target, references, size, identity });
             observer.observe(target);
         },
         unobserve,

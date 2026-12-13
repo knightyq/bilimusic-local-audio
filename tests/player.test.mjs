@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {build} from 'esbuild'
+import {entries, scenarios} from './fixtures/ui-plugin/content.mjs'
 
 const output = await build({
   stdin: {
@@ -145,6 +146,36 @@ test('a prepared local folder queue keeps the current playback and respects newe
   assert.deepEqual(store.getState().queue.map(track => track.id), [first.id, second.id])
 })
 
+test('same-video occurrences have separate playback sessions, pause preserves the queue and clear cancels outstanding resolution', async () => {
+  const {store, module, audio} = setup()
+  const gate = deferred()
+  const engine = module.entryPlayer
+  const entries = ['a', 'b', 'c'].map(id => ({sourceId: 'source', sourceEntryId: id, queueEntryId: id, bindingVersion: 0, status: 'pending', content: {sourceEntryId: id, title: id}}))
+  const controller = new AbortController()
+  const origin = {plugin: 'test.music', digest: 'a'.repeat(64), query: {directory: 'songs'}, listRevision: '1', orderDigest: 'b'.repeat(64)}
+  const source = {signal: controller.signal, origin, resolve: async item => (item.sourceEntryId === 'c' ? gate.promise : track('7'))}
+  engine.install({queueId: 'test', revision: 1, entries, sources: {source: origin}, managed: true}, '歌曲', 'source', source)
+  await engine.select('a')
+  const first = module.logicalPlaybackIdentity()
+  await store.getState().next()
+  assert.equal(engine.queue.current, 'b')
+  assert.notEqual(first, module.logicalPlaybackIdentity())
+  assert.equal(store.getState().queue.length, 2)
+  await store.getState().toggle()
+  assert.equal(store.getState().status, 'paused')
+  await store.getState().toggle()
+  assert.equal(engine.queue.current, 'b')
+  const plays = audio[0].plays
+  const pending = store.getState().next()
+  assert.equal(engine.queue.current, 'c')
+  store.getState().clearQueue()
+  gate.resolve(track('8'))
+  await pending
+  assert.equal(audio[0].plays, plays)
+  assert.equal(engine.queue, undefined)
+  assert.equal(store.getState().status, 'paused')
+})
+
 test('progress updates coalesce full queue serialization before storage, with immediate queue and exit flushes', t => {
   t.mock.timers.enable({apis: ['setTimeout']})
   const {store, listeners, storage} = setup()
@@ -227,6 +258,25 @@ test('reselecting the same creator queue rejects pending pages from its earlier 
   await store.getState().playFromList([first], first.id, source)
   assert.equal(module.appendCreatorQueuePage(expected, [], 2), false)
   assert.equal(store.getState().queueSource.creatorPage, 1)
+  listeners.pagehide()
+})
+
+test('desktop accepts one end per source and ignores a delayed end after the next source starts', async () => {
+  const {store, audio, listeners} = setup()
+  await store.getState().playFromList([track('1'), track('2'), track('3')], '1')
+  const player = audio[0]
+  player.ended = true
+  player.callbacks.ended()
+  player.callbacks.ended()
+  await new Promise(resolve => setImmediate(resolve))
+  player.ended = false
+  player.callbacks.ended()
+  assert.equal(store.getState().current.id, '2')
+  assert.equal(player.plays, 2)
+  player.ended = true
+  player.callbacks.ended()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(store.getState().current.id, '3')
   listeners.pagehide()
 })
 
@@ -348,6 +398,66 @@ test('restart restores queue, position and volume without autoplay', async () =>
   listeners.pagehide()
 })
 
+test('dock mute silences desktop output without losing the volume, and any volume change unmutes', () => {
+  const {store, audio} = setup()
+  store.getState().setVolume(0.4)
+  assert.equal(audio[0].volume, 0.4)
+
+  store.getState().toggleMute()
+  assert.equal(store.getState().muted, true)
+  assert.equal(store.getState().volume, 0.4)
+  assert.equal(audio[0].volume, 0)
+
+  store.getState().toggleMute()
+  assert.equal(store.getState().muted, false)
+  assert.equal(store.getState().volume, 0.4)
+  assert.equal(audio[0].volume, 0.4)
+
+  store.getState().toggleMute()
+  store.getState().setVolume(0.25)
+  assert.equal(store.getState().muted, false)
+  assert.equal(store.getState().volume, 0.25)
+  assert.equal(audio[0].volume, 0.25)
+})
+
+test('muting at zero volume restores the last audible volume', () => {
+  const {store, audio} = setup()
+  store.getState().setVolume(0.4)
+  store.getState().setVolume(0)
+  store.getState().toggleMute()
+  assert.equal(store.getState().muted, true)
+  assert.equal(store.getState().volume, 0)
+
+  store.getState().toggleMute()
+  assert.equal(store.getState().muted, false)
+  assert.equal(store.getState().volume, 0.4)
+  assert.equal(audio[0].volume, 0.4)
+})
+
+test('restart keeps the muted state and silences playback until unmuted', async () => {
+  const {store, audio} = setup({state: {current: track('1'), queue: [track('1')], progressSeconds: 0, durationSeconds: 120, volume: 0.25, muted: true}, version: 2})
+  assert.equal(store.getState().muted, true)
+  assert.equal(store.getState().lastAudibleVolume, 0.25)
+  await store.getState().toggle()
+  assert.equal(audio[0].volume, 0)
+
+  store.getState().toggleMute()
+  assert.equal(store.getState().muted, false)
+  assert.equal(audio[0].volume, 0.25)
+})
+
+test('muted state is persisted with the player snapshot', t => {
+  t.mock.timers.enable({apis: ['setTimeout']})
+  const {store, storage} = setup()
+  store.getState().setVolume(0.4)
+  store.getState().toggleMute()
+  t.mock.timers.tick(1000)
+  const saved = JSON.parse(storage.get('resonance-player-v1'))
+  assert.equal(saved.state.muted, true)
+  assert.equal(saved.state.volume, 0.4)
+  assert.equal(saved.state.lastAudibleVolume, 0.4)
+})
+
 test('a comment seek while audio is unloaded overrides the saved checkpoint only for the current track', async () => {
   const restore = {state: {current: track('1'), queue: [track('1')], progressSeconds: 12, durationSeconds: 120}, version: 0}
   const first = setup(restore)
@@ -383,7 +493,11 @@ test('fresh and legacy snapshots without a repeat preference default to list rep
 })
 
 test('explicitly persisted repeat modes keep their end-of-queue behavior', async () => {
-  for (const [repeatMode, nextId] of [['off', '2'], ['all', '1'], ['one', '2']]) {
+  for (const [repeatMode, nextId] of [
+    ['off', '2'],
+    ['all', '1'],
+    ['one', '2']
+  ]) {
     const {store, listeners} = setup({state: {current: track('2'), queue: [track('1'), track('2')], repeatMode}, version: 0})
     assert.equal(store.getState().repeatMode, repeatMode)
     await store.getState().next(true)
@@ -417,6 +531,22 @@ test('one playback mode control cycles mutually exclusive modes and persists the
   assert.equal(restored.store.getState().shuffled, true)
   assert.equal(restored.store.getState().repeatMode, 'all')
   restored.listeners.pagehide()
+})
+
+test('legacy playback projects repeated resolved tracks onto one position but retains other parts of the video', async () => {
+  const {store, listeners} = setup()
+  const rows = entries(100)
+  const tracks = rows.map(row => ({...track(row.trackId), source: row.source}))
+  await store.getState().playFromList(tracks, tracks[scenarios.startIndex].id)
+  const {queue, current} = store.getState()
+  assert.equal(current.id, tracks[36].id)
+  assert.equal(tracks[36].id, tracks[50].id)
+  assert.equal(queue.length, 99)
+  assert.deepEqual(
+    queue.map(item => item.id),
+    tracks.filter((_, index) => index !== 50).map(item => item.id)
+  )
+  listeners.pagehide()
 })
 
 test('clicking a list song replaces the queue and starts at its original index', async () => {
@@ -976,6 +1106,37 @@ test('automatic resume waits for metadata and initial seek before starting audio
   listeners.pagehide()
 })
 
+test('reopening the current desktop source holds the checkpoint through initial seek until an explicit seek to zero', async () => {
+  const {store, audio, module, listeners} = setup()
+  const current = track('1')
+  await store.getState().play(current, 35)
+  await store.getState().toggle()
+  const element = audio[0]
+  element.readyState = 0
+  element.currentTime = 0
+  const positions = []
+  const stopObserving = store.subscribe(state => positions.push(state.progressSeconds))
+  const reopening = store.getState().play(current, 35, true)
+  await new Promise(setImmediate)
+  element.callbacks.timeupdate()
+  assert.equal(module.playbackClock(), 35)
+  element.readyState = 1
+  element.seeking = true
+  element.callbacks.loadedmetadata()
+  await new Promise(setImmediate)
+  assert.equal(element.currentTime, 35)
+  assert.ok(positions.length > 0 && positions.every(position => position === 35))
+  store.getState().seek(0)
+  element.seeking = false
+  element.callbacks.seeked()
+  await reopening
+  assert.equal(module.playbackClock(), 0)
+  await module.prepareForApplicationUpdate()
+  assert.equal(testApi.writes.at(-1).seconds, 0)
+  stopObserving()
+  listeners.pagehide()
+})
+
 test('pausing during metadata preparation cancels the pending automatic start', async () => {
   const {store, audio, listeners} = setup()
   testApi.readyState = 0
@@ -989,6 +1150,40 @@ test('pausing during metadata preparation cancels the pending automatic start', 
   assert.equal(audio[0].plays, 0)
   assert.equal(store.getState().status, 'paused')
   listeners.pagehide()
+})
+
+test('a rejected desktop play and a late pause preserve the media error and retry with a fresh source', async () => {
+  for (const resume of [false, true]) {
+    const {store, audio, listeners} = setup()
+    const current = track('1')
+    const refreshes = []
+    testApi.plan = async (_track, refresh) => {
+      refreshes.push(refresh)
+      return {url: 'local://1'}
+    }
+    if (resume) {
+      await store.getState().play(current)
+      await store.getState().toggle()
+    }
+    const play = Audio.prototype.play
+    Audio.prototype.play = async function () {
+      this.error = {code: 4}
+      this.callbacks.error()
+      throw new DOMException('No supported source', 'NotSupportedError')
+    }
+    if (resume) await store.getState().toggle()
+    else await store.getState().play(current)
+    assert.equal(store.getState().error?.code, 'html_media:4')
+    audio[0].callbacks.pause()
+    assert.equal(store.getState().status, 'error')
+    Audio.prototype.play = play
+    audio[0].error = null
+    await store.getState().toggle()
+    assert.deepEqual(refreshes, [false, true])
+    assert.equal(store.getState().status, 'playing')
+    assert.equal(store.getState().error, null)
+    listeners.pagehide()
+  }
 })
 
 test('retrying automatic source resolution retains the duration policy', async () => {

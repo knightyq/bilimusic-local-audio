@@ -189,8 +189,6 @@
  :root[data-layout="mobile"] .lyrics-scroll .lyric-line-body { transform-origin:left center; }
  :root[data-layout="mobile"] .lyric-interlude { justify-content:flex-start;padding-left:2px;transform-origin:left center; }
 }
-:root[data-layout="mobile"] :is(.dialog-backdrop,.lyric-chooser-backdrop,.playlist-import-backdrop) { top:var(--visible-top,0px);bottom:auto;height:var(--visible-height,100dvh); }
-:root[data-layout="mobile"] :is(.collection-dialog:not(.dialog-scroll-panel),.lyric-chooser,.playlist-import-dialog,.playlist-create-dialog) { max-height:100%;overflow-y:auto;overscroll-behavior:contain; }
 .word-lyric { white-space:pre-wrap; }
 /* Universal fallback (incl. Chromium WebView 66 on car head units without color-mix). */
 .lyric-word {

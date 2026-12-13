@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home screen widgets sit on the launcher wallpaper, so they carry a light scrim. -->
+    <color name="widget_card_bg">#8AFFFFFF</color>
+    <color name="widget_cover_bg">#1F10212B</color>
+    <color name="widget_text">#FF0E1A22</color>
+    <color name="widget_subtitle">#FF55656F</color>
+    <color name="widget_icon">#FF0E1A22</color>
+    <color name="widget_heart">#FFE23D3D</color>
+    <color name="widget_progress">#FF0E1A22</color>
+    <color name="widget_progress_track">#3310212B</color>
+    <color name="widget_ripple">#2410212B</color>
+</resources>

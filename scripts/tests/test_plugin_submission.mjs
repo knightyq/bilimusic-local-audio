@@ -4,7 +4,7 @@ import {cp, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {test} from 'node:test'
-import {buildPluginArchive} from '../../packages/plugin-tools/archive.mjs'
+import {buildPluginArchive} from '../../packages/plugin-tools/dist/archive.js'
 import {permissionDiff, scanArchive, scanSubmission, submissionReport} from '../plugins/scan-submission.mjs'
 
 const json = value => JSON.stringify(value, null, 2)

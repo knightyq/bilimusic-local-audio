@@ -1,13 +1,15 @@
 import {spawnSync} from 'node:child_process'
-import {existsSync, readdirSync} from 'node:fs'
+import {existsSync, readFileSync, readdirSync} from 'node:fs'
+import {androidFixBuildNumber} from './mobile-version.mjs'
 import {createRequire} from 'node:module'
 import {join} from 'node:path'
 
 const require = createRequire(import.meta.url)
-const build = process.env.BILIMUSIC_BUILD_NUMBER ?? process.env.TAURI_BILIMUSIC_BUILD_NUMBER ?? '1'
+const args = process.argv.slice(2)
+const androidFix = args[0] === 'android' && JSON.parse(readFileSync(new URL('../src-tauri/tauri.android.conf.json', import.meta.url), 'utf8')).identifier === 'app.bilimusic.fix'
+const build = process.env.BILIMUSIC_BUILD_NUMBER ?? process.env.TAURI_BILIMUSIC_BUILD_NUMBER ?? (androidFix ? String(androidFixBuildNumber()) : '1')
 // Tauri forwards TAURI-prefixed variables to the Rust compiler launched by Xcode and Gradle.
 const env = {...process.env, TAURI_BILIMUSIC_BUILD_NUMBER: build}
-const args = process.argv.slice(2)
 
 if (['android', 'ios'].includes(args[0]) && ['build', 'dev', 'android-studio-script', 'xcode-script'].includes(args[1])) {
   const bindgen = (target, clangTarget, sysroot) => {

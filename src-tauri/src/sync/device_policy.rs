@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 pub const DORMANT_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Device {
     pub id: String,
@@ -17,6 +18,8 @@ pub struct Device {
     pub sources: BTreeMap<String, String>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "DeviceStatus"))]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
     Ready,

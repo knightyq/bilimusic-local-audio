@@ -32,6 +32,11 @@ export default class EntryAbility extends RustAbility {
     this.pages.setWindow(win.getUIContext());
   }
 
+  onMemoryLevel(level: AbilityConstant.MemoryLevel): void {
+    native.bilimusicOhosMemoryPressure();
+    super.onMemoryLevel(level);
+  }
+
   async onDestroy(): Promise<void> {
     WebHost.configureBackNavigation("");
     try { this.pages.close(); await this.player?.destroy(); }

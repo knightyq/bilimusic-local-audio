@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import test from 'node:test'
 import {build} from 'esbuild'
+import {QueryClient} from '@tanstack/react-query'
 
 const output = await build({
   stdin: {
@@ -18,8 +19,8 @@ const output = await build({
       name: 'subtitle-preference-fixture',
       setup(builder) {
         const modules = {
-          react: 'export const useState=initial=>fixture.state(initial);export const useEffect=effect=>fixture.effects.push(effect);export const useMemo=fn=>fn();',
-          'react-query': 'export const useQuery=options=>fixture.query(options);export const useQueryClient=()=>({});',
+          react: 'export const useSyncExternalStore=(_,read)=>read();export const useState=initial=>fixture.state(initial);export const useEffect=effect=>fixture.effects.push(effect);export const useMemo=fn=>fn();',
+          'react-query': 'export const useQuery=options=>fixture.query(options);export const useQueryClient=()=>fixture.client;',
           playerStore: 'export const usePlayerStore=selector=>selector(usePlayerStore.getState());usePlayerStore.getState=()=>({current:fixture.track,durationSeconds:180,progressSeconds:1});',
           desktopApi: 'export const inDesktopShell=true;export const getStoredLyrics=(...args)=>fixture.invoke("lyrics",args);export const commandErrorMessage=String;',
           mediaSources: 'export const getSubtitles=(...args)=>fixture.invoke("choices",args);export const getSubtitleLines=(...args)=>fixture.invoke("lines",args);',
@@ -34,6 +35,9 @@ const output = await build({
 })
 const module = {exports: {}}
 new Function('require', 'module', 'exports', 'fixture', output.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports, {
+  get client() {
+    return context.client
+  },
   get effects() {
     return context.effects
   },
@@ -73,7 +77,7 @@ const track = cid => ({id: `bilibili:BVsubtitle:${cid}`, source: {provider: 'bil
 const matched = {rawText: '[00:00.00]匹配歌词', parsedJson: '[{"timeMs":0,"text":"匹配歌词"}]'}
 let context
 
-function mount() {
+function mount(testContext) {
   const storage = new Map()
   const session = new Map()
   const mockStorage = target => ({
@@ -89,11 +93,40 @@ function mount() {
     context.cursor = 0
     context.requested = []
     SubtitleController()
-    for (const effect of context.effects.splice(0)) effect()?.()
+    for (const effect of context.effects.splice(0)) {
+      const cleanup = effect()
+      if (cleanup && testContext) testContext.after(cleanup)
+      else cleanup?.()
+    }
     return useSubtitleState.getState()
   }
   return {storage, session, render}
 }
+
+test('a background match for A survives switching to B and back, even if an old read finishes late', async t => {
+  const {render} = mount(t)
+  const client = new QueryClient({defaultOptions: {queries: {staleTime: 30_000}}})
+  context.client = client
+  context.track = track(2)
+  render()
+  const key = (cid, session = 0) => ['subtitle-stored-lyrics', {accountSession: session}, track(cid).id]
+  const previous = {...matched, trackId: track(1).id}
+  const replacement = {...previous, provider: 'qq', rawText: '[00:00.00]新歌词', parsedJson: '[{"timeMs":0,"text":"新歌词"}]'}
+  client.setQueryData(key(1), previous)
+  client.setQueryData(key(2), {...matched, trackId: track(2).id})
+  client.setQueryData(key(1, 1), previous)
+  const late = Promise.withResolvers()
+  const reading = client.prefetchQuery({queryKey: key(1), staleTime: 0, queryFn: () => late.promise})
+  const notify = detail => window.dispatchEvent(new CustomEvent('bilimusic-lyrics-updated', {detail}))
+  notify(replacement)
+  notify({...replacement, trackId: track(3).id})
+  late.resolve(previous)
+  await reading
+  assert.deepEqual(await client.fetchQuery({queryKey: key(1), queryFn: async () => replacement}), replacement)
+  assert.equal(client.getQueryData(key(2)).trackId, track(2).id)
+  assert.deepEqual(client.getQueryData(key(1, 1)), previous)
+  assert.equal(client.getQueryState(key(3)), undefined)
+})
 
 test('saving matched lyrics clears only the song override, and the next song can still load captions', () => {
   const {storage, session, render} = mount()

@@ -66,3 +66,37 @@ node scripts/plugins/native-acceptance/runner.mjs
 ## 鸿蒙原生插件页面复验
 
 本机 DevEco Studio 及项目锁定的鸿蒙依赖就绪后，启动 HarmonyOS ARM64 专用模拟器。用 `hdc list targets` 读取本机的模拟器地址，再运行 `node scripts/plugins/native-acceptance/harmony-runner.mjs <本机模拟器地址>`。夹具使用独立应用标识和临时签名目录，验证安装、按需激活、原生触控、缩放、隔离和停用。运行结束后移除测试应用。报告与截图位于 `artifacts/plugin-framework-optimization/acceptance-fixes/harmony-emulator-*/`。
+
+## 网易云只读账号路由
+
+2026-12-13，在 macOS 用独立的官方登录窗口临时扫码验证 [#140](https://github.com/licpp/BiliMusic-Desktop/issues/140)。测试程序复用宿主的登录、账号读取和响应过滤代码，使用无痕 WebView 和内存数据库。每条路由串行读取一次，间隔 1.8 秒，未重试。以下仅列状态和投影后的字段名，不保存账号标识、凭据、资源 ID 或响应样本。
+
+17 条路由均返回业务成功，16 条得到可供插件使用的字段。表中省略共同前缀 `netease.`。
+
+| 路由 | 实测可见字段举例 |
+| --- | --- |
+| `account-profile` | `profile.userId`、`profile.nickname`、`profile.avatarUrl` |
+| `cloud-songs` | `count`、`hasMore`、`data[].songId`、`songName`、`artist`、`album`、`simpleSong.id`、`simpleSong.name`、`simpleSong.dt`、`simpleSong.al.picUrl` |
+| `user-playlists` | `more`、`playlist[].id`、`name`、`coverImgUrl`、`trackCount`、`subscribed` |
+| `liked-songs` | `ids[]` |
+| `sub-artists` | `count`、`hasMore`、`data[].id`、`name`、`picUrl`、`albumSize` |
+| `sub-albums` | `count`、`hasMore`、`data[].id`、`name`、`artists[].name`、`size` |
+| `playlist-detail` | `playlist.trackIds[].id`、`playlist.tracks[].id`、`name`、`ar[].name`、`al.name` |
+| `song-detail` | `songs[].id`、`name`、`dt`、`ar[].name`、`al.name`、`al.picUrl` |
+| `album-detail` | `album.id`、`album.name`、`album.artists[].name`、`songs[].id`、`songs[].name` |
+| `artist-songs` | `total`、`more`、`songs[].id`、`name`、`duration`、`artists[].name`、`album.picUrl` |
+| `daily-songs` | `data.dailySongs[].id`、`name`、`dt`、`ar[].name`、`al.picUrl` |
+| `daily-playlists` | `recommend[].id`、`name`、`picUrl`、`trackCount`、`playcount` |
+| `personal-fm` | `data[].id`、`name`、`duration`、`artists[].name`、`album.picUrl` |
+| `similar-songs` | `songs[].id`、`name`、`duration`、`artists[].name`、`album.picUrl` |
+| `toplist` | `list[].id`、`name`、`trackCount`、`updateFrequency`、`updateTime` |
+| `search` 单曲 | `result.songCount`、`result.songs[].id`、`name`、`ar[].name`、`al.picUrl` |
+
+听歌排行 `recent-songs` 周榜返回了可投影的结构，未见有效条目字段。非空周榜、总榜和搜索的专辑、歌手、歌单三类结果仅通过本地模拟。分页读取采用小样本，未实测大批量上限。实际云盘响应的内层歌手和专辑名可能缺失，来源记录按声明回退到外层元数据，已补空数组、空白名称和内层有效时优先使用的回归。
+
+本地复验命令无需登录。真实联网测试保持跳过。
+
+```sh
+node scripts/rust-test.mjs -- infrastructure::plugins::service:: account_routes infrastructure::providers::netease::
+node --test tests/extension-application-services.test.mjs tests/extension-player-enrichment.test.mjs tests/plugin-permission-consent.test.mjs
+```

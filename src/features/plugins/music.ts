@@ -1,3 +1,7 @@
+import {playbackIndex} from '../player/queueJournal'
+import {queueToken, trackOccurrence} from '../../domain/playbackQueue'
+import {visibleRows} from '../player/entryPlayer'
+import {MUSIC_LIMITS} from '../../../packages/plugin-sdk/contract.mjs'
 import {adoptSeasonQueue, logicalPlaybackIdentity, playbackIntent, playbackRates, seasonPlaybackQueue, updatePlaybackQueue, usePlayerStore} from '../player/playerStore'
 import {getVideoParts, loadRecognitionUploaderAffinities, searchLyrics, searchMetadataCatalog} from '../../services/desktopApi'
 import {isUnavailableBiliVideo} from '../../services/biliRequestStatus'
@@ -7,6 +11,9 @@ import {candidateLines} from '../../domain/lrc'
 import {applyEnrichment, issueEnrichment, resolveEnrichment} from './externalEvidence'
 import {toTrack} from '../../services/collectionTrack'
 import {getSeason, seasonTracks} from '../../services/mediaSources'
+import {resolveChapters} from '../../domain/playbackChapters'
+import {showingOriginal, sourceKey} from '../../services/chapterSource'
+import {accountEpoch} from '../../services/accountScope'
 import {listOfficialChapters, readSavedChapters, writeSavedChapters, type SavedChapter, type SavedChapterSnapshot} from '../../services/playbackChapters'
 import {withTrackTitle} from '../../domain/sourceTitle'
 import type {Track} from '../../domain/track'
@@ -81,7 +88,7 @@ function song(raw: unknown): SongOrigin {
   const data = record(raw)
   return {
     title: string(data.title),
-    artists: list(data.artists, 24).map(item => string(item, 200)),
+    artists: list(data.artists, MUSIC_LIMITS.artists).map(item => string(item, 200)),
     album: data.album ? string(data.album) : undefined,
     durationMs: data.durationMs === undefined ? undefined : integer(data.durationMs, 1)
   }
@@ -92,8 +99,30 @@ export function lyricLine(value: LyricLine) {
 }
 
 export function queueRevision() {
-  const queue = usePlayerStore.getState().queue
-  return JSON.stringify(queue.map(track => track.id))
+  return queueToken(playbackIndex.read(usePlayerStore.getState()))
+}
+
+export async function materialize(session: PluginSession, input: import('./sourceQueue').Candidate, signal: AbortSignal) {
+  session.check()
+  if (signal.aborted) return
+  if (input.kind === 'track') return session.read<Track>('track', input.track)
+  session.allow('catalog.search', 'kinds', 'video')
+  session.allow('catalog.search', 'providers', 'bilibili')
+  if (input.kind === 'source') {
+    const {bvid, cid, page} = videoReference(input.source)
+    const detail = await getVideoParts(bvid)
+    session.check()
+    if (signal.aborted) return
+    const part = detail.parts.find(p => (cid ? p.cid === cid : !page || p.page === page))
+    return part ? toTrack(detail, part) : undefined
+  }
+  const uploaderAffinities = await loadRecognitionUploaderAffinities()
+  session.check()
+  if (signal.aborted) return
+  const {title, artists, album, durationMs} = input
+  const choices = await findImportCandidates({sourceId: title, title, artists, album, durationSeconds: durationMs === undefined ? undefined : durationMs / 1000}, signal, undefined, {uploaderAffinities})
+  session.check()
+  return signal.aborted ? undefined : choices[0]?.track
 }
 
 function playbackMode() {
@@ -117,8 +146,18 @@ export function playerSnapshot(session: PluginSession) {
 
 function queueStatus(session: PluginSession, call: Call) {
   const state = usePlayerStore.getState()
-  const rows = state.queue.map(item => ({entryId: session.handle('queueTrack', item.id, item.id), track: trackInfo(session, item), isCurrent: state.current?.id === item.id}))
-  return page(rows, call.args[0], session.handle('queueRevision', queueRevision(), queueRevision()))
+  const revision = queueRevision()
+  if (state.occurrences) {
+    const current = state.occurrences.current
+    const slice = page(
+      visibleRows(state.occurrences).filter(row => row.track),
+      call.args[0],
+      session.handle('queueRevision', revision, revision)
+    )
+    return {...slice, items: slice.items.map(row => ({entryId: session.handle('queueTrack', row.queueEntryId, row.queueEntryId), track: trackInfo(session, row.track!), isCurrent: row.queueEntryId === current}))}
+  }
+  const window = page(state.queue, call.args[0], session.handle('queueRevision', revision, revision))
+  return {...window, items: window.items.map(item => ({entryId: session.handle('queueTrack', item.id, item.id), track: trackInfo(session, item), isCurrent: state.current?.id === item.id}))}
 }
 
 function checkChapterDraft(draft: ChapterDraft) {
@@ -137,8 +176,9 @@ async function chapters(session: PluginSession, call: Call) {
   session.check()
   const draft = {track, identity, base, durationMs}
   checkChapterDraft(draft)
+  const {items, origin} = resolveChapters(official, base.chapters ?? [], durationMs / 1000, showingOriginal(sourceKey(accountEpoch(), identity, base.revision)))
   const editToken = !official.length && durationMs > 0 && session.grants.some(grant => grant.name === 'chapters.write') ? session.viewHandle(call, 'chapterDraft', draft) : undefined
-  return {track: trackInfo(session, track), origin: official.length ? 'official' : base.chapters?.length ? 'custom' : 'none', entries: (official.length ? official : (base.chapters ?? [])).map(({startMs, title}) => ({startMs, title})), editToken, limits: {durationMs, maxCount: 200, maxTitleLength: 160}}
+  return {track: trackInfo(session, track), origin: origin === 'comment' ? 'custom' : (origin ?? 'none'), entries: items.map(({startMs, title}) => ({startMs, title})), editToken, limits: {durationMs, maxCount: 200, maxTitleLength: 160}}
 }
 
 async function saveChapters(session: PluginSession, call: Call) {
@@ -171,7 +211,7 @@ async function enrichPlayerTracks(session: PluginSession, call: Call, tracks: Tr
   tracks.forEach((track, index) => {
     if (!indexes.has(track.id)) indexes.set(track.id, index)
   })
-  const actions = list(enrich).map(raw => {
+  const actions = list(enrich, MUSIC_LIMITS.tracks).map(raw => {
     const item = record(raw)
     const track = session.read<Track>('track', item.track)
     const index = indexes.get(track.id)
@@ -198,7 +238,7 @@ async function playAction(session: PluginSession, call: Call) {
   if (grantedActions && !list(record(grantedActions).actions).includes(kind)) failure('permission_denied', '未授权此播放动作')
   switch (kind) {
     case 'play': {
-      const tracks = list(action.tracks).map(ref => session.read<Track>('track', ref))
+      const tracks = list(action.tracks, MUSIC_LIMITS.tracks).map(ref => session.read<Track>('track', ref))
       const start = action.startAt === undefined ? 0 : integer(action.startAt, 0, tracks.length - 1)
       if (!tracks[start]) failure('invalid_argument', '请选择播放曲目')
       const summary = action.collection ? session.read<Season['summary']>('collection', action.collection) : undefined
@@ -276,13 +316,17 @@ async function editQueue(session: PluginSession, call: Call, workspaceNext = fal
   const state = usePlayerStore.getState()
   switch (edit.kind) {
     case 'add': {
-      const tracks = list(edit.tracks).map(ref => session.read<Track>('track', ref))
+      const tracks = list(edit.tracks, MUSIC_LIMITS.tracks).map(ref => session.read<Track>('track', ref))
       if (edit.enrich !== undefined) {
         await enrichPlayerTracks(session, call, tracks, edit.enrich, checkQueue)
         checkQueue()
       }
       if (workspaceNext) {
         state.playNext(tracks)
+        break
+      }
+      if (state.occurrences) {
+        state.editOccurrences({kind: 'insert', rows: tracks.map(track => trackOccurrence(track)), where: edit.where === 'next' || edit.where === 'last' || edit.where === undefined ? (edit.where ?? 'last') : integer(edit.where)})
         break
       }
       const before = new Set(state.queue.map(track => track.id))
@@ -300,16 +344,22 @@ async function editQueue(session: PluginSession, call: Call, workspaceNext = fal
       break
     }
     case 'remove':
-      state.removeQueueRows(list(edit.entryIds).map(ref => session.read<string>('queueTrack', ref)))
+      state.removeQueueRows(list(edit.entryIds, MUSIC_LIMITS.tracks).map(ref => session.read<string>('queueTrack', ref)))
       break
     case 'reorder': {
-      const entries = list(edit.entryIds).map(ref => session.read<string>('queueTrack', ref))
+      const entries = list(edit.entryIds, MUSIC_LIMITS.reorder).map(ref => session.read<string>('queueTrack', ref))
+      if (state.occurrences) {
+        if (state.occurrences.entries.some(row => row.hidden || !row.track)) failure('conflict', '队列包含未显示的条目')
+        state.editOccurrences({kind: 'order', ids: entries})
+        break
+      }
       const current = state.queue.map(track => track.id)
-      if (new Set(entries).size !== current.length || entries.length !== current.length || entries.some(entry => !current.includes(entry))) failure('invalid_argument', '队列条目不完整')
+      const tracks = new Map(state.queue.map(track => [track.id, track]))
+      if (entries.length !== current.length || new Set(entries).size !== current.length || entries.some(entry => !tracks.has(entry))) failure('invalid_argument', '队列条目不完整')
       if (
         !updatePlaybackQueue(
           current,
-          entries.map(id => state.queue.find(track => track.id === id)!)
+          entries.map(id => tracks.get(id)!)
         )
       )
         failure('conflict', '队列已更新')

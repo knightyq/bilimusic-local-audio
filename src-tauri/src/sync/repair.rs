@@ -6,6 +6,7 @@ use std::{fs::OpenOptions, io::Write, path::Path};
 use tauri::State;
 
 #[derive(Clone, Copy, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 enum Kind {
     Favorite,
@@ -14,6 +15,8 @@ enum Kind {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "SyncRepairEntry"))]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     kind: Kind,
@@ -22,6 +25,8 @@ pub struct Entry {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "SyncRepairPreview"))]
 #[serde(rename_all = "camelCase")]
 pub struct Preview {
     revision: String,
@@ -149,6 +154,7 @@ fn archive(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn sync_archive_invalid_track_references(
     database: State<'_, Database>,
     sync: State<'_, SyncState>,

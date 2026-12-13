@@ -6,20 +6,14 @@ BiliMusic 0.5.0 起提供跨端可执行插件平台。主题、交互页面、�
 
 [官网插件市场](https://bilimusic.cn/plugins) · [开发者指南](plugin-platform/DEVELOPER.md) · [SDK 接口契约](plugin-platform/SDK.md) · [包格式与分发](plugin-platform/PACKAGE.md)
 
+0.6.0 开发版支持直接提供歌曲目录、使用宿主控件的标准页和自定义网页。三种入口可共享同一套数据与列表播放能力。见[页面与内容入口](plugin-platform/DEVELOPER.md#页面与内容入口)及[官网示例](https://bilimusic.cn/plugins#examples)。
+
 ## 创建和提交新插件
 
-在独立目录安装官方 SDK 与 CLI，创建项目后启动本机热重载。
+常规和复杂插件首选官方推荐的 Vite 适配器 `@bilimusic/vite-bmplugin`，尤其是 TypeScript 项目和带自定义页面的插件。纯声明主题、图标包和轻量脚本可用零配置 CLI `bilimusic-plugin`。 [源码上手与 CLI 调试](plugin-platform/DEVELOPER.md#选择开发工具)
 
-```sh
-npm install @bilimusic/plugin-sdk @bilimusic/plugin-tools
-npx bilimusic-plugin init my-plugin --id author.my-plugin --min-app-version 0.5.0
-npx bilimusic-plugin dev my-plugin
-```
-
-构建器使用 esbuild，原生支持 `.ts`、`.tsx`、`.jsx`、`.js` 和 npm 依赖。清单中的脚本路径仍填写包内生成的 `.js` 文件。用 `bilimusic-plugin validate`、`test` 和 `build` 校验、测试和打包。
-
-1. 在插件源码仓库发布 GitHub Release，把 `.bmplugin` 上传为公开资产。
-2. 使用已登录的 GitHub CLI 执行 `npx @bilimusic/plugin-tools publish ./my-plugin --release-url <资产HTTPS地址>`。工具校验两次构建的摘要及远端包，向收录仓提交纯 JSON 元数据 PR。可用 `--dry-run` 离线预览，或加 `--registry-dir <收录仓本机路径>` 预览合并后的完整历史。
+1. 构建并测试插件，在源码仓库发布 GitHub Release，显式上传公开的 `.bmplugin` 资产。
+2. 使用已登录的 GitHub CLI，按构建工具选择投稿命令。Vite 使用已构建的包，官方 CLI 会执行自己的两次确定性构建。 [投稿命令与离线预览](plugin-platform/DEVELOPER.md#投稿流程)
 3. 收录仓 CI 核对包和历史，按首次投稿、扩权或常规更新分级，并在 PR 中更新体检报告。首次投稿和扩权由维护者人工复核。请在 PR 补齐源码提交、依赖锁、权限用途和已验证的平台。
 4. 维护者签发 v4 目录，将审核通过的包与目录同步至官网和 Gitee。作者继续在自己的 Release 中维护公开资产。
 

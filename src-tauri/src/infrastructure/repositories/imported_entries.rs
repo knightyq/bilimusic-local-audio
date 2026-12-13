@@ -13,6 +13,7 @@ pub fn init(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(include_str!("../../../migrations/0010_import_entries.sql"))
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Song {
     pub source_id: String,
@@ -92,6 +93,8 @@ pub struct Value {
     pub legacy: bool,
 }
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "ImportedEntry"))]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     pub entry_id: String,
@@ -107,12 +110,14 @@ pub struct Entry {
     pub message: Option<String>,
 }
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SeedRow {
     pub order: usize,
     pub song: Song,
 }
 #[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Change {
     pub entry_id: String,

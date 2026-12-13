@@ -4,6 +4,7 @@ use serde_json::Value;
 
 pub use crate::domain::source_title::SeasonSummary;
 #[derive(Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Season {
     pub summary: SeasonSummary,
@@ -12,6 +13,7 @@ pub struct Season {
     pub sections: Vec<SeasonSection>,
 }
 #[derive(Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonSection {
     pub id: String,
@@ -19,6 +21,7 @@ pub struct SeasonSection {
     pub bvids: Vec<String>,
 }
 #[derive(Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SeasonTrack {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,6 +38,7 @@ pub struct SeasonTrack {
     pub parts: Option<Vec<VideoPart>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleChoice {
     pub language: String,
@@ -43,6 +47,7 @@ pub struct SubtitleChoice {
     pub ai: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SubtitleLine {
     pub time_ms: u64,
@@ -50,6 +55,7 @@ pub struct SubtitleLine {
     pub text: String,
 }
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct VideoChapter {
     pub start_ms: u64,
@@ -57,6 +63,7 @@ pub struct VideoChapter {
     pub title: String,
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QualityOption {
     pub id: u32,
@@ -65,12 +72,14 @@ pub struct QualityOption {
     pub audio_quality: Option<AudioQuality>,
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct AudioQuality {
     pub lossless: bool,
     pub bitrate: u64,
 }
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MediaOptions {
     pub audio: Vec<QualityOption>,
@@ -423,6 +432,7 @@ pub(crate) fn subtitle_language_key(language: &str) -> String {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct VideoDescription {
     pub bvid: String,

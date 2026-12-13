@@ -3,18 +3,38 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::{collections::HashSet, time::Duration};
 pub const DOWNLOAD_PAGE: &str = "https://bilimusic.cn/#download";
-pub const RELEASE_NOTES_PAGE: &str = "https://github.com/licpp/BiliMusic-Desktop/releases";
-pub const RELEASE_ENDPOINTS: [&str; 3] = [
-    "https://bilimusic.cn/api/v1/releases",
-    "https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/releases.json",
-    "https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/releases.json",
-];
-#[cfg(all(desktop, not(target_env = "ohos")))]
-pub const UPDATER_ENDPOINTS: [&str; 3] = [
-    "https://bilimusic.cn/api/v1/updater",
-    "https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/updater.json",
-    "https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/updater.json",
-];
+pub const RELEASE_NOTES_PAGE: &str = "https://bilimusic.cn/#changelog";
+const UPDATE_API: &str = "https://bilimusic.cn/api/v1/updates/";
+pub(super) mod fix_releases;
+
+pub fn is_fix_edition(identifier: &str) -> bool {
+    identifier == "app.bilimusic.fix"
+}
+
+pub fn download_page(identifier: &str) -> &'static str {
+    if is_fix_edition(identifier) {
+        fix_releases::RELEASES_PAGE
+    } else {
+        DOWNLOAD_PAGE
+    }
+}
+
+pub fn release_notes_page(identifier: &str) -> &'static str {
+    if is_fix_edition(identifier) {
+        fix_releases::RELEASES_PAGE
+    } else {
+        RELEASE_NOTES_PAGE
+    }
+}
+
+pub fn endpoint(platform: Option<&str>, kind: &str) -> String {
+    format!(
+        "https://bilimusic.cn/api/v1/{kind}?platform={}&version={}&build={}",
+        platform.unwrap_or("unknown"),
+        env!("CARGO_PKG_VERSION"),
+        current_build()
+    )
+}
 const MAX_MANIFEST_BYTES: usize = 128 * 1024;
 pub const MAX_PACKAGE_BYTES: u64 = 256 * 1024 * 1024;
 #[derive(Deserialize)]
@@ -46,6 +66,7 @@ pub struct Channel {
     pub url: Option<String>,
 }
 #[derive(Clone, Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateRelease {
     pub version: String,
@@ -76,12 +97,7 @@ pub struct DownloadPackage {
     pub channels: Vec<Channel>,
 }
 pub fn allowed_download(url: &str) -> bool {
-    [
-        "https://github.com/licpp/BiliMusic-Desktop/releases/download/",
-        "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/",
-    ]
-    .iter()
-    .any(|prefix| url.starts_with(prefix))
+    url.starts_with(UPDATE_API)
         && url::Url::parse(url).is_ok_and(|u| {
             u.as_str() == url
                 && !url.contains('\\')
@@ -252,7 +268,7 @@ fn parse_selection(
         if !valid {
             return None;
         }
-        let channels = p
+        let mut channels: Vec<_> = p
             .channels
             .into_iter()
             .filter(|c| {
@@ -261,6 +277,7 @@ fn parse_selection(
                     .is_some_and(|u| allowed_download(u) && u.ends_with(&format!("/{file}")))
             })
             .collect();
+        channels.truncate(4);
         Some(DownloadPackage {
             version,
             build,
@@ -287,24 +304,20 @@ pub async fn fetch_selection(
         .user_agent("BiliMusic update check")
         .build()
         .map_err(|_| "无法初始化更新检查")?;
-    for endpoint in RELEASE_ENDPOINTS {
-        let attempt = async {
-            let mut response = client.get(endpoint).send().await?.error_for_status()?;
-            let mut bytes = Vec::new();
-            while let Some(chunk) = response.chunk().await? {
-                if bytes.len() + chunk.len() > MAX_MANIFEST_BYTES {
-                    return Ok(None);
-                }
-                bytes.extend_from_slice(&chunk)
-            }
-            Ok::<_, reqwest::Error>(parse_selection(&bytes, platform).ok())
+    let mut response = client
+        .get(endpoint(platform, "releases"))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|_| "无法获取更新信息，请稍后重试")?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "更新信息读取失败")? {
+        if bytes.len() + chunk.len() > MAX_MANIFEST_BYTES {
+            return Err("更新信息过大".into());
         }
-        .await;
-        if let Ok(Some(selected)) = attempt {
-            return Ok(selected);
-        }
+        bytes.extend_from_slice(&chunk);
     }
-    Err("无法获取更新信息，官网或镜像暂不可用，请稍后重试".into())
+    parse_selection(&bytes, platform)
 }
 
 pub fn installed_platform(large: bool) -> Option<&'static str> {
@@ -361,7 +374,6 @@ pub fn desktop_matches_catalog(
     }
 }
 
-#[cfg(any(test, target_os = "android"))]
 pub fn android_version_code(version: &str, build: u32) -> Option<u64> {
     if !(1..=50).contains(&build) {
         return None;
@@ -380,6 +392,24 @@ pub fn android_version_code(version: &str, build: u32) -> Option<u64> {
 mod tests {
     use super::*;
     #[test]
+    fn update_routes_use_installed_version_and_only_official_urls() {
+        let route = endpoint(Some("android-large"), "releases");
+        assert_eq!(
+            route,
+            format!(
+                "https://bilimusic.cn/api/v1/releases?platform=android-large&version={}&build={}",
+                env!("CARGO_PKG_VERSION"),
+                current_build()
+            )
+        );
+        assert!(allowed_download(&format!(
+            "{UPDATE_API}android-large/0.6.1/1/releases/abc/0/a.apk"
+        )));
+        assert!(!allowed_download(
+            "https://outside.test/api/v1/updates/a.apk"
+        ));
+    }
+    #[test]
     fn same_version_update_is_selected_only_for_the_built_platform() {
         let local = "0.4.0".parse().unwrap();
         let previous = "0.3.7".parse().unwrap();
@@ -391,9 +421,9 @@ mod tests {
         };
         let data = serde_json::json!({"version":"0.4.0","platforms":[
             {"id":"android","status":"available","build":patch,"file":"phone.apk","size":10,"sha256":"a".repeat(64),
-                "channels":[{"url":"https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.4.0/phone.apk"}]},
+                "channels":[{"url":"https://bilimusic.cn/api/v1/updates/v0.4.0/phone.apk"}]},
             {"id":"android-large","status":"available","build":current,
-                "channels":[{"url":"https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.4.0/large.apk"}]}
+                "channels":[{"url":"https://bilimusic.cn/api/v1/updates/v0.4.0/large.apk"}]}
         ]});
         let raw = serde_json::to_vec(&data).unwrap();
         let (phone, apk) = parse_selection(&raw, Some("android")).unwrap();
@@ -424,7 +454,7 @@ mod tests {
     fn desktop_installer_must_agree_with_the_catalog() {
         let catalog = serde_json::json!({"version":"0.4.0","platforms":[
             {"id":"mac-intel","status":"available","build":2,
-                "channels":[{"url":"https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.4.0/mac-intel.dmg"}]}
+                "channels":[{"url":"https://bilimusic.cn/api/v1/updates/v0.4.0/mac-intel.dmg"}]}
         ]});
         let selected = parse_selection(&serde_json::to_vec(&catalog).unwrap(), Some("mac-intel"));
         let feed = serde_json::json!({"version":"0.4.0","platforms":{
@@ -442,7 +472,7 @@ mod tests {
     }
     #[test]
     fn legacy_manifest_keeps_manual_download_and_rejects_unsafe_assets() {
-        let mut data = serde_json::json!({"version":"0.3.8","platforms":[{"id":"android","status":"available","channels":[{"id":"gitee","url":"https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.3.8/phone.apk"}]}]});
+        let mut data = serde_json::json!({"version":"0.3.8","platforms":[{"id":"android","status":"available","channels":[{"id":"secondary","url":"https://bilimusic.cn/api/v1/updates/backup/v0.3.8/phone.apk"}]}]});
         let (release, package) =
             parse_selection(&serde_json::to_vec(&data).unwrap(), Some("android")).unwrap();
         assert!(release.available);
@@ -465,16 +495,16 @@ mod tests {
             );
         }
         for invalid in [
-            "https://github.com/licpp/BiliMusic-Desktop/releases/download/v/a.apk?token=x",
-            "https://github.com/licpp/BiliMusic-Desktop/releases/download/v/../../evil.apk",
-            "https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v/a.apk#fragment",
+            "https://bilimusic.cn/api/v1/updates/v/a.apk?token=x",
+            "https://bilimusic.cn/api/v1/updates/v/../../evil.apk",
+            "https://bilimusic.cn/api/v1/updates/backup/v/a.apk#fragment",
         ] {
             assert!(!allowed_download(invalid));
         }
     }
     #[test]
     fn platform_and_integrity_guards() {
-        let data = serde_json::json!({"version":"0.3.9","platforms":[{"id":"android-large","version":"0.3.8","status":"available","file":"large.apk","size":10,"sha256":"a".repeat(64),"channels":[{"id":"github","url":"https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.3.8/large.apk"}]}]});
+        let data = serde_json::json!({"version":"0.3.9","platforms":[{"id":"android-large","version":"0.3.8","status":"available","file":"large.apk","size":10,"sha256":"a".repeat(64),"channels":[{"id":"primary","url":"https://bilimusic.cn/api/v1/updates/v0.3.8/large.apk"}]}]});
         let bytes = serde_json::to_vec(&data).unwrap();
         let (release, package) = parse_selection(&bytes, Some("android-large")).unwrap();
         assert_eq!(release.version, "0.3.8");
@@ -492,8 +522,8 @@ mod tests {
         );
         for url in [
             "https://evil.test/app.apk",
-            "https://github.com.evil.test/licpp/BiliMusic-Desktop/releases/download/v/x.apk",
-            "http://github.com/licpp/BiliMusic-Desktop/releases/download/v/x.apk",
+            "https://bilimusic.cn.evil.test/licpp/BiliMusic-Desktop/releases/download/v/x.apk",
+            "http://bilimusic.cn/api/v1/updates/v/x.apk",
         ] {
             assert!(!allowed_download(url))
         }
@@ -509,7 +539,7 @@ mod tests {
     }
     #[test]
     fn armv7_updates_never_offer_an_arm64_package() {
-        let package = |id: &str| serde_json::json!({"id":id,"status":"available","file":format!("{id}.apk"),"size":10,"sha256":"a".repeat(64),"channels":[{"id":"github","url":format!("https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.3.5/{id}.apk")} ]});
+        let package = |id: &str| serde_json::json!({"id":id,"status":"available","file":format!("{id}.apk"),"size":10,"sha256":"a".repeat(64),"channels":[{"id":"primary","url":format!("https://bilimusic.cn/api/v1/updates/v0.3.5/{id}.apk")} ]});
         let only64 = serde_json::json!({"version":"0.3.5","platforms":[package("android-large")]});
         let (_, selected) = parse_selection(
             &serde_json::to_vec(&only64).unwrap(),
@@ -591,8 +621,8 @@ mod tests {
                 "size": apk.len(),
                 "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 "channels": [
-                    {"id": "github", "url": format!("https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.5.0/{file}")},
-                    {"id": "gitee", "url": format!("https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.5.0/{file}")}
+                    {"id": "primary", "url": format!("https://bilimusic.cn/api/v1/updates/v0.5.0/{file}")},
+                    {"id": "secondary", "url": format!("https://bilimusic.cn/api/v1/updates/backup/v0.5.0/{file}")}
                 ]
             }));
         }

@@ -8,12 +8,12 @@ import {installDom, removeDom} from './helpers/jsdom.mjs'
 
 const dom = installDom()
 const {cleanup, fireEvent, render} = await import('@testing-library/react')
-const usePlayerStore = create(set => ({volume: 0.5, progressSeconds: 0, durationSeconds: 0, setVolume: volume => set({volume})}))
+const usePlayerStore = create(set => ({volume: 0.5, muted: false, progressSeconds: 0, durationSeconds: 0, setVolume: volume => set({volume, muted: false}), toggleMute: () => set(state => ({muted: !state.muted}))}))
 const mocks = {
   './playerStore': {usePlayerStore},
   '../../services/platform': {isMobile: false},
   '../../services/immersiveWindow': {setMiniPlayerPanel: async () => {}},
-  '../lyrics/useBiliSubtitles': {useBiliSubtitles: () => ({active: false})},
+  '../lyrics/useBiliSubtitles': {useBiliSubtitles: () => ({active: false}), useStoredPlaybackLyrics: () => ({saved: {}, lyrics: []})},
   '../../shared/useMarquee': {useMarquee: () => false},
   '@tanstack/react-query': query
 }
@@ -42,9 +42,9 @@ test('dock icon and slider adjust volume and cancel native wheel defaults', t =>
   t.after(cleanup)
   usePlayerStore.setState({volume: 0.5})
   const view = render(createElement(StrictMode, null, createElement('div', {className: 'dock-tools'}, createElement(DockVolume), createElement('button', null, 'Extension'))))
-  const icon = view.container.querySelector('.dock-tools > svg')
+  const mute = view.getByRole('button', {name: '静音'})
   const slider = view.getByRole('slider', {name: '音量'})
-  wheel(icon.querySelector('path'), -120)
+  wheel(mute, -120)
   assert.equal(slider.value, '0.55')
   wheel(slider, 120)
   assert.equal(slider.value, '0.5')

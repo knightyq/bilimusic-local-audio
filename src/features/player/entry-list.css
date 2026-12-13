@@ -1,0 +1,61 @@
+.entry-queue { width: 100%; min-width: 0; }
+.entry-queue .entry-queue-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  border-radius: 10px;
+}
+.entry-queue .entry-queue-row > button {
+  border: 0;
+  background: transparent;
+}
+.entry-queue .entry-queue-row > button:hover {
+  background: var(--panel-raised);
+}
+.entry-queue .entry-queue-row[data-current-row] { background: var(--panel-raised); }
+.entry-queue .entry-queue-row > button.entry-queue-play {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 4ch 1fr auto;
+  justify-items: stretch;
+  column-gap: 8px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 6px 8px;
+  align-items: center;
+  color: var(--ink);
+  text-align: left;
+  font-size: var(--text-13);
+}
+.entry-queue .entry-queue-play > span {
+  white-space: nowrap;
+  text-align: center;
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.entry-queue .entry-queue-play strong,
+.entry-queue .entry-queue-play small {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry-queue .entry-queue-play small { color: var(--muted); font-size: var(--text-11); font-weight: 400; }
+.entry-queue .entry-queue-play strong > small { min-height: 1.4em; margin-top: 3px; }
+.entry-queue .entry-queue-play[aria-current] strong { color: var(--cyan); }
+.entry-queue .entry-queue-row > button:not(.entry-queue-play) {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--muted);
+}
+.entry-queue .entry-queue-row > button:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.mini-player .entry-queue .entry-queue-row > button.entry-queue-play { height: 42px; min-height: 42px; width: 100%; font-size: var(--text-12); }
+.large-dialog .entry-queue .entry-queue-row > button.entry-queue-play { font-size: var(--text-17); min-height: 68px; }
+.large-dialog .entry-queue .entry-queue-play small { font-size: var(--text-13); }

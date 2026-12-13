@@ -5,12 +5,14 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default, Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct Registration {
     pub registered: Vec<String>,
     pub errors: Vec<BindingError>,
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct BindingError {
     pub action: String,
     pub message: String,

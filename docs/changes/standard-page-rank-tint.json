@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["all"],
+  "summary": "不支持颜色混合的 WebView 也能显示标准插件榜单前三名的主题底色。"
+}

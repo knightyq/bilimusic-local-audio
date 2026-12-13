@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "all"
+  ],
+  "summary": "补齐主题材质与分组明细的 UI 清单登记。",
+  "detail": "将 ThemeBackdrop.tsx、theme-material.css 和 ContentDetails.tsx 登记到 app/plugins 界面面，check:ui 的 inventory 检查恢复通过；不改变界面行为。"
+}

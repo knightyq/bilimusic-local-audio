@@ -8,7 +8,7 @@ import {useVisibilityRules} from '../../services/contentVisibility'
 import {accountQueryKey} from '../../services/queryKeys'
 import {useQueryClient} from '@tanstack/react-query'
 import {ExtensionCommands} from '../plugins/Contributions'
-import {Captions, Download, FileText, FolderPlus, ListChecks, ListMusic, ListVideo, Pencil, Play, RefreshCw, Sparkles, Trash2} from '../../shared/icons'
+import {Captions, Download, FileText, FolderPlus, ListMusic, ListVideo, Pencil, Play, RefreshCw, Sparkles, Trash2} from '../../shared/icons'
 import {useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {createPortal} from 'react-dom'
 import type {Track} from '../../domain/track'
@@ -98,7 +98,9 @@ export function TrackActionsHost() {
     useTrackActions.setState({menu: null})
     try {
       const saved = requireSingle ? await prepareEditableTrack(track, current) : await saveLibraryTrack(track)
-      if (saved && current()) (lyrics ? setMatching : setEditing)(saved)
+      if (!saved || !current()) return
+      if (lyrics) setMatching(saved)
+      else setEditing({...saved, importedEntry: track.importedEntry})
     } catch (cause) {
       if (current()) setError(commandErrorMessage(cause))
     }
@@ -150,18 +152,6 @@ export function TrackActionsHost() {
             }}
           >
             <small>{menu.track.title}</small>
-            {menu.startSelection && (
-              <button
-                role="menuitem"
-                onClick={() => {
-                  closeMenu()
-                  menu.startSelection?.()
-                }}
-              >
-                <ListChecks size={17} />
-                多选
-              </button>
-            )}
             {menu.removeDownload && (
               <button
                 role="menuitem"

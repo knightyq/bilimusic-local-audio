@@ -429,7 +429,8 @@ test('重复搜索复用成功结果，自动匹配比较有上限的候选详�
     await api.runPlaylistImport()
   }
   assert.equal(searches, 1)
-  assert.equal(details, 6, 'each match compares at most three candidates before accepting a result')
+  // The fixture always returns the first BV. Only its valid detail may be reused.
+  assert.equal(details, 5, 'compare three candidates, then retry only the two mismatched replies')
   assert.equal(globalThis.__importTest.commits.length, 2)
 })
 

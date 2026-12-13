@@ -286,11 +286,13 @@ fn watch_unlock(app: tauri::AppHandle, generation: u64) {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_snapshot(state: tauri::State<'_, FloatingLyrics>) -> Value {
     state.frame.lock().unwrap().clone()
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_update(
     window: WebviewWindow,
     state: tauri::State<'_, FloatingLyrics>,
@@ -316,6 +318,7 @@ pub fn floating_lyrics_update(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn floating_lyrics_enable(window: WebviewWindow, enabled: bool) -> Result<(), String> {
     let app = window.app_handle();
     let state = app.state::<FloatingLyrics>();
@@ -443,6 +446,7 @@ pub async fn floating_lyrics_enable(window: WebviewWindow, enabled: bool) -> Res
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_control(window: WebviewWindow, action: String) -> Result<(), String> {
     if !["toggle", "previous", "next"].contains(&action.as_str()) {
         return Err("不支持的播放操作".into());
@@ -454,6 +458,7 @@ pub fn floating_lyrics_control(window: WebviewWindow, action: String) -> Result<
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_configure(window: WebviewWindow, locked: bool) -> Result<(), String> {
     if window.label() != "main" {
         return Err("请从主窗口调整锁定状态".into());
@@ -475,6 +480,7 @@ pub fn floating_lyrics_configure(window: WebviewWindow, locked: bool) -> Result<
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_unlock_ready(window: WebviewWindow) -> Result<(), String> {
     if window.label() != UNLOCK {
         return Err("无效的歌词按钮窗口".into());
@@ -488,6 +494,7 @@ pub fn floating_lyrics_unlock_ready(window: WebviewWindow) -> Result<(), String>
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn floating_lyrics_unlock(window: WebviewWindow) -> Result<(), String> {
     if window.label() != UNLOCK {
         return Err("请使用悬浮歌词解锁按钮".into());

@@ -1,10 +1,11 @@
 import {useState} from 'react'
 import {ChevronRight, Settings} from '../../shared/icons'
 import {isPluginActive, usePluginStore} from '../../services/pluginRegistry'
-import {useDesktopExtensions} from '../plugins/host'
+import {hasExtensionHost, useDesktopExtensions} from '../plugins/host'
 import {activeSafeAreaContribution} from '../plugins/safeAreaRuntime'
 import {SafeAreaControls} from '../plugins/SafeAreaControls'
 import {PluginConfiguration} from './PluginConfiguration'
+import {PluginRuntimeSetting} from './PluginRuntimeSetting'
 import './plugin-settings.css'
 
 function useConfigurablePlugins() {
@@ -19,7 +20,8 @@ function useConfigurablePlugins() {
 }
 
 export function PluginSettingsEntry({onOpen}: Readonly<{onOpen: () => void}>) {
-  if (!useConfigurablePlugins().length) return null
+  const plugins = useConfigurablePlugins()
+  if (!hasExtensionHost && !plugins.length) return null
   return (
     <button type="button" className="settings-card settings-navigation extension-settings-entry" data-focus="settings-plugin-configuration" onClick={onOpen}>
       <span className="settings-icon">
@@ -27,7 +29,7 @@ export function PluginSettingsEntry({onOpen}: Readonly<{onOpen: () => void}>) {
       </span>
       <span>
         <strong>插件设置</strong>
-        <small>调整已启用插件的选项</small>
+        <small>{hasExtensionHost ? '页面加速与安全模式' : '调整已启用插件的选项'}</small>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>
@@ -36,10 +38,31 @@ export function PluginSettingsEntry({onOpen}: Readonly<{onOpen: () => void}>) {
 
 export function PluginSettings({compact = false}: Readonly<{compact?: boolean}>) {
   const plugins = useConfigurablePlugins()
+  if (!hasExtensionHost && !plugins.length) return <p className="plugin-settings-empty">没有可配置的已启用插件。</p>
+  return (
+    <div className="settings-organized plugin-settings-page">
+      {hasExtensionHost && (
+        <section className="settings-group" aria-labelledby="plugin-settings-general">
+          <h3 id="plugin-settings-general">通用</h3>
+          <div className="settings-group-body">
+            <PluginRuntimeSetting setting="acceleration" />
+            <PluginRuntimeSetting setting="safe-mode" />
+          </div>
+        </section>
+      )}
+      {plugins.length > 0 && (
+        <section className="settings-group" aria-labelledby="plugin-settings-enabled">
+          <h3 id="plugin-settings-enabled">已启用的插件</h3>
+          <PluginOptions plugins={plugins} compact={compact} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+function PluginOptions({plugins, compact}: Readonly<{plugins: ReturnType<typeof useConfigurablePlugins>; compact: boolean}>) {
   const [selected, setSelected] = useState<string>()
   const current = plugins.find(item => item.package.id === selected) ?? (compact ? undefined : plugins[0])
-
-  if (!plugins.length) return <p className="plugin-settings-empty">没有可配置的已启用插件。</p>
 
   return (
     <section className={`plugin-settings${compact ? ' plugin-settings-compact' : ''}`} aria-label="已启用插件的设置">

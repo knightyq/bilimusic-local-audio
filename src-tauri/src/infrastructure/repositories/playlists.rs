@@ -21,6 +21,7 @@ fn playlist_cover() -> String {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistRecord {
     pub id: String,

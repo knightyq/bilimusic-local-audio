@@ -1,4 +1,7 @@
 import {useEffect, useState, type SyntheticEvent} from 'react'
+import {useQueryClient} from '@tanstack/react-query'
+import {accountEpoch} from '../../services/accountScope'
+import {accountKeyAt} from '../../services/queryKeys'
 import {Folder, FolderPlus, Palette, Plus} from '../../shared/icons'
 import {changeCollection} from '../../services/collections'
 import {commandErrorMessage} from '../../services/desktopApi'
@@ -30,6 +33,7 @@ export function FolderEditor({
   readonly controlledOpen?: boolean
   readonly onClose?: () => void
 }) {
+  const client = useQueryClient()
   const [open, setOpen] = useState(false),
     [name, setName] = useState(initial),
     [error, setError] = useState(''),
@@ -49,13 +53,21 @@ export function FolderEditor({
   const title = action === 'create' ? `新建${kind}` : action === 'rename' ? `重命名${kind}` : `删除${kind}`
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault()
+    const epoch = accountEpoch()
     setBusy(true)
     try {
       await changeCollection(action === 'create' && creator ? 'createCreator' : action, id, name)
+      if (epoch !== accountEpoch()) return
+      // The folder form can open before the first list read completes. Invalidation
+      // in onDone would otherwise reuse that prior snapshot and hide the new folder.
+      if (action === 'create') {
+        await client.cancelQueries({queryKey: accountKeyAt(epoch, 'collections'), exact: true})
+        if (epoch !== accountEpoch()) return
+      }
       close()
       onDone()
     } catch (e) {
-      setError(commandErrorMessage(e))
+      if (epoch === accountEpoch()) setError(commandErrorMessage(e))
     } finally {
       setBusy(false)
     }

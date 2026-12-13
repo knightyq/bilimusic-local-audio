@@ -5,7 +5,7 @@ import {compareVersions} from '../shared/version'
 
 export const currentRelease = version
 const downloadPage = 'https://bilimusic.cn/#download'
-const releaseNotesPage = 'https://github.com/licpp/BiliMusic-Desktop/releases'
+const releaseNotesPage = 'https://bilimusic.cn/#changelog'
 export type UpdateRelease = {version: string; build?: number; currentBuild?: number; available: boolean; installable?: boolean; requestId?: string; platform?: string; size?: number; updateNotes?: string[]}
 export type UpdateCheck = UpdateRelease & {status: 'available' | 'current' | 'ahead' | 'unsupported'}
 export type UpdateProgress = {phase: 'downloading' | 'verifying' | 'ready'; received: number; total?: number}
@@ -78,7 +78,7 @@ export async function confirmUpdate(confirmed: UpdateCheck) {
     try {
       await openUpdateDownload()
     } catch {
-      useUpdateStore.setState({error: '无法打开官网，请检查网络'})
+      useUpdateStore.setState({error: '无法打开下载页，请检查网络'})
     }
   }
 }

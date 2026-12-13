@@ -1,0 +1,11 @@
+{
+  "package": {
+    "archiveBytes": 16777216,
+    "expandedBytes": 67108864,
+    "fileCount": 2048,
+    "manifestBytes": 65536
+  },
+  "runtime": {
+    "entrySourceBytes": 4194304
+  }
+}

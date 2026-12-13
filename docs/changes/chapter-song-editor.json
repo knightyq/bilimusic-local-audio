@@ -1,0 +1,1 @@
+{"kind":"added","platforms":["ios","android","ohos","mac","mac-intel","windows","windows-arm64","linux-x64-appimage","linux-x64-deb","linux-arm64-appimage","linux-arm64-deb"],"summary":"可在章节目录中分别编辑每首歌的歌名和歌手，按章节时长自动匹配、手动选择或粘贴歌词。播放及拖动进度时，歌名与歌词跟随章节切换。"}

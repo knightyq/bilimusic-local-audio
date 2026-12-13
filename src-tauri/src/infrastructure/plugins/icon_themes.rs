@@ -5,6 +5,7 @@ use std::collections::HashSet;
 pub(super) const ICON_THEME_LIMIT: usize = 256 * 1024;
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct IconThemeSelection {
     pub plugin: String,
     pub id: String,

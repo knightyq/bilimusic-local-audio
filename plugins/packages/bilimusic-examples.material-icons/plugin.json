@@ -12,6 +12,15 @@
     {
       "format": "bmplugin/1",
       "hostApiVersion": 1,
+      "version": "1.1.2",
+      "minAppVersion": "0.5.2",
+      "platforms": ["macos", "windows", "linux", "ios", "android", "car", "harmony"],
+      "permissions": [],
+      "changelog": ["新增 volume-x（静音）图标，覆盖全部 152 个图标槽位。"]
+    },
+    {
+      "format": "bmplugin/1",
+      "hostApiVersion": 1,
       "version": "1.1.1",
       "minAppVersion": "0.5.2",
       "platforms": ["macos", "windows", "linux", "ios", "android", "car", "harmony"],

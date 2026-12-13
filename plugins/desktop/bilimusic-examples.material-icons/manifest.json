@@ -1,7 +1,7 @@
 {
   "format": "bmplugin/1",
   "id": "bilimusic-examples.material-icons",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "hostApiVersion": 1,
   "minAppVersion": "0.5.2",
   "platforms": ["macos", "windows", "linux", "ios", "android", "car", "harmony"],

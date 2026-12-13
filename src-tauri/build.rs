@@ -1,4 +1,33 @@
+fn javascript_modules() {
+    // Harmony builds use a symlink overlay. Resolve it before locating the
+    // workspace and its pinned esbuild installation.
+    let source = std::path::Path::new("src")
+        .canonicalize()
+        .expect("workspace source");
+    let root = source.parent().unwrap().parent().unwrap();
+    // The standard UI realm provides the version pinned by the host lockfile.
+    let preact = root.join("node_modules/preact/dist/preact.mjs");
+    println!("cargo:rerun-if-changed={}", preact.display());
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::copy(preact, out.join("preact.mjs")).expect("Missing Preact runtime. Run npm ci.");
+    // Windows canonicalization adds a verbatim prefix that Node 22 cannot
+    // resolve as a main module. Pass a path relative to the workspace cwd.
+    let builder = "scripts/build-queue-ranker.mjs";
+    println!("cargo:rerun-if-changed={}", root.join(builder).display());
+    let output = out.join("queue-ranker.js");
+    let status = std::process::Command::new("node")
+        .arg(builder)
+        .arg(output)
+        .current_dir(root)
+        .status()
+        .expect("Node.js is required for the queue matcher");
+    assert!(
+        status.success(),
+        "Failed to build the queue matcher. Run npm ci in the workspace."
+    );
+}
 fn main() {
+    javascript_modules();
     println!("cargo:rerun-if-env-changed=BILIMUSIC_BUILD_NUMBER");
     println!("cargo:rerun-if-env-changed=TAURI_BILIMUSIC_BUILD_NUMBER");
     let build = std::env::var("TAURI_BILIMUSIC_BUILD_NUMBER")

@@ -2,9 +2,9 @@ name: plugin-registry-validation
 on:
   workflow_dispatch:
   push:
-    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_*.mjs', 'src-tauri/src/infrastructure/plugins/**', 'src/services/applicationServiceRoutes.json', 'src/services/permissionLabels.generated.ts', 'tests/permissions-generator.test.mjs', '.github/workflows/plugin-validation.yml']
+    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_*.mjs', 'src-tauri/src/infrastructure/plugins/**', 'src/services/applicationServiceRoutes.json', 'src/services/permissionLabels.generated.ts', 'tests/limits-generator.test.mjs', 'tests/permissions-generator.test.mjs', 'tests/plugin-protocols.test.mjs', 'tests/fixtures/ui-plugin/protocols.json', 'docs/plugin-platform/PROTOCOLS.md', '.github/workflows/plugin-validation.yml']
   pull_request:
-    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_*.mjs', 'src-tauri/src/infrastructure/plugins/**', 'src/services/applicationServiceRoutes.json', 'src/services/permissionLabels.generated.ts', 'tests/permissions-generator.test.mjs', '.github/workflows/plugin-validation.yml']
+    paths: ['plugins/**', 'packages/plugin-*/**', 'package*.json', 'scripts/plugins/**', 'scripts/tests/test_plugin_*.mjs', 'src-tauri/src/infrastructure/plugins/**', 'src/services/applicationServiceRoutes.json', 'src/services/permissionLabels.generated.ts', 'tests/limits-generator.test.mjs', 'tests/permissions-generator.test.mjs', 'tests/plugin-protocols.test.mjs', 'tests/fixtures/ui-plugin/protocols.json', 'docs/plugin-platform/PROTOCOLS.md', '.github/workflows/plugin-validation.yml']
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,10 @@ jobs:
       - run: npm run build:plugin-sdk
       - run: git diff --exit-code -- packages/plugin-sdk/*.mjs
       - run: npm run build:plugin-tools
+      - run: npm run build:plugin-ui
+      - run: git diff --exit-code -- packages/plugin-ui/*.mjs packages/plugin-ui/*.d.mts
       - run: node scripts/plugins/generate-permissions.mjs --check
+      - run: npm run plugins:contracts -- --check
+      - run: node scripts/plugins/generate-limits.mjs --check
       - run: node scripts/plugins/catalog.mjs validate
-      - run: node --test scripts/tests/test_plugin_catalog.mjs scripts/tests/test_plugin_submission.mjs scripts/tests/test_npm_pack.mjs packages/plugin-sdk/sdk.test.mjs packages/plugin-sdk/contract.test.mjs packages/plugin-sdk/webview.test.mjs packages/plugin-tools/*.test.mjs tests/permissions-generator.test.mjs
+      - run: node --test scripts/tests/test_plugin_catalog.mjs scripts/tests/test_plugin_submission.mjs scripts/tests/test_npm_pack.mjs packages/plugin-sdk/sdk.test.mjs packages/plugin-sdk/contract.test.mjs packages/plugin-sdk/webview.test.mjs packages/plugin-tools/*.test.mts tests/permissions-generator.test.mjs tests/limits-generator.test.mjs tests/plugin-protocols.test.mjs

@@ -122,6 +122,7 @@ pub enum ProviderError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum VideoAccess {
     Paid,
@@ -163,6 +164,7 @@ impl ProviderError {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SearchPage {
     pub items: Vec<SearchItem>,
@@ -172,6 +174,7 @@ pub struct SearchPage {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SearchItem {
     pub published_at: Option<u64>,
@@ -188,6 +191,7 @@ pub struct SearchItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct VideoParts {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -208,6 +212,7 @@ pub struct VideoParts {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct VideoPart {
     pub cid: i64,
@@ -219,6 +224,7 @@ pub struct VideoPart {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PlaybackSource {
     pub quality_id: u32,
@@ -230,6 +236,7 @@ pub struct PlaybackSource {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct VideoSource {
     pub video_url: String,
@@ -240,6 +247,7 @@ pub struct VideoSource {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct DanmakuItem {
     pub time_seconds: f64,
@@ -250,6 +258,7 @@ pub struct DanmakuItem {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QrLogin {
     pub key: String,
@@ -257,6 +266,7 @@ pub struct QrLogin {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct QrLoginStatus {
     pub status: String,
@@ -266,6 +276,7 @@ pub struct QrLoginStatus {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct AccountProfile {
     pub logged_in: bool,
@@ -285,6 +296,7 @@ pub struct AccountProfile {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct FavoriteFolder {
     pub id: i64,
     pub title: String,
@@ -292,6 +304,7 @@ pub struct FavoriteFolder {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct FavoriteVideo {
     #[serde(default)]
     pub pubtime: Option<u64>,
@@ -312,6 +325,7 @@ pub struct FavoriteVideo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct FavoritePage {
     #[serde(default)]
     pub medias: Option<Vec<FavoriteVideo>>,
@@ -325,6 +339,7 @@ struct FavoriteFoldersData {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SubscribedSeason {
     pub reference: String,
@@ -335,6 +350,7 @@ pub struct SubscribedSeason {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SubscribedSeasonPage {
     pub items: Vec<SubscribedSeason>,

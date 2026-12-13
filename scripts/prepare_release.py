@@ -69,6 +69,8 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
         package['file'] = name
         for key in ids:
             platform = next(p for p in candidate['platforms'] if p['id'] == key)
+            if platform.get('status') == 'pending':
+                platform.pop('note', None)
             platform.update(version=version, file=name, size=package['bytes'], sha256=package['sha256'], status='available')
             platform['sourceCommit'] = package['source']
             if 'build' in package:
@@ -79,11 +81,12 @@ def prepare(build_dir, template, notes_path, output, revision, previous, previou
             elif key in ('android-large', 'android-large-armv7'):
                 platform.update(name='车机 / TV', architecture='ARM64' if key == 'android-large' else 'ARMv7')
                 platform.pop('note', None)
-            channels = []
-            for channel in platform['channels']:
-                root = {'github': 'https://github.com/licpp/BiliMusic-Desktop', 'gitee': 'https://gitee.com/yoaker/BiliMusic-Desktop'}[channel['id']]
-                channels.append(dict(channel, url=root + '/releases/download/v' + version + '/' + name))
-            platform['channels'] = channels
+            from cnb_release import github_url, mirror_url
+            platform['channels'] = [dict(id='github', name='GitHub', url=github_url(version, name))]
+            platform['cnbUrl'] = mirror_url(version, name)
+            if version == '0.6.1' and not partial:
+                platform['channels'].append(dict(id='gitee', name='Gitee',
+                    url='https://gitee.com/yoaker/BiliMusic-Desktop/releases/download/v0.6.1/' + name))
     from updater_artifacts import prepare_updater
     validate_release_scope(build, candidate, previous)
     prepare_updater(build_dir, output, build, original_names, previous_updater if partial else None)

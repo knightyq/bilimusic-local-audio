@@ -1,6 +1,5 @@
-//! Authenticated NetEase Cloud Music adapter for the daily recommendation
-//! source. This provider only reads account metadata and the daily song list;
-//! it never requests audio, lyrics or membership content.
+//! Authenticated read-only NetEase Cloud Music adapter. The host supplies
+//! the approved metadata routes, never audio, lyrics or membership content.
 //!
 //! The public web endpoints used here are unofficial and may change. A failed
 //! protocol returns a typed error so the caller can stop instead of silently
@@ -292,8 +291,13 @@ impl NeteaseProvider {
                 "account_read",
             )
             .await?;
-        check_code(&data)?;
-        Ok(data)
+        // HTTP success alone is inconclusive. A service error would otherwise
+        // become an empty projected response indistinguishable from an empty library.
+        match data["code"].as_i64() {
+            Some(200) => Ok(data),
+            Some(429) => Err(NeteaseError::RateLimited { retry_at: None }),
+            _ => Err(map_code(&data)),
+        }
     }
 
     async fn send(

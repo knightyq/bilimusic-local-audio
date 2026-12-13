@@ -1,0 +1,1 @@
+{"kind":"changed","platforms":["all"],"summary":"支持暂停自动更新时校验官网和重新生成安装包清单，保留已发布构建号。"}

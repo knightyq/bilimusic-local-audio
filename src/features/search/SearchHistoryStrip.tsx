@@ -38,9 +38,9 @@ export function SearchHistoryStrip({history, onSearch, onClear, clearing}: {read
         <CollectionDialog title="最近搜索" onClose={() => setOpen(false)} className="search-history-dialog" mobileSheet>
           {history.length > 0 ? (
             <>
-              <ul className="search-history-items">
+              <ul className="search-history-items" aria-label="搜索记录" data-focus-list>
                 {history.map(word => (
-                  <li key={word}>
+                  <li key={word} data-row-id={word}>
                     <button
                       type="button"
                       onClick={() => {

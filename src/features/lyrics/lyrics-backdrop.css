@@ -28,6 +28,7 @@
   width: 256px;
   height: 256px;
   object-fit: cover;
+  transform: translate(-50%, -50%) scale(var(--cover-wash-scale, 8));
   filter: blur(22px) saturate(1.25);
   opacity: 0;
   transition: opacity 400ms ease-out;
@@ -61,4 +62,22 @@
   .lyrics-backdrop img,
   .artwork[data-reveal-on-load] > img,
   .artwork[data-reveal-on-load] > .artwork-placeholder { transition: none; }
+}
+
+/* Only the already blurred cover moves; the foreground artwork and lyrics do not. */
+.lyrics-backdrop[data-cover-glow] img.ready { opacity: .59; }
+:root[data-theme="light"] .lyrics-backdrop[data-cover-glow] img.ready { opacity: .44; }
+.lyrics-backdrop[data-cover-glow] img {
+  transform: translate(-50%, -50%) scale(var(--cover-wash-scale, 8)) scale(1.18);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-backdrop[data-cover-glow] img.ready {
+    animation: lyrics-cover-glow 24s ease-in-out infinite alternate;
+    animation-play-state: paused;
+  }
+  .lyrics-backdrop[data-cover-glow-running] img.ready { animation-play-state: running; }
+}
+@keyframes lyrics-cover-glow {
+  from { transform: translate(-55%, -46%) rotate(-16deg) scale(var(--cover-wash-scale, 8)) scale(1.18); }
+  to { transform: translate(-44%, -54%) rotate(32deg) scale(var(--cover-wash-scale, 8)) scale(1.23); }
 }

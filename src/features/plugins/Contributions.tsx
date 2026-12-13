@@ -1,6 +1,10 @@
+import {Artwork} from '../../shared/Artwork'
+import {useModalFocus} from '../../shared/useModalFocus'
+import {OverlayRoot} from '../../shared/Frames'
 import {DialogScrollRegion} from '../../shared/DialogScrollRegion'
-import {Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
-import {ChevronRight, Puzzle, X} from '../../shared/icons'
+import {Fragment, useMemo, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode} from 'react'
+import type {IconReference} from '../../../packages/plugin-sdk/sdk.mjs'
+import {ChevronRight, Puzzle, ResourceIcon, X} from '../../shared/icons'
 import {executeExtension, extensionSlotVisibility, hasExtensionHost, slotArtwork, slotKey, useDesktopExtensions, type SlotModel} from './host'
 import {useExtensionTools} from './workspace'
 import type {ExtensionSelection} from './selection'
@@ -142,6 +146,11 @@ export function ExploreRankings({active}: Readonly<{active: boolean}>) {
   )
 }
 
+export function ContributionIcon({plugin, icon, size = 18, fallback = null}: {readonly plugin: string; readonly icon: IconReference; readonly size?: number; readonly fallback?: ReactNode}) {
+  const owner = useDesktopExtensions(state => state.extensions.find(item => item.manifest.id === plugin))
+  return owner ? <ResourceIcon owner={owner} icon={icon} size={size} fallback={fallback} /> : fallback
+}
+
 function ExtensionSlot({plugin, slot, active}: Readonly<{plugin: string; slot: Slot; active: boolean}>) {
   const key = slotKey(plugin, slot.id)
   const model = useDesktopExtensions(state => state.slots[key])
@@ -151,9 +160,11 @@ function ExtensionSlot({plugin, slot, active}: Readonly<{plugin: string; slot: S
     extensionSlotVisibility(plugin, slot.id, true)
     return () => extensionSlotVisibility(plugin, slot.id, false)
   }, [plugin, slot.id, active])
+  const cover = useMemo(() => slotArtwork(plugin, model?.artwork), [plugin, model?.artwork])
   if (slot.template === 'card') {
     const action = model?.action ?? (slot.command ? {command: slot.command} : undefined)
-    const cover = slotArtwork(plugin, model?.artwork)
+    const placeholder = model?.label ?? <Puzzle size={24} />
+    const legacy = cover ? <Artwork resource={cover} fallback={placeholder} /> : placeholder
     return (
       <button
         type="button"
@@ -168,7 +179,7 @@ function ExtensionSlot({plugin, slot, active}: Readonly<{plugin: string; slot: S
         }}
       >
         <span className="explore-card-mark" aria-hidden="true">
-          {cover ? <img src={cover} alt="" /> : (model?.label ?? <Puzzle size={24} />)}
+          {slot.icon ? <ContributionIcon plugin={plugin} icon={slot.icon} size={26} fallback={legacy} /> : legacy}
         </span>
         <span className="explore-card-copy">
           <strong>{model?.title ?? slot.title}</strong>
@@ -183,7 +194,10 @@ function ExtensionSlot({plugin, slot, active}: Readonly<{plugin: string; slot: S
   const retry = model?.retry
   return (
     <section className="explore-hot-board" data-columns={model?.layout?.maxColumns ?? 1} data-span={rankingSpan(model?.layout)}>
-      <h2>{slot.title}</h2>
+      <h2>
+        {slot.icon && <ContributionIcon plugin={plugin} icon={slot.icon} />}
+        {slot.title}
+      </h2>
       {rows.length > 0 && (
         <ol className="explore-ranks">
           {visible.map((row, index) => (
@@ -275,7 +289,7 @@ export function ExtensionCommands({placement, plugin, getSelection, onInvoke, me
           .catch(() => undefined)
       }}
     >
-      {menu && <Puzzle size={15} />}
+      {typeof command.icon === 'object' ? <ContributionIcon plugin={command.plugin} icon={command.icon} size={16} fallback={menu && <Puzzle size={15} />} /> : menu && <Puzzle size={15} />}
       {command.title}
     </button>
   ))
@@ -291,6 +305,7 @@ export function ExtensionTools() {
   const [palette, setPalette] = useState(false)
   const paletteLayer = useRef<HTMLDivElement>(null)
   const paletteOpen = palette && !prompt
+  useModalFocus(paletteLayer, paletteOpen)
   useOverlayDismiss(paletteLayer, paletteOpen, () => setPalette(false), true)
   useEffect(() => {
     if (!hasExtensionHost) return
@@ -323,7 +338,7 @@ export function ExtensionTools() {
     <>
       {prompt?.kind === 'netease-login' ? <NeteaseLoginDialog key={prompt.token} onAuthorized={prompt.finish} onClose={() => prompt.finish(null)} /> : prompt && <ExtensionPrompt key={prompt.token} prompt={prompt} />}
       {paletteOpen && (
-        <div ref={paletteLayer} className="extension-dialog-backdrop dialog-scroll-layer">
+        <OverlayRoot ref={paletteLayer} className="extension-dialog-backdrop dialog-scroll-layer">
           <section className="extension-dialog dialog-scroll-panel" role="dialog" aria-modal="true" aria-label="插件命令">
             <header className="extension-palette-heading">
               <h2>插件命令</h2>
@@ -335,7 +350,7 @@ export function ExtensionTools() {
               <ExtensionCommands placement="commandPalette" onInvoke={() => setPalette(false)} />
             </DialogScrollRegion>
           </section>
-        </div>
+        </OverlayRoot>
       )}
       {Boolean(sampling || progress.length || notices.length) && (
         <div className="extension-notices" role="status">
@@ -386,11 +401,12 @@ function ExtensionPrompt({prompt}: Readonly<{prompt: NonNullable<ReturnType<type
   const layer = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const pickingFiles = prompt.kind === 'files'
+  useModalFocus(layer)
   useOverlayDismiss(layer, true, () => prompt.finish(null), true)
   const rawOptions: unknown[] = Array.isArray(prompt.options?.items) ? prompt.options.items : []
   const options = rawOptions.filter((item): item is {label: string; value: unknown} => typeof item === 'object' && item !== null && 'label' in item && typeof item.label === 'string' && 'value' in item)
   return (
-    <div ref={layer} className="extension-dialog-backdrop dialog-scroll-layer">
+    <OverlayRoot ref={layer} className="extension-dialog-backdrop dialog-scroll-layer">
       <form
         className="extension-dialog dialog-scroll-panel"
         role="dialog"
@@ -443,6 +459,6 @@ function ExtensionPrompt({prompt}: Readonly<{prompt: NonNullable<ReturnType<type
           )}
         </div>
       </form>
-    </div>
+    </OverlayRoot>
   )
 }

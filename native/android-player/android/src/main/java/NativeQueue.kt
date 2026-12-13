@@ -3,6 +3,8 @@ package app.bilimusic.player
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun JSONObject.queueKey() = optString("queueEntryId").ifEmpty { getString("id") }
+
 /** Queue state belongs to the service, including while the WebView is suspended. */
 internal class NativeQueue {
     var accountSession = ""
@@ -15,8 +17,24 @@ internal class NativeQueue {
     var tracks: List<JSONObject> = emptyList()
         private set
     val expanded = JSONObject()
-    var repeatMode = "all"
-        private set
+    private var cursor = ""
+
+    fun currentKey(media: String): String {
+        if (cursor.isEmpty()) return media
+        return tracks.firstOrNull { it.queueKey() == cursor && it.optString("id") == media }?.queueKey() ?: media
+    }
+
+    fun select(track: JSONObject) {
+        cursor = track.optString("queueEntryId")
+    }
+
+    fun accepts(track: JSONObject?): Boolean {
+        if (track == null) return false
+        val row = find(track.queueKey()) ?: return false
+        return row.optString("queueId") == track.optString("queueId") && row.optLong("bindingVersion") == track.optLong("bindingVersion")
+    }
+
+    private var repeatMode = "all"
     var notificationModeRevision = 0L
         private set
     private val shuffle = ShuffleDeck()
@@ -97,7 +115,8 @@ internal class NativeQueue {
                     } else {
                         listOf(item)
                     }
-                }.distinctBy { it.getString("id") }
+                }.distinctBy { it.queueKey() }
+        cursor = data.optString("currentQueueEntryId")
         origins = data.optJSONObject("entryOrigins") ?: JSONObject()
         val order = data.optJSONArray("entryOrder")
         entryOrder =
@@ -147,15 +166,29 @@ internal class NativeQueue {
         notificationModeRevision = revision
     }
 
-    fun find(id: String) = tracks.firstOrNull { it.optString("id") == id }
+    fun find(id: String): JSONObject? {
+        val key = currentKey(id)
+        return tracks.firstOrNull { it.queueKey() == key }
+    }
+
+    fun favoriteFor(
+        id: String,
+        playbackAccount: String?,
+    ): Boolean? = if (playbackAccount == accountSession) find(id)?.takeIf { it.has("liked") }?.optBoolean("liked") else null
+
+    /** Widget mode icons follow the queue instead of a second source of truth. */
+    val repeat: String get() = repeatMode
+
+    val isShuffled: Boolean get() = shuffled
 
     fun target(
-        id: String,
+        media: String,
         direction: Int,
         ended: Boolean,
     ): JSONObject? {
         if (tracks.isEmpty()) return null
-        val index = tracks.indexOfFirst { it.optString("id") == id }
+        val id = currentKey(media)
+        val index = tracks.indexOfFirst { it.queueKey() == id }
         if (ended && repeatMode == "one" && index >= 0) return find(id)
         if (ended && !shuffled && repeatMode == "off" && index == tracks.lastIndex) return null
         if (shuffled) {
@@ -163,13 +196,13 @@ internal class NativeQueue {
                 val requested = playNext.firstNotNullOfOrNull { if (it.id != id) find(it.id) else null }
                 if (requested != null) {
                     observe(id)
-                    observe(requested.getString("id"))
+                    observe(requested.queueKey())
                     return requested
                 }
             }
             return find(shuffle.target(shuffleItems(), id, direction) ?: "")
         }
-        val visible = tracks.map { it.getString("id") }
+        val visible = tracks.map { it.queueKey() }
         val sequence = if (index >= 0) visible else entryOrder
         val sourceIndex = sequence.indexOf(id)
         if (sourceIndex < 0) return if (direction > 0) tracks.first() else tracks.last()
@@ -181,13 +214,14 @@ internal class NativeQueue {
     private fun shuffleItems() =
         tracks.map {
             ShuffleItem(
-                it.getString("id"),
+                it.queueKey(),
                 it.optString("artist"),
                 it.optJSONObject("source")?.optString("bvid") ?: "",
             )
         }
 
-    fun observe(id: String) {
+    fun observe(media: String) {
+        val id = currentKey(media)
         playNext.firstOrNull { it.id == id }?.let { entry ->
             consumedNext[id] = entry.ticket
             playNext = playNext.filterNot { it.id == id }
@@ -228,13 +262,13 @@ internal class NativeQueue {
             .put("collectionPlayback", isCollection)
             .put(
                 "visibilityScopes",
-                origins.optJSONArray(track.optString("id")) ?: JSONArray(),
+                origins.optJSONArray(track.queueKey()) ?: JSONArray(),
             )
     }
 
     fun skip(entry: String): JSONObject? {
-        val index = tracks.indexOfFirst { it.optString("id") == entry }
-        tracks = tracks.filter { it.optString("id") != entry }
+        val index = tracks.indexOfFirst { it.queueKey() == entry }
+        tracks = tracks.filter { it.queueKey() != entry }
         expanded.remove(entry)
         return if (tracks.isEmpty() ||
             (index >= tracks.size && repeatMode != "all")
@@ -246,6 +280,12 @@ internal class NativeQueue {
     }
 
     fun resolved(result: JSONObject) {
+        val resolved = result.optJSONObject("track")
+        if (resolved != null && resolved.has("queueEntryId")) {
+            tracks = tracks.map { if (it.queueKey() == resolved.queueKey()) resolved else it }
+            select(resolved)
+            return
+        }
         val parts = result.optJSONArray("parts") ?: return
         val entry = result.optString("entryId")
         if (parts.length() == 0 || find(entry)?.optBoolean("resolveParts") != true) return
@@ -264,7 +304,7 @@ internal class NativeQueue {
             }
         tracks =
             tracks
-                .flatMap { if (it.optString("id") == entry) (0 until parts.length()).map { i -> parts.getJSONObject(i) } else listOf(it) }
-                .distinctBy { it.getString("id") }
+                .flatMap { if (it.queueKey() == entry) (0 until parts.length()).map { i -> parts.getJSONObject(i) } else listOf(it) }
+                .distinctBy { it.queueKey() }
     }
 }

@@ -130,8 +130,9 @@ test('application hosts never special-case a published or example plugin ID', as
 test('private cache reads cannot introduce unscoped literal query keys', async () => {
   const {default: ts} = await import('typescript'),
     {readdir, readFile} = await import('node:fs/promises')
-  // Recommendations and anonymous hot-search charts are independent of the active Bilibili profile.
-  const publicKeys = new Set(['video-detail', 'video-danmaku', 'creator-profile', 'creator-search', 'collection-parts', 'search-suggestions', 'playback-cache', 'recommendations', 'music-hot-search'])
+  // Recommendations, anonymous hot-search charts and device-scoped playback and
+  // plugin storage are independent of the active Bilibili profile.
+  const publicKeys = new Set(['video-detail', 'video-danmaku', 'creator-profile', 'creator-search', 'collection-parts', 'search-suggestions', 'playback-cache', 'plugin-blob-overview', 'plugin-blob-location', 'recommendations', 'music-hot-search'])
   async function walk(dir) {
     for (const e of await readdir(dir, {withFileTypes: true})) {
       const file = `${dir}/${e.name}`

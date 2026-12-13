@@ -1,5 +1,5 @@
 //! Installer plans are created by trusted release checks, never by frontend URLs.
-use super::updates::{self, DownloadPackage, UpdateRelease};
+use super::updates::{self, DownloadPackage, UpdateRelease, fix_releases};
 use std::{path::PathBuf, time::Duration};
 use tauri::{Manager, State, ipc::Channel};
 use tokio::sync::Mutex;
@@ -24,6 +24,8 @@ enum Plan {
     Desktop(tauri_plugin_updater::Update),
 }
 #[derive(Clone, serde::Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
+#[cfg_attr(all(test, desktop), serde(rename = "UpdateProgress"))]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     phase: &'static str,
@@ -47,11 +49,26 @@ impl UpdateState {
         }
         let large = app.config().identifier == "app.bilimusic.large";
         let platform = updates::installed_platform(large);
-        let checked = updates::fetch_selection(platform).await;
+        let fix = updates::is_fix_edition(&app.config().identifier);
+        let checked = if fix {
+            session.plan = None;
+            session.release = None;
+            if platform != Some("android") {
+                return Err("修改版发布页只提供 Android ARM64 安装包".into());
+            }
+            fix_releases::fetch_selection(
+                &app.package_info().version.to_string(),
+                updates::current_build(),
+            )
+            .await
+        } else {
+            updates::fetch_selection(platform).await
+        };
         #[cfg(all(desktop, not(target_env = "ohos")))]
-        if let Some(target) = platform.and_then(updates::desktop_target) {
+        if let Some(target) = platform.filter(|_| !fix).and_then(updates::desktop_target) {
             use tauri_plugin_updater::UpdaterExt;
-            for endpoint in updates::UPDATER_ENDPOINTS {
+            'check: {
+                let endpoint = updates::endpoint(platform, "updater");
                 let updater = app
                     .updater_builder()
                     .endpoints(vec![endpoint.parse().map_err(|_| "更新地址配置无效")?])
@@ -67,7 +84,7 @@ impl UpdateState {
                     .map_err(|e| e.to_string())?;
                 if let Ok(Some(mut update)) = updater.check().await {
                     let Some(build) = updates::desktop_build(&update.raw_json, target) else {
-                        continue;
+                        break 'check;
                     };
                     if !updates::allowed_download(update.download_url.as_str())
                         || update.signature.is_empty()
@@ -79,7 +96,7 @@ impl UpdateState {
                         .is_some_and(|order| order.is_gt())
                         || !updates::desktop_matches_catalog(&checked, &update.version, build)
                     {
-                        continue;
+                        break 'check;
                     }
                     update.timeout = Some(Duration::from_secs(600));
                     let release = UpdateRelease {
@@ -154,9 +171,22 @@ pub(super) fn verify_download(data: &[u8], package: &DownloadPackage) -> Result<
 }
 async fn download_apk(
     package: &DownloadPackage,
+    fix: bool,
     on_progress: &Channel<Progress>,
 ) -> Result<Vec<u8>, String> {
+    let redirects = if fix {
+        reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() < 5 && fix_releases::allowed_redirect(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.error("修改版安装包的下载跳转无效")
+            }
+        })
+    } else {
+        reqwest::redirect::Policy::default()
+    };
     let client = reqwest::Client::builder()
+        .redirect(redirects)
         .https_only(true)
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
@@ -167,7 +197,13 @@ async fn download_apk(
         let Some(url) = channel
             .url
             .as_deref()
-            .filter(|u| updates::allowed_download(u))
+            .filter(|u| {
+                if fix {
+                    fix_releases::allowed_asset(u, package)
+                } else {
+                    updates::allowed_download(u)
+                }
+            })
         else {
             continue;
         };
@@ -223,6 +259,7 @@ async fn download_apk(
     Err(last)
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn app_download_update(
     app: tauri::AppHandle,
     state: State<'_, UpdateState>,
@@ -235,10 +272,11 @@ pub async fn app_download_update(
         Progress::send(&on_progress, "ready", 0, None);
         return Ok(());
     }
-    let plan = session.plan.as_ref().ok_or("当前版本需前往官网下载")?;
+    let plan = session.plan.as_ref().ok_or("当前版本需前往发布页下载")?;
     match plan {
         Plan::Android(package) => {
-            let data = download_apk(package, &on_progress).await?;
+            let fix = updates::is_fix_edition(&app.config().identifier);
+            let data = download_apk(package, fix, &on_progress).await?;
             let folder = app
                 .path()
                 .app_cache_dir()
@@ -260,12 +298,14 @@ pub async fn app_download_update(
                 .await
                 .map_err(|_| "无法保存安装包，请检查可用空间")?;
             // Statistics are best effort and include successful app downloads only.
-            let package = package.clone();
-            tauri::async_runtime::spawn(record_download(
-                package.version,
-                package.platform,
-                "ota".into(),
-            ));
+            if !fix {
+                let package = package.clone();
+                tauri::async_runtime::spawn(record_download(
+                    package.version,
+                    package.platform,
+                    "ota".into(),
+                ));
+            }
             session.path = Some(path);
         }
         #[cfg(all(desktop, not(target_env = "ohos")))]
@@ -273,18 +313,22 @@ pub async fn app_download_update(
             let mut update = update.clone();
             let mut bytes = None;
             let original = update.download_url.to_string();
-            let mirror = if let Some(rest) =
-                original.strip_prefix("https://github.com/licpp/BiliMusic-Desktop/")
-            {
-                format!("https://gitee.com/yoaker/BiliMusic-Desktop/{rest}")
-            } else {
-                original.replace(
-                    "https://gitee.com/yoaker/BiliMusic-Desktop/",
-                    "https://github.com/licpp/BiliMusic-Desktop/",
-                )
-            };
+            let mut urls = vec![original.clone()];
+            if let Some(entry) = update.raw_json["platforms"].as_object().and_then(|items| {
+                items
+                    .values()
+                    .find(|item| item["url"].as_str() == Some(original.as_str()))
+            }) {
+                if let Some(fallbacks) = entry["fallbacks"].as_array() {
+                    for url in fallbacks.iter().take(3).filter_map(|item| item.as_str()) {
+                        if updates::allowed_download(url) && url != original {
+                            urls.push(url.to_owned());
+                        }
+                    }
+                }
+            }
             let mut last = String::new();
-            for url in [&original, &mirror] {
+            for url in &urls {
                 update.download_url = url.parse().map_err(|_| "下载地址无效")?;
                 let mut received = 0;
                 let mut last_progress = std::time::Instant::now();
@@ -324,6 +368,7 @@ pub async fn app_download_update(
     Ok(())
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn app_install_update(
     app: tauri::AppHandle,
     state: State<'_, UpdateState>,
@@ -348,13 +393,13 @@ pub async fn app_install_update(
                     .map_err(|_| "安装包已清理，请重启应用后重新下载")?;
                 verify_download(&data, package)?;
                 let code = updates::android_version_code(&package.version, package.build);
-                return tauri_plugin_android_player::install_update(
-                    &app,
-                    path,
-                    &package.version,
-                    code,
-                )
-                .await;
+                let version_name = if updates::is_fix_edition(&app.config().identifier) {
+                    fix_releases::display_version(&package.version, package.build)
+                } else {
+                    package.version.clone()
+                };
+                return tauri_plugin_android_player::install_update(&app, path, &version_name, code)
+                    .await;
             }
             #[cfg(not(target_os = "android"))]
             {

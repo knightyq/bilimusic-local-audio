@@ -13,6 +13,10 @@ on:
         description: Platform build number (auto or 1–50)
         type: string
         default: auto
+      reuse_run:
+        description: Optional failed release run ID (reuse all its original packages)
+        type: string
+        default: ''
       prebuilt_ohos:
         description: Optional staged HarmonyOS override (40-character checkout SHA or head)
         type: string
@@ -42,9 +46,14 @@ env:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     outputs:
+      source: ${{ steps.plan.outputs.source }}
+      version: ${{ steps.plan.outputs.version }}
       android: ${{ steps.plan.outputs.android }}
       desktop: ${{ steps.plan.outputs.desktop }}
       ios: ${{ steps.plan.outputs.ios }}
@@ -70,13 +79,34 @@ jobs:
         id: plan
         env:
           RELEASE_TARGETS: ${{ inputs.targets }}
+          GH_TOKEN: ${{ github.token }}
+          REUSE_RELEASE_RUN: ${{ inputs.reuse_run }}
           REQUESTED_BUILD: ${{ inputs.build_number }}
           PREBUILT_OHOS: ${{ inputs.prebuilt_ohos }}
         run: python scripts/release_patch.py --targets "$RELEASE_TARGETS" --build "$REQUESTED_BUILD" --prebuilt-ohos "$PREBUILT_OHOS" --plan-only
 
+      # Every native job needs plan. A failed preflight must stop the whole matrix.
+      - uses: actions/setup-node@v5
+        if: inputs.reuse_run == ''
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check shared frontend before native builds
+        if: inputs.reuse_run == ''
+        env:
+          BILIMUSIC_BUILD_NUMBER: ${{ steps.plan.outputs.build }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check:release
+      - name: Verify the isolated Android large-screen source snapshot
+        if: inputs.reuse_run == '' && contains(steps.plan.outputs.android, 'android-large')
+        env:
+          BILIMUSIC_BUILD_NUMBER: ${{ steps.plan.outputs.build }}
+        run: npm run check:release:car
+
   build-android:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.android != '[]'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && inputs.reuse_run == '' && needs.plan.outputs.android != '[]'
     environment: release-production
     runs-on: ubuntu-latest
     timeout-minutes: 65
@@ -123,7 +153,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci
       - name: Build Android installer
-        run: python scripts/release_patch.py --build-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch
+        shell: bash
+        run: |
+          set -eo pipefail
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for delay in 45 120 0; do
+            if python scripts/release_patch.py --build-target "$RELEASE_TARGET" --build "$BILIMUSIC_BUILD_NUMBER" --output patch 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [[ "$delay" == 0 ]] || ! grep -Eq 'https://(repo\.maven\.apache\.org|plugins\.gradle\.org)/.*Received status code 429' "$log"; then
+              exit 1
+            fi
+            echo "::warning::Maven rate limit. Retrying Android build in ${delay}s."
+            sleep "$delay"
+          done
       - name: Generate dependency notices for every APK ABI
         env:
           RUST_TARGET: ${{ matrix.rust }}
@@ -148,7 +192,7 @@ jobs:
 
   build-desktop:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.desktop != '[]'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && inputs.reuse_run == '' && needs.plan.outputs.desktop != '[]'
     environment: release-production
     runs-on: ${{ matrix.os }}
     timeout-minutes: 65
@@ -188,7 +232,7 @@ jobs:
 
   build-ios:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.ios == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && inputs.reuse_run == '' && needs.plan.outputs.ios == 'true'
     environment: release-production
     runs-on: macos-15
     timeout-minutes: 45
@@ -235,7 +279,7 @@ jobs:
 
   build-ohos:
     needs: plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && needs.plan.outputs.ohos == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'licpp/BiliMusic-Desktop' && inputs.reuse_run == '' && needs.plan.outputs.ohos == 'true'
     environment: release-production
     runs-on: macos-15
     timeout-minutes: 65
@@ -272,6 +316,8 @@ jobs:
       - run: python -m pip install 'paramiko>=3.5,<5'
       - name: Fetch or restore and verify private DevEco CLI
         env:
+          OHOS_TOOLCHAIN_GITHUB_TOKEN: ${{ secrets.OHOS_TOOLCHAIN_GITHUB_TOKEN }}
+          OHOS_TOOLCHAIN_REPO: ${{ vars.OHOS_TOOLCHAIN_REPO }}
           RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
           RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
           RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
@@ -339,9 +385,11 @@ jobs:
       (needs.build-ohos.result == 'success' || needs.build-ohos.result == 'skipped')
     environment: release-production
     runs-on: ${{ needs.plan.outputs.macos_verify == 'true' && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 65
+    # Staging, mirror transfers and public download checks share this budget.
+    timeout-minutes: 150
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v5
         with:
@@ -364,7 +412,15 @@ jobs:
         with:
           packages: 'build-tools;36.0.0'
       - uses: actions/download-artifact@v7
+        if: inputs.reuse_run == ''
         with:
+          pattern: patch-*
+          path: artifacts/prebuilt
+      - uses: actions/download-artifact@v7
+        if: inputs.reuse_run != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.reuse_run }}
           pattern: patch-*
           path: artifacts/prebuilt
       - name: Verify or deploy website code
@@ -385,24 +441,29 @@ jobs:
         env:
           RELEASE_TARGETS: ${{ inputs.targets }}
           RELEASE_BUILD: ${{ needs.plan.outputs.build }}
+          PLANNED_PACKAGE_SOURCE: ${{ needs.plan.outputs.source }}
           RELEASE_BASELINE: ${{ needs.plan.outputs.baseline }}
           PREBUILT_OHOS: ${{ needs.plan.outputs.prebuilt_ohos }}
           RELEASE_FEEDBACK: ${{ inputs.feedback_id }}
           RELEASE_DRY_RUN: ${{ inputs.dry_run }}
-          GH_TOKEN: ${{ !inputs.dry_run && github.token || '' }}
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GH_TOKEN: ${{ !inputs.dry_run && (secrets.RELEASE_GH_TOKEN || github.token) || '' }}
+          GITEE_TOKEN: ${{ !inputs.dry_run && needs.plan.outputs.version == '0.6.1' && needs.plan.outputs.build == '1' && secrets.GITEE_TOKEN || '' }}
+          CNB_RELEASE_TOKEN: ${{ !inputs.dry_run && secrets.CNB_RELEASE_TOKEN || '' }}
           RELEASE_SSH_PRIVATE_KEY: ${{ secrets.RELEASE_SSH_PRIVATE_KEY }}
           RELEASE_SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
           RELEASE_SSH_USER: ${{ secrets.RELEASE_SSH_USER }}
           RELEASE_SSH_KNOWN_HOSTS: ${{ secrets.RELEASE_SSH_KNOWN_HOSTS }}
           RELEASE_SITE_ROOT: ${{ secrets.RELEASE_SITE_ROOT }}
         run: |
-          for name in GITEE_TOKEN RELEASE_SSH_PRIVATE_KEY RELEASE_SSH_HOST RELEASE_SSH_USER RELEASE_SSH_KNOWN_HOSTS RELEASE_SITE_ROOT; do
+          for name in RELEASE_SSH_PRIVATE_KEY RELEASE_SSH_HOST RELEASE_SSH_USER RELEASE_SSH_KNOWN_HOSTS RELEASE_SITE_ROOT; do
             if [ -z "${!name}" ]; then
               echo "Missing release-production secret: $name"
               exit 1
             fi
           done
+          if [ "$RELEASE_DRY_RUN" = false ]; then
+            : "${CNB_RELEASE_TOKEN:?Missing CNB release credential}"
+          fi
           args=(--targets "$RELEASE_TARGETS" --build "$RELEASE_BUILD" --baseline-digest "$RELEASE_BASELINE" --prebuilt-dir artifacts/prebuilt --output artifacts/publish)
           if [ -n "$PREBUILT_OHOS" ]; then
             python scripts/release_patch.py --fetch-staged-target ohos --prebuilt-ohos "$PREBUILT_OHOS" --staged-dir artifacts/prebuilt/patch-ohos
@@ -427,5 +488,6 @@ jobs:
             artifacts/publish/bundle/candidate-releases.json
             artifacts/publish/bundle/updater.json
             artifacts/publish/bundle/release-report.json
+            artifacts/publish/bundle/original-assets/
           if-no-files-found: ignore
           retention-days: 14

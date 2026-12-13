@@ -75,6 +75,7 @@ thread_local! {
 }
 
 #[derive(Debug, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct PageBounds {
     x: f64,
@@ -84,6 +85,7 @@ pub struct PageBounds {
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum PageMotion {
     Exit,
@@ -174,6 +176,16 @@ impl RenderedPage {
             return Ok(false);
         }
         self.revision = revision;
+        if !self.visible || layout.is_none() || exit.is_some() {
+            *self
+                .session
+                .presentation
+                .lock()
+                .map_err(|_| layout_error())? = layout
+                .as_ref()
+                .filter(|_| exit.is_none())
+                .map(|_| (revision, std::time::Instant::now(), !self.first_reveal));
+        }
         if let Some(animate) = exit {
             self.session.retire();
             self.exiting = true;
@@ -246,6 +258,15 @@ impl RenderedPage {
                 frame.set_visible(true);
             }
             self.visible = true;
+            self.session.stage(PageStage::Visible);
+            if self.session.embedded {
+                self.view
+                    .evaluate_script(&format!(
+                        "window.__bilimusicPluginViewMotion('present', '{}', {});",
+                        self.motion_token, self.revision
+                    ))
+                    .map_err(|_| layout_error())?;
+            }
         }
         if std::mem::take(&mut self.focus_on_ready) {
             self.view.focus().map_err(|_| layout_error())?;
@@ -293,6 +314,21 @@ mod ios {
     use objc2_core_foundation::{CGPoint, CGRect, CGSize};
     use wry::WebViewExtIOS;
 
+    pub(super) fn background(appearance: &Value) -> wry::RGBA {
+        // The host palette publishes opaque, six-digit colors for --base.
+        let color = appearance["variables"]["--background"]
+            .as_str()
+            .and_then(|value| value.strip_prefix('#'))
+            .filter(|value| value.len() == 6 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .and_then(|value| u32::from_str_radix(value, 16).ok())
+            .unwrap_or(if appearance["mode"] == "dark" {
+                0x071019
+            } else {
+                0xf2f5fa
+            });
+        ((color >> 16) as u8, (color >> 8) as u8, color as u8, 255)
+    }
+
     pub(super) fn place(
         view: &WebView,
         window: &tauri::Window,
@@ -312,6 +348,24 @@ mod ios {
 }
 
 pub type PageAssets = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
+
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub enum PageStage {
+    Created,
+    Loaded,
+    Painted,
+    Visible,
+    Presented(u64, Duration, bool),
+    Reopened,
+}
+
+pub type PageStageCallback = Arc<dyn Fn(PageStage) + Send + Sync>;
+
+pub struct PageHooks {
+    pub assets: PageAssets,
+    pub callback: PageCallback,
+    pub stages: Option<PageStageCallback>,
+}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -339,8 +393,7 @@ impl PluginPage {
         app: AppHandle,
         title: String,
         entry: String,
-        assets: PageAssets,
-        callback: PageCallback,
+        hooks: PageHooks,
     ) -> Result<Self, PluginFailure> {
         Self::open_surface(
             app,
@@ -352,8 +405,7 @@ impl PluginPage {
                 parented: false,
             },
             Value::Null,
-            assets,
-            callback,
+            hooks,
         )
         .await
     }
@@ -364,8 +416,7 @@ impl PluginPage {
         entry: String,
         presentation: &str,
         appearance: Value,
-        assets: PageAssets,
-        callback: PageCallback,
+        hooks: PageHooks,
     ) -> Result<Self, PluginFailure> {
         let destination = match presentation {
             "page" => PageDestination::Embedded,
@@ -385,7 +436,7 @@ impl PluginPage {
             },
             _ => return Err(PluginFailure::new("invalid_argument", "插件页面类型无效")),
         };
-        Self::open_surface(app, title, entry, destination, appearance, assets, callback).await
+        Self::open_surface(app, title, entry, destination, appearance, hooks).await
     }
 
     async fn open_surface(
@@ -394,9 +445,13 @@ impl PluginPage {
         entry: String,
         destination: PageDestination,
         appearance: Value,
-        assets: PageAssets,
-        callback: PageCallback,
+        hooks: PageHooks,
     ) -> Result<Self, PluginFailure> {
+        let PageHooks {
+            assets,
+            callback,
+            stages,
+        } = hooks;
         #[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
         let _ = title;
         if asset_path(&entry).as_deref() != Some(entry.as_str())
@@ -439,6 +494,7 @@ impl PluginPage {
         let handle = window.clone();
         let session = Arc::new(PageSession {
             embedded,
+            stages,
             ..PageSession::default()
         });
         #[cfg(desktop)]
@@ -620,6 +676,9 @@ struct PageSession {
     retiring: AtomicBool,
     last_id: AtomicU64,
     jobs: Mutex<HashMap<u64, AbortHandle>>,
+    staged: Mutex<u8>,
+    presentation: Mutex<Option<(u64, std::time::Instant, bool)>>,
+    stages: Option<PageStageCallback>,
 }
 
 impl PageSession {
@@ -644,6 +703,46 @@ impl PageSession {
             }
         }
     }
+
+    fn presented(&self, revision: u64) {
+        let Ok(mut active) = self.presentation.lock() else {
+            return;
+        };
+        let Some((expected, started, restored)) = *active else {
+            return;
+        };
+        if revision != expected || self.retiring.load(Ordering::Acquire) {
+            return;
+        }
+        *active = None;
+        drop(active);
+        self.stage(PageStage::Presented(revision, started.elapsed(), restored));
+    }
+
+    fn stage(&self, stage: PageStage) {
+        let Some(callback) = &self.stages else {
+            return;
+        };
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
+        let bit = match stage {
+            PageStage::Created => 0b0001,
+            PageStage::Loaded => 0b0010,
+            PageStage::Painted => 0b0100,
+            PageStage::Visible => 0b1000,
+            PageStage::Presented(..) | PageStage::Reopened => return callback(stage),
+        };
+        let Ok(mut staged) = self.staged.lock() else {
+            return;
+        };
+        if *staged & bit != 0 {
+            return;
+        }
+        *staged |= bit;
+        drop(staged);
+        callback(stage);
+    }
 }
 
 #[derive(Deserialize)]
@@ -659,6 +758,13 @@ enum Incoming {
     },
     Cancel {
         id: u64,
+        token: String,
+    },
+    Presented {
+        token: String,
+        revision: u64,
+    },
+    Painted {
         token: String,
     },
     Back {
@@ -748,6 +854,8 @@ fn create_webview(
         },
         entry,
         url,
+        #[cfg(target_os = "ios")]
+        background: ios::background(&appearance),
         initialization,
         token,
         origins,
@@ -755,6 +863,7 @@ fn create_webview(
         session: session.clone(),
         callback,
     })?;
+    session.stage(PageStage::Created);
     let page = RenderedPage {
         view: webview,
         #[cfg(target_os = "ios")]
@@ -805,6 +914,8 @@ struct WryViewRequest<'a> {
     placement: &'a ViewPlacement<'a>,
     entry: &'a str,
     url: url::Url,
+    #[cfg(target_os = "ios")]
+    background: wry::RGBA,
     initialization: String,
     token: String,
     origins: Arc<Origins>,
@@ -819,6 +930,8 @@ fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), P
         placement,
         entry,
         url,
+        #[cfg(target_os = "ios")]
+        background,
         initialization,
         token,
         origins,
@@ -833,13 +946,14 @@ fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), P
     } = *placement;
     let message_origins = origins.clone();
     let resource_origins = origins.clone();
+    #[cfg(target_os = "windows")]
+    let filter_origins = origins.clone();
     let navigation_origins = origins;
     let main_app = window.app_handle().clone();
     let ipc_label = label.to_owned();
     let entry = entry.to_owned();
     let initial_navigation = AtomicBool::new(true);
     let builder = WebViewBuilder::new()
-        .with_url(url.to_string())
         .with_visible(!embedded)
         .with_focused(!embedded)
         .with_transparent(embedded)
@@ -872,6 +986,8 @@ fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), P
             }
         });
 
+    #[cfg(target_os = "ios")]
+    let builder = builder.with_background_color(background);
     let builder = if embedded {
         let app = window.app_handle().clone();
         let name = label.to_owned();
@@ -885,6 +1001,8 @@ fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), P
     };
     #[cfg(target_os = "windows")]
     let builder = use_https(builder);
+    #[cfg(not(target_os = "windows"))]
+    let builder = builder.with_url(url.to_string());
     #[cfg(all(target_os = "linux", not(target_env = "ohos")))]
     let (webview, frame) = linux::build(builder, window, embedded)?;
     #[cfg(not(target_os = "linux"))]
@@ -894,6 +1012,14 @@ fn create_wry_view(request: WryViewRequest<'_>) -> Result<(WebView, WryFrame), P
         builder.build(window)
     }
     .map_err(|_| PluginFailure::new("internal", "隔离的插件页面无法启动"))?;
+    #[cfg(target_os = "windows")]
+    {
+        win32::isolate(&webview, filter_origins)
+            .map_err(|_| PluginFailure::new("internal", "无法隔离插件页面请求"))?;
+        webview
+            .load_url(url.as_str())
+            .map_err(|_| PluginFailure::new("internal", "插件页面无法加载"))?;
+    }
     #[cfg(target_os = "macos")]
     let frame = embedded.then(|| macos::Frame::new(&webview)).transpose()?;
     #[cfg(any(target_os = "ios", target_os = "windows"))]
@@ -906,6 +1032,7 @@ fn page_ready(app: &AppHandle, label: String) {
         VIEWS.with_borrow_mut(|views| {
             if let Some(page) = views.get_mut(&label) {
                 page.ready = true;
+                page.session.stage(PageStage::Loaded);
                 let _ = page.show_if_ready();
             }
         });
@@ -1108,6 +1235,63 @@ mod win32 {
     use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn};
     use wry::WebViewExtWindows;
 
+    // Cancelling a navigation does not guarantee WebView2 hasn't started its
+    // network request. Install the response filter before loading any page.
+    pub(super) fn isolate(view: &WebView, origins: Arc<Origins>) -> windows::core::Result<()> {
+        use webview2_com::{
+            Microsoft::Web::WebView2::Win32::{
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2_22,
+            },
+            WebResourceRequestedEventHandler, take_pwstr,
+        };
+        use windows::core::{Interface, PWSTR, w};
+
+        let core = view.webview();
+        let environment = view.environment();
+        // SAFETY: setup and callbacks run on the owning WebView2 UI thread.
+        // The callback owns its environment, never the controller or WebView.
+        unsafe {
+            for pattern in [w!("http://*"), w!("https://*")] {
+                if let Ok(modern) = core.cast::<ICoreWebView2_22>() {
+                    modern.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                        pattern,
+                        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                        COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                    )?;
+                } else {
+                    core.AddWebResourceRequestedFilter(
+                        pattern,
+                        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                    )?;
+                }
+            }
+            let mut token = 0;
+            core.add_WebResourceRequested(
+                &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut uri = PWSTR::null();
+                    let read = args.Request().and_then(|request| request.Uri(&mut uri));
+                    let address = take_pwstr(uri);
+                    if read.is_ok() && origins.path(&address).is_some() {
+                        // Wry serves this view's virtual origin from its package.
+                        return Ok(());
+                    }
+                    let blocked = environment.CreateWebResourceResponse(
+                        None,
+                        403,
+                        w!("Forbidden"),
+                        w!("Cache-Control: no-store"),
+                    )?;
+                    args.SetResponse(&blocked)?;
+                    Ok(())
+                })),
+                &mut token,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(super) fn clip_right(view: &WebView, layout: &PageLayout) -> Result<(), PluginFailure> {
         let size = layout.bounds.size.to_physical::<i32>(1.0);
         let result = if layout.visible_width >= size.width as u32 {
@@ -1154,9 +1338,9 @@ impl Origins {
     }
 
     fn start_url(&self) -> url::Url {
-        #[cfg(any(target_os = "android", target_env = "ohos"))]
+        #[cfg(any(target_os = "windows", target_os = "android", target_env = "ohos"))]
         let origin = format!("https://{}/", self.translated);
-        #[cfg(not(any(target_os = "android", target_env = "ohos")))]
+        #[cfg(not(any(target_os = "windows", target_os = "android", target_env = "ohos")))]
         let origin = format!("{SCHEME}://{}/", self.site);
         url::Url::parse(&origin).expect("generated plugin origin")
     }
@@ -1251,7 +1435,7 @@ fn resource(
 
 fn valid_view_call(call: &PageRequest) -> bool {
     match (call.method.as_str(), call.args.as_slice()) {
-        ("context", []) => true,
+        ("context", []) | ("savePosition", [Value::Object(_)]) => true,
         ("artwork", [Value::String(reference)]) => (1..=160).contains(&reference.len()),
         ("artworkInfo", [Value::String(reference), Value::String(size)]) => {
             (1..=160).contains(&reference.len()) && matches!(size.as_str(), "thumbnail" | "preview")
@@ -1276,6 +1460,22 @@ fn handle_incoming(
     let Ok(message) = serde_json::from_str::<Incoming>(body) else {
         return;
     };
+    if let Incoming::Presented {
+        token: received,
+        revision,
+    } = &message
+    {
+        if received == token {
+            session.presented(*revision);
+        }
+        return;
+    }
+    if let Incoming::Painted { token: received } = &message {
+        if received == token {
+            session.stage(PageStage::Painted);
+        }
+        return;
+    }
     let Ok(mut jobs) = session.jobs.lock() else {
         return;
     };
@@ -1364,6 +1564,14 @@ fn handle_incoming(
 }
 
 fn deliver(app: &AppHandle, label: &str, message: &Outgoing<'_>) -> Result<(), PluginFailure> {
+    #[cfg(target_os = "ios")]
+    let background = match message {
+        Outgoing::Event {
+            event: "appearanceChanged",
+            payload,
+        } => Some(ios::background(payload)),
+        _ => None,
+    };
     let payload = serde_json::to_string(message).map_err(|_| PluginFailure::protocol())?;
     if payload.len() > FRAME_LIMIT / 2 {
         return Err(PluginFailure::new("limit_exceeded", "插件页面消息过大"));
@@ -1376,6 +1584,10 @@ fn deliver(app: &AppHandle, label: &str, message: &Outgoing<'_>) -> Result<(), P
     app.run_on_main_thread(move || {
         VIEWS.with_borrow(|views| {
             if let Some(page) = views.get(&label) {
+                #[cfg(target_os = "ios")]
+                if let Some(background) = background {
+                    let _ = page.view.set_background_color(background);
+                }
                 let _ = page.view.evaluate_script(&script);
             }
         })
@@ -1450,6 +1662,18 @@ mod tests {
     #[test]
     fn resource_protocol_is_local_and_nonce_scoped() {
         let origins = Origins::new("page.localhost");
+        let entry = origins.start_url().join("views/main.js").unwrap();
+        assert_eq!(
+            origins.path(entry.as_str()).as_deref(),
+            Some("views/main.js")
+        );
+        for external in [
+            "http://127.0.0.1/other.html",
+            "https://bilimusic-extension.other.localhost/views/main.js",
+            "https://bilimusic-extension.page.localhost:8443/views/main.js",
+        ] {
+            assert!(origins.path(external).is_none());
+        }
         assert_eq!(
             origins
                 .path("bilimusic-extension://page.localhost/entry.html")
@@ -1529,5 +1753,52 @@ mod tests {
             .unwrap(),
             Incoming::Back { id: 2, .. }
         ));
+        assert!(matches!(
+            serde_json::from_value::<Incoming>(serde_json::json!({
+                "type": "painted", "token": "scope"
+            }))
+            .unwrap(),
+            Incoming::Painted { .. }
+        ));
+    }
+
+    #[test]
+    fn page_stages_report_once_and_stop_after_close() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let recorded = seen.clone();
+        let session = PageSession {
+            stages: Some(Arc::new(move |stage| {
+                recorded.lock().unwrap().push(stage);
+            })),
+            ..PageSession::default()
+        };
+        session.stage(PageStage::Created);
+        session.stage(PageStage::Created);
+        session.stage(PageStage::Loaded);
+        session.stage(PageStage::Painted);
+        session.stage(PageStage::Visible);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![
+                PageStage::Created,
+                PageStage::Loaded,
+                PageStage::Painted,
+                PageStage::Visible
+            ]
+        );
+        *session.presentation.lock().unwrap() = Some((7, std::time::Instant::now(), true));
+        session.presented(5);
+        assert_eq!(seen.lock().unwrap().len(), 4);
+        session.presented(7);
+        session.presented(7);
+        assert!(matches!(
+            seen.lock().unwrap()[4],
+            PageStage::Presented(7, _, true)
+        ));
+        session.close();
+        *session.presentation.lock().unwrap() = Some((8, std::time::Instant::now(), true));
+        session.presented(8);
+        session.stage(PageStage::Loaded);
+        assert_eq!(seen.lock().unwrap().len(), 5);
     }
 }

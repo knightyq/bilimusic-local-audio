@@ -38,8 +38,12 @@ export function LargeOffline() {
         <h2>
           离线音乐 <small className="large-muted">{complete.length} 首</small>
         </h2>
-        <DownloadSelectionControls removal={removal} onMatched={() => void downloads.refetch()} />
       </div>
+      {(removal.eligibleCount > 0 || removal.selecting) && (
+        <div className="large-sticky-list-toolbar">
+          <DownloadSelectionControls removal={removal} onMatched={() => void downloads.refetch()} />
+        </div>
+      )}
       {busy && batch && (
         <p className="large-muted" role="status">
           正在下载 {batch.completed + batch.skipped} / {batch.total}

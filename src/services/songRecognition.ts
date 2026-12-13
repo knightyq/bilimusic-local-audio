@@ -75,20 +75,23 @@ async function resolveFromProvider(queries: SongQuery[], duration: number, signa
   return verifiedQuery(items?.[0], queries, duration)
 }
 
-async function verifyStageTwo(input: ResolveSongInput, queries: SongQuery[], duration: number, valid: () => boolean) {
+async function verifyStageTwo(input: ResolveSongInput, queries: SongQuery[], duration: number, valid: () => boolean, exactOnly: boolean) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
   const server = await bounded(recognizeTitleOnServer(input.title), input.signal, 5100)
   if (!valid()) return
   if (server) {
+    if (exactOnly && server.confidence !== 'high' && server.via !== 'pg-song-exact') return
     if (input.artist && songTextIdentity(input.artist) !== songTextIdentity(server.artist)) return
     const title = server.title.trim() + versionSuffix(queries[0].title, server.title)
+    if (exactOnly && songVersionConflict(queries[0].title, title)) return
     return {title, artist: server.artist.trim(), provider: 'bilimusic', source: 'server'} as const
   }
+  if (exactOnly) return
   const verified = await resolveFromProvider(queries, duration, input.signal)
   if (verified) return {...verified, provider: 'netease', source: 'online'} as const
 }
 
-export async function resolveSongQueries(input: ResolveSongInput): Promise<Resolution> {
+export async function resolveSongQueries(input: ResolveSongInput, {exactOnly = false}: {exactOnly?: boolean} = {}): Promise<Resolution> {
   const {queries, confidence, compilation} = assessSongRecognition(input)
   const local: Resolution = {queries, confidence, source: 'local'}
   const mode = () => useSongRecognitionSettings.getState().recognitionMode
@@ -97,12 +100,18 @@ export async function resolveSongQueries(input: ResolveSongInput): Promise<Resol
   const epoch = accountEpoch()
   const valid = () => epoch === accountEpoch() && !input.signal?.aborted && mode() === 'accurate'
   if (!valid()) return local
+  const seconds = input.durationSeconds || 0
+  const duration = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
+  if (exactOnly) {
+    // A metadata draft needs exact evidence. The shared cache also contains fuzzy and top-provider results.
+    const verified = await verifyStageTwo(input, queries, duration, valid, true)
+    if (!verified || !valid()) return local
+    return {queries: [{title: verified.title, artist: verified.artist}], confidence: 'high', source: verified.source}
+  }
   if (memoryEpoch !== epoch) {
     memoryCache.clear()
     memoryEpoch = epoch
   }
-  const seconds = input.durationSeconds || 0
-  const duration = Number.isFinite(seconds) && seconds > 0 ? Math.round(seconds) : 0
   const cacheKey = JSON.stringify([1, readableSongText(input.title).replace(/\s+/g, ' ').trim(), duration])
   const resolved = (entry: SongQuery, source: 'cache' | 'server' | 'online'): Resolution => ({
     queries: [{title: entry.title, artist: entry.artist}, ...queries.filter(query => songTitleIdentity(query.title) !== songTitleIdentity(entry.title) || songTextIdentity(query.artist) !== songTextIdentity(entry.artist))],
@@ -125,7 +134,7 @@ export async function resolveSongQueries(input: ResolveSongInput): Promise<Resol
     remember(cached)
     return resolved(cached, 'cache')
   }
-  const verified = await verifyStageTwo(input, queries, duration, valid)
+  const verified = await verifyStageTwo(input, queries, duration, valid, false)
   if (!verified || !valid()) return local
   const {source, ...identity} = verified
   const entry: CachedSongRecognition = {...identity, cacheKey, sourceTitle: input.title, confidence: 'high', updatedAt: Date.now()}

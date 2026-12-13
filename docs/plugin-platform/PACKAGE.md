@@ -45,6 +45,20 @@ SDK v2 插件可用 `contributes.deviceLayout.safeArea: {"title": "编辑器标�
 
 各端使用 `catalog-v4.json`。每条发布记录列出 `format`、`hostApiVersion`、`version`、`minAppVersion`、`platforms`、`permissions`、`sha256`、`size` 和 `changelog`。声明过的 `dependencies` 和 `minWebView` 也须写入签名目录，与包清单一致。宿主选择平台、最低应用版本、接口和必需能力均满足的发布。 [签名目录实现](../../src-tauri/src/infrastructure/plugins/desktop_trust.rs) · [目录生成工具](../../scripts/plugins/catalog.mjs)
 
+### 页面声明与版本选择
+
+新字段的最低版本定为 `0.6.0`，使用 `bmplugin/1` 和宿主 API v2。目录为旧客户端保留可兼容的签名版本。协议、组件名和允许的消息类型见 [生成表](PROTOCOLS.md)。插件运行时先查询 `host.getInfo()` 中的可用协议及组件。
+
+| 页面 | 清单 | 安装时的判断 |
+| --- | --- | --- |
+| 旧 HTML | 保留 `entry: "views/home.html"`，可省略 `renderer` | 沿用既有 WebView 与权限检查 |
+| 标准 | `renderer: "standard"`、`registration`、`uiEntry: "code/ui.js"`，可列出 `components` | `views.open.scope.renderers` 为 `["standard"]`，无需 HTML。UI 入口和业务入口分开打包 |
+| 混合 | 两种页面都声明，可把标准页的 `fallback` 指向同包 HTML 页面 ID | `views.open.scope.renderers` 为 `["standard","webview"]`。只在打开 HTML 时检查 `minWebView`，回退页同样检查 |
+
+`contributes.icons` 使用 `{id, entry: "icons/list.json", name: "bars"}` 绑定包内 vector-v1 图形。命令、页面与 Slot 的 `icon` 使用 `{kind: "plugin", id}` 或 `{kind: "host", id}`。声明缺失、未知属性、跨包引用及重复标识返回 `invalid_argument`。缺文件、缺图形或包内容不符时拒绝打包和安装。
+
+`icons/list.json` 可以包含多个矢量图形。单文件上限 256 KiB，每组最多 16 条路径。默认使用当前文字颜色，选中态可提供 `filled`。宿主读取启用插件的已校验安装快照，按插件、包摘要和本地标识选择资源。图标展示无需调用插件命令。命令仍接受旧包内资源路径。卡片未指定图标时依次使用封面、文字和默认图标。市场 PNG 与安全确认中的身份标记单独展示。
+
 ### 页面兼容性
 
 普通插件沿用 BiliMusic 各端的页面基线。构建工具根据 `platforms` 转译同一份页面代码，制作一个签名包。Android 手机和平板的语法目标为 Chromium 91，车机／TV 为 Chromium 66，Windows 为 Chromium 105，鸿蒙为 Chromium 114。iOS 和 macOS 使用各自的 WebKit 语法目标。Linux 使用 Safari 15 作为 WebKit 的语法转译目标。转译处理 JavaScript 语法，页面所需的新 DOM 或 CSS 特性须提供回退，或声明相应的最低引擎要求。 [构建目标](../../packages/plugin-sdk/webview.mjs)
@@ -97,7 +111,9 @@ SDK v2 插件可用 `contributes.deviceLayout.safeArea: {"title": "编辑器标�
 
 ## 作者和维护者工作流
 
-官方开发 CLI 通过 `@bilimusic/plugin-tools` 安装，命令以独立作者工程为工作目录。
+常规和复杂插件首选官方推荐的 Vite 适配器 `@bilimusic/vite-bmplugin`，尤其是 TypeScript 项目和带自定义页面的插件。生产构建默认输出 `dist/plugin/production/<id>-<version>.bmplugin`。Vite dev 提供浏览器预览，签名安装在实际宿主验证。Vite 投稿命令读取已有的包，构建和上传由作者先行完成。 [源码上手和投稿步骤](DEVELOPER.md#选择开发工具)
+
+纯声明主题、图标包和轻量脚本可用零配置 CLI。通过 `@bilimusic/plugin-tools` 安装，命令以独立作者工程为工作目录。
 
 | 命令 | 结果 |
 | --- | --- |

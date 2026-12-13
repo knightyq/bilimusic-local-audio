@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件可以持读租约顺序读取大 Blob，读取期间 GC 不会回收正在读的 chunk。",
+  "detail": "SDK 新增 sdk.blob.openRead/read/closeRead（@bilimusic/plugin-sdk 1.4.0）。openRead 固定打开时的 manifest generation，read 支持任意 offset、单次最多 1 MiB；租约空闲 2 分钟后自动释放，每插件最多同时打开 8 个；被租约固定的 chunk 在租约结束前跳过 GC 回收。 关联 #155。"
+}

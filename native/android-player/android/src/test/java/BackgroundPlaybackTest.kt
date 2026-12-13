@@ -195,6 +195,53 @@ class BackgroundPlaybackTest {
         assertTrue("Stopping playback must clear the detached notification", manager.activeNotifications.isEmpty())
     }
 
+    @Test fun widgetFavoriteTracksTheLiveQueueAndRejectsStalePlaybackSessions() {
+        fun mirror(
+            version: Long,
+            firstLiked: Boolean,
+            secondLiked: Boolean,
+            account: String = "account-session",
+        ) {
+            service.updateQueue(
+                JSONObject()
+                    .put("version", version)
+                    .put("accountSession", account)
+                    .put("tracks", JSONArray(listOf(track("1").put("liked", firstLiked), track("2").put("liked", secondLiked))))
+                    .put("repeatMode", "off")
+                    .toString(),
+            )
+        }
+
+        fun playbackSession(): String {
+            val state = service.snapshot()
+            return "${state.getString("engineInstanceId")}:${state.getString("sessionId")}"
+        }
+
+        mirror(2, firstLiked = false, secondLiked = true)
+        load()
+        val firstSession = playbackSession()
+        assertEquals(false, field("liked"))
+        service.control("next")
+        reply(requests.last())
+        assertEquals("2", service.snapshot().getString("id"))
+        assertEquals(true, field("liked"))
+
+        mirror(3, firstLiked = true, secondLiked = true)
+        mirror(4, firstLiked = false, secondLiked = true)
+        mirror(3, firstLiked = true, secondLiked = false)
+        service.control("liked", 0.0)
+        service.control("liked", 0.0, expectedId = "2", expectedSession = firstSession)
+        assertEquals(true, field("liked"))
+
+        load()
+        assertNotEquals(firstSession, playbackSession())
+        service.control("liked", 1.0, expectedId = "1", expectedSession = firstSession)
+        assertEquals(false, field("liked"))
+        mirror(5, firstLiked = true, secondLiked = true, account = "new-account-session")
+        service.control("liked", 1.0, expectedId = "1", expectedSession = playbackSession())
+        assertEquals(false, field("liked"))
+    }
+
     @Test fun removingActivityTaskWhilePausedStopsTheServiceAndClearsTheDetachedNotification() {
         load()
         service.control("seek", 25.0)
@@ -341,10 +388,19 @@ class BackgroundPlaybackTest {
         load()
         assertEquals(1f, player().volume, .000001f)
         val focus = shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
+        assertTrue(focus.audioFocusRequest.willPauseWhenDucked())
         focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
         assertEquals(.2f, player().volume, .000001f)
         service.control("pause")
+        assertEquals(1f, player().volume, .000001f)
         service.control("resume")
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        assertEquals(1f, player().volume, .000001f)
+        val resumedFocus = shadowOf(service.getSystemService(AudioManager::class.java)).lastAudioFocusRequest
+        resumedFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK)
+        focus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(.2f, player().volume, .000001f)
+        resumedFocus.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN)
         assertEquals(1f, player().volume, .000001f)
     }
 
@@ -950,6 +1006,34 @@ class BackgroundPlaybackTest {
         reply(requests.single())
         assertEquals("playing", service.snapshot().getString("status"))
         assertEquals(0.0, service.snapshot().getDouble("position"), 0.0)
+    }
+
+    @Test fun explicitZeroReplacesTheResumePositionWhileTheEnginePrepares() {
+        sources[url] = 1_000
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("prepare")
+                .putExtra("id", "1")
+                .putExtra("position", 35.0),
+            0,
+            1,
+        )
+        assertEquals(35.0, service.snapshot().getDouble("position"), 0.0)
+        service.onStartCommand(
+            Intent(service, PlaybackService::class.java)
+                .setAction("load")
+                .putExtra("id", "1")
+                .putExtra("url", url)
+                .putExtra("position", 35.0),
+            0,
+            2,
+        )
+        assertEquals(35.0, service.snapshot().getDouble("position"), 0.0)
+        service.control("seek", 0.0)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals("playing", service.snapshot().getString("status"))
+        assertEquals(0.0, service.snapshot().getDouble("position"), 0.0)
+        assertEquals(0, player().seekCalls)
     }
 
     @Test fun anotherPlayerTakingFocusDoesNotDestroyThePlayableTimeline() {

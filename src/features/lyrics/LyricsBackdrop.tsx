@@ -1,4 +1,6 @@
-import {memo, useEffect, useRef, useState} from 'react'
+import {memo, useEffect, useRef, useState, type CSSProperties} from 'react'
+import {hasPlaybackEffects} from '../../services/platform'
+import {useBackgroundEffect} from '../../services/playbackEffectPreferences'
 import {usePanelReveal} from '../../shared/usePanelReveal'
 import {artworkThumbnail} from '../../shared/artworkThumbnail'
 import './lyrics-backdrop.css'
@@ -6,6 +8,7 @@ import './lyrics-backdrop.css'
 export const LyricsBackdrop = memo(function LyricsBackdrop({cover, className = '', open}: {cover?: string; className?: string; open?: boolean}) {
   const container = useRef<HTMLDivElement>(null)
   usePanelReveal(container, open)
+  const glow = useBackgroundEffect() === 'glow' && hasPlaybackEffects
   const [scale, setScale] = useState(8)
   const [ready, setReady] = useState('')
   const [failed, setFailed] = useState('')
@@ -21,7 +24,7 @@ export const LyricsBackdrop = memo(function LyricsBackdrop({cover, className = '
   // Blur a small static image, then composite it at page size. No per-frame sampling
   // or backdrop-filter on scrolling lyrics, so the background can stay cached.
   return (
-    <div ref={container} className={`lyrics-backdrop ${className}`} aria-hidden="true">
+    <div ref={container} data-cover-glow={glow || undefined} data-cover-glow-running={(glow && open !== false) || undefined} className={`lyrics-backdrop ${className}`} aria-hidden="true">
       {[ready, src !== ready && src !== failed ? src : ''].filter(Boolean).map(url => (
         <img
           key={url}
@@ -37,7 +40,7 @@ export const LyricsBackdrop = memo(function LyricsBackdrop({cover, className = '
             if (url === thumbnail) setFailedThumbnail(url)
             else if (url === src) setFailed(url)
           }}
-          style={{transform: `translate(-50%,-50%) scale(${scale})`}}
+          style={{'--cover-wash-scale': scale} as CSSProperties}
         />
       ))}
     </div>

@@ -1,0 +1,134 @@
+.settings-card.settings-disclosure.playback-effect-settings > .settings-disclosure-body {
+  padding-inline: var(--settings-row-padding-inline);
+}
+.playback-effect-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.playback-effect-group + .playback-effect-group {
+  margin-top: 14px;
+}
+.playback-effect-group + .playback-effect-group legend {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.playback-effect-group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: var(--text-13);
+  font-weight: 650;
+}
+.playback-effect-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 380px;
+}
+.playback-effect-option {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  text-align: center;
+  font-size: var(--text-13);
+  font-weight: 650;
+  cursor: pointer;
+}
+.playback-effect-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: 0;
+  opacity: 0;
+}
+.playback-effect-thumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--panel-raised), var(--base));
+}
+.playback-effect-option input:checked + .playback-effect-thumbnail { border-color: var(--cyan); }
+.playback-effect-option input:checked ~ .playback-effect-label { color: var(--cyan); }
+.playback-effect-option input:focus-visible + .playback-effect-thumbnail { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.playback-effect-mark {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  display: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--base);
+  background: var(--cyan);
+}
+.playback-effect-option input:checked + .playback-effect-thumbnail .playback-effect-mark { display: grid; }
+/* The fixed palette is part of the illustrated sample cover, not control chrome. */
+.playback-effect-art {
+  width: 70%;
+  height: 70%;
+  border-radius: 7px;
+  background:
+    radial-gradient(circle at 48% 12%, #e8d18e 0 23%, transparent 23.5%),
+    linear-gradient(17deg, #1e3f51 0 25%, transparent 25.5%),
+    linear-gradient(#235673 45%, #ef8055 45%);
+}
+.playback-effect-thumbnail[data-effect="record"] .playback-effect-art,
+.playback-effect-thumbnail[data-effect="rhythm"] .playback-effect-art {
+  border-radius: 50%;
+  animation: playback-effect-sample-turn 12s linear infinite;
+}
+.playback-effect-thumbnail[data-effect="rhythm"] .playback-effect-art { width: 56%; height: 56%; }
+.playback-effect-spectrum {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #fff; /* White is part of the visualizer sample. */
+  fill: none;
+  stroke: currentColor;
+  stroke-width: .5;
+  animation: playback-effect-sample-beat 2.8s ease-in-out infinite alternate;
+}
+.playback-effect-colors { display: none; }
+.playback-effect-thumbnail:is([data-effect="default"], [data-effect="glow"], [data-effect="rhythm"]) .playback-effect-colors {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: -32%;
+  background: radial-gradient(ellipse at 36% 36%, #2a829d80, transparent 35%), radial-gradient(ellipse at 62% 67%, #dc784c80, transparent 35%);
+}
+.playback-effect-thumbnail[data-effect="glow"] .playback-effect-colors { animation: playback-effect-sample-glow 8s ease-in-out infinite alternate; }
+.playback-effect-thumbnail:is([data-effect="default"], [data-effect="glow"]) .playback-effect-art {
+  width: 44%;
+  height: 44%;
+  transform: translateY(-12%);
+}
+.playback-effect-thumbnail:is([data-effect="default"], [data-effect="glow"])::after {
+  position: absolute;
+  top: 71%;
+  width: 42%;
+  height: 12%;
+  content: '';
+  background: linear-gradient(var(--muted), var(--muted)) top / 100% 2px no-repeat,
+    linear-gradient(var(--muted), var(--muted)) bottom / 60% 2px no-repeat;
+}
+@keyframes playback-effect-sample-turn { to { transform: rotate(1turn); } }
+@keyframes playback-effect-sample-beat { from { transform: scale(.96); opacity: .62; } to { transform: scale(1.08); } }
+@keyframes playback-effect-sample-glow { from { transform: rotate(-25deg) translate(4%, -9%); } to { transform: rotate(38deg) translate(-8%, 7%); } }
+@media (prefers-reduced-motion: reduce) {
+  .playback-effect-thumbnail .playback-effect-art,
+  .playback-effect-thumbnail .playback-effect-spectrum,
+  .playback-effect-thumbnail .playback-effect-colors { animation: none !important; }
+}

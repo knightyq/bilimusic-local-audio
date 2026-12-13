@@ -104,7 +104,7 @@ export const snapshotIOSAudio = async () => {
   clock.update(state, performance.now())
   return normalizeNativeSnapshot(state)
 }
-export const prepareIOSAudio = (track: Track) => invoke('plugin:ios-player|control', {action: 'prepare', id: track.id, track: sourceTrack(track)})
+export const prepareIOSAudio = (track: Track, position = 0) => invoke('plugin:ios-player|control', {action: 'prepare', id: track.id, track: sourceTrack(track), value: position})
 export function iosPlaybackClock() {
   return clock.position(performance.now())
 }

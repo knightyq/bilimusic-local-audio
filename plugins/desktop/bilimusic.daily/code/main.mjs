@@ -1,3 +1,4 @@
+import {dailyDirectory} from './directory.mjs'
 import {PluginError} from '@bilimusic/plugin-sdk'
 import {coverThumbnailUrl, identity, mergeBindings, parseSongs, recommendationDay, recommendationDays} from './daily.mjs'
 
@@ -20,7 +21,13 @@ export function activate(sdk) {
   let nextRefreshAt = 0
   let preferenceTime = 0
 
-  sdk.commands.bind('open', () => sdk.views.open(VIEW))
+  const directory=dailyDirectory(sdk,{
+    sources,load,
+    release(key){windows.get(key)?.abort.abort();windows.delete(key)},
+    connect:connectSource,
+    manage:()=>sdk.views.open(VIEW)
+  })
+  sdk.commands.bind('open',directory.open)
   sdk.views.on('slotVisibilityChanged', ({value}) => {
     if (value.id !== VIEW || !value.visible) return
     const [, month, day] = recommendationDay().split('-')
@@ -308,6 +315,10 @@ export function activate(sdk) {
   async function playDaily(current, id) {
     const {signal} = current.abort
     const snapshot = current.songs
+    const {protocols}=await sdk.host.getInfo({signal})
+    signal.throwIfAborted()
+    if(current.songs!==snapshot)throw new PluginError('stale_context','推荐列表已更新，请重新选择。')
+    if(protocols?.['player.queue-entries']===1)return directory.play(snapshot,id,signal)
     const [selection] = id ? await tracksFor(current, id) : []
     if (id && !selection) return 0
     const entries = await tracksFor(current)
@@ -415,16 +426,17 @@ export function activate(sdk) {
     return entries.filter(({track, song}) => current.tracks.get(song.id) === track).map(({track}) => actions.get(track.ref)).filter(Boolean)
   }
 
+  async function connectSource(){
+    const connection = await sdk.accounts.connect('netease')
+    preferenceTime = Math.max(Date.now(), preferenceTime + 1)
+    await changeSource(connection.ref, {removed: false, selectedAt: preferenceTime})
+    return sources()
+  }
   sdk.views.handle(VIEW, {
     sources,
     select(input) { return select(input.connection) },
     manageSource,
-    async connect() {
-      const connection = await sdk.accounts.connect('netease')
-      preferenceTime = Math.max(Date.now(), preferenceTime + 1)
-      await changeSource(connection.ref, {removed: false, selectedAt: preferenceTime})
-      return sources()
-    },
+    connect:connectSource,
     load(input, window) { return load(window, input.connection, input.force === true, input.confirmEmpty === true) },
     async cover(id, window) {
       const current = selected(window)

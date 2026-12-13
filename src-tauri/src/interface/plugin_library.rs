@@ -574,6 +574,7 @@ fn commit(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_library_commit(
     window: WebviewWindow,
     request: String,

@@ -140,3 +140,65 @@ test('market combines category and search with current-device or ecosystem platf
   market.catalog.revoked = [{id: other.id, version: '1.0.0'}]
   assert.deepEqual(marketPlugins(market, '', 'theme', 'windows', 'recommended'), [])
 })
+
+test('mixed packages keep the standard surface without admitting incompatible HTML or an older client', () => {
+  const standard = {name: 'views.open', scope: {renderers: ['standard', 'webview']}}
+  const current = {...release('2.0.0', ['car'], '0.6.0'), permissions: [standard], minWebView: {car: '110'}}
+  const previous = {...release('1.0.0'), permissions: []}
+  const plugin = {...entry, releases: [current, previous]}
+  const car = {...snapshot, appVersion: '0.6.0', webViewVersion: '74', executableHost: true, executablePermissions: []}
+  assert.equal(pluginReleases(car, plugin).installable?.version, '2.0.0')
+  assert.equal(pluginReleases({...car, appVersion: '0.5.4'}, plugin).installable?.version, '1.0.0')
+  assert.equal(pluginReleases({...car, executableHost: false}, plugin).installable, undefined)
+  assert.deepEqual(pluginCapability(car, standard, current, true), {available: true, granted: true})
+  assert.equal(pluginCapability(car, {name: 'views.open'}, {...current, permissions: [{name: 'views.open'}]}, true).reason, 'webview_incompatible')
+})
+
+test('only installable, strictly newer plugin versions are announced, once per plugin and version', async () => {
+  const {availablePluginUpdates, usePluginStore: store, unreadPluginUpdates, markPluginUpdatesSeen} = module.exports
+  const live = {...snapshot, status: 'online', installed: [installed]}
+  const updates = await availablePluginUpdates(live)
+  assert.deepEqual([...updates], [[id, '1.1.0']])
+  for (const patch of [{appVersion: '0.4.5'}, {development: true}, {status: 'expired'}, {executableHost: false}, {installed: []}, {installed: [{...installed, trusted: false, package: {id, version: '1.1.0'}}]}, {catalog: {...catalog, revoked: [{id, version: '1.1.0'}]}}]) {
+    assert.equal((await availablePluginUpdates({...live, ...patch})).size, 0)
+  }
+  const dependent = {...entry, releases: [{...release('1.2.0'), dependencies: [{id: 'missing'}]}]}
+  const blocked = await availablePluginUpdates({...live, catalog: {...catalog, plugins: [dependent]}}, async () => {
+    throw new Error('missing')
+  })
+  assert.equal(blocked.size, 0)
+  store.setState({updates})
+  const unread = () => unreadPluginUpdates(store.getState())
+  assert.equal(unread(), 1)
+  markPluginUpdatesSeen(updates, 'other')
+  assert.equal(unread(), 1)
+  markPluginUpdatesSeen(updates)
+  store.setState({updates: await availablePluginUpdates({...live, status: 'cached'})})
+  assert.equal(unread(), 0)
+  store.setState({updates: new Map([[id, '1.2.0']])})
+  markPluginUpdatesSeen(updates)
+  assert.equal(unread(), 1)
+  markPluginUpdatesSeen(store.getState().updates)
+  store.setState({updates})
+  assert.equal(unread(), 0)
+  markPluginUpdatesSeen(updates)
+  assert.equal(store.getState().seen.get(id), '1.2.0')
+})
+
+test('a seen update stays read after restarting with a cached catalogue', async () => {
+  const saved = new Map()
+  const storage = {getItem: key => saved.get(key), setItem: (key, value) => saved.set(key, value)}
+  function start() {
+    const fresh = {exports: {}}
+    new Function('module', 'require', 'localStorage', bundle.text)(fresh, createRequire(import.meta.url), storage)
+    return fresh.exports
+  }
+  const first = start()
+  const updates = await first.availablePluginUpdates({...snapshot, status: 'cached', installed: [installed]})
+  first.usePluginStore.setState({updates})
+  first.markPluginUpdatesSeen(updates, id)
+  const second = start()
+  second.usePluginStore.setState({updates})
+  assert.equal(second.unreadPluginUpdates(second.usePluginStore.getState()), 0)
+  assert.equal(second.usePluginStore.getState().seen.get(id), '1.1.0')
+})

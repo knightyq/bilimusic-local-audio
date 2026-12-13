@@ -16,6 +16,7 @@ fn close_action(mac: bool, to_tray: bool) -> CloseAction {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn window_close_to_tray(app: tauri::AppHandle, enabled: Option<bool>) -> Result<bool, String> {
     let store = app.store("settings.json").map_err(|e| e.to_string())?;
     if let Some(enabled) = enabled {

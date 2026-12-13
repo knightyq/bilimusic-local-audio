@@ -10,7 +10,7 @@ internal data class SystemTrack(
     val durationMs: Long,
 ) {
     constructor(track: JSONObject) : this(
-        track.getString("id"),
+        track.queueKey(),
         track.mediaText("title").ifBlank { "BiliMusic" },
         track.mediaText("artist"),
         track.mediaText("album"),
@@ -52,7 +52,7 @@ internal class SystemPlaybackQueue {
     ) {
         if (this.tracks === tracks && this.current == current) return
         if (this.tracks !== tracks) {
-            val retained = tracks.mapTo(mutableSetOf()) { it.getString("id") }
+            val retained = tracks.mapTo(mutableSetOf()) { it.queueKey() }
             if (current != null) retained.add(current.id)
             identifiers.keys.retainAll(retained)
         }
@@ -63,11 +63,11 @@ internal class SystemPlaybackQueue {
             if (current == null) {
                 emptyList()
             } else {
-                val index = tracks.indexOfFirst { it.getString("id") == current.id }
+                val index = tracks.indexOfFirst { it.queueKey() == current.id }
                 // Keeping a bounded slice avoids sending a large playlist over Binder.
                 val start = (index - QUEUE_WINDOW / 2).coerceIn(0, (tracks.size - QUEUE_WINDOW).coerceAtLeast(0))
                 val window = tracks.subList(start, minOf(start + QUEUE_WINDOW, tracks.size))
-                val items = window.map { if (it.getString("id") == current.id) current else SystemTrack(it) }
+                val items = window.map { if (it.queueKey() == current.id) current else SystemTrack(it) }
                 (if (index >= 0) items else listOf(current) + items.take(QUEUE_WINDOW - 1)).map {
                     Row(identifiers.getOrPut(it.id) { nextId++ }, it)
                 }

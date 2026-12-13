@@ -16,6 +16,7 @@ const RETRY_AFTER_FAILURE: Duration = Duration::from_secs(60);
 const BILIBILI_LIMIT: usize = 10;
 
 #[derive(Clone, Copy, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 pub enum HotSearchSource {
     Bilibili,
@@ -24,6 +25,7 @@ pub enum HotSearchSource {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "snake_case")]
 enum HotSearchBadge {
     Hot,
@@ -33,6 +35,7 @@ enum HotSearchBadge {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 struct HotSearchItem {
     keyword: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,6 +45,7 @@ struct HotSearchItem {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct HotSearchChart {
     items: Vec<HotSearchItem>,
     stale: bool,

@@ -120,7 +120,7 @@ test('iOS ducking recovery requires a trigger, active playback and a clear audio
       ].join('\n')
     )
     const env = {...process.env, DEVELOPER_DIR: '/Applications/Xcode.app/Contents/Developer'}
-    execFileSync('/usr/bin/xcrun', ['--sdk', 'macosx', 'swiftc', 'native/ios-player/ios/Sources/DuckingRecovery.swift', main, '-o', join(dir, 'test')], {env})
+    execFileSync('/usr/bin/xcrun', ['--sdk', 'macosx', 'swiftc', '-module-cache-path', join(dir, 'module-cache'), 'native/ios-player/ios/Sources/DuckingRecovery.swift', main, '-o', join(dir, 'test')], {env})
     execFileSync(join(dir, 'test'))
   } finally {
     await rm(dir, {recursive: true, force: true})

@@ -47,18 +47,31 @@ export function parseChapterTime(value: string): number | undefined {
   return parts.reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000 + Number((match[1] ?? '').padEnd(3, '0'))
 }
 
+// Video editors export HH:MM:SS;FF. Without a frame rate, keep second precision.
+function timestampEnd(text: string, offset: number, token: string) {
+  const end = offset + token.length
+  if (!/^\d+:\d\d:\d\d$/u.test(token)) return end
+  return /^[;；][0-5]\d(?:\t+\S|\s+\d{1,3}[.．、)])/u.test(text.slice(end)) ? end + 3 : end
+}
+
+function timestampStart(text: string, offset: number) {
+  const before = text[offset - 1] ?? ''
+  if (!/[0-9.:/]/u.test(before)) return offset
+  if (before !== '.') return undefined
+  const ordinal = /(?:^|\s)(\d{1,3}\.)$/u.exec(text.slice(0, offset))
+  return ordinal ? offset - ordinal[1].length : undefined
+}
+
 function timeMarks(line: string): TimeMark[] {
   const text = normalizeTime(line)
   const marks: TimeMark[] = []
   for (const match of text.matchAll(timeToken)) {
     const offset = match.index
-    const before = text[offset - 1] ?? ''
-    const ordinal = before === '.' && /(?:^|\s)(\d{1,3}\.)$/u.exec(text.slice(0, offset))
-    if (/[0-9.:/]/u.test(before) && !ordinal) continue
+    let start = timestampStart(text, offset)
+    if (start === undefined) continue
     const startMs = parseChapterTime(match[0])
     if (startMs === undefined) continue
-    let start = ordinal ? offset - ordinal[1].length : offset
-    let end = offset + match[0].length
+    let end = timestampEnd(text, offset, match[0])
     const close = timeBrackets[line[start - 1]]
     if (close && line[end] === close) {
       start--
@@ -81,13 +94,14 @@ function trimChapterEdges(text: string) {
 }
 
 function cleanChapterTitle(raw: string, timeAtEnd: boolean) {
-  const trimmed = raw.trim()
-  const text = trimmed.replace(listPrefix, '')
-  return trimChapterEdges(timeAtEnd && text === trimmed ? stripSpacedNumberPrefix(text) : text)
-    .replace(/^《([^《》]+)》$/u, '$1')
+  const trimmed = raw
+    .trim()
     .replace(/&#(?:0*39|x0*27);|&apos;/giu, "'")
     .replace(/&quot;/gu, '"')
     .replace(/&amp;/gu, '&')
+  const text = trimmed.replace(listPrefix, '')
+  return trimChapterEdges(timeAtEnd && text === trimmed ? stripSpacedNumberPrefix(text) : text)
+    .replace(/^《([^《》]+)》$/u, '$1')
     .trim()
 }
 
@@ -108,11 +122,29 @@ function titlesBeforeNumberedTimes(line: string, marks: readonly TimeMark[]) {
   return titles
 }
 
+// A numbered tracklist may omit only the first timestamp. Suggest 0:00 in
+// the editable draft only when the following two entries confirm the pattern.
+function openingTrack(lines: string[], rows: CommentChapter[]) {
+  if (rows.length < 2 || rows[0].startMs <= 0 || rows[1].startMs <= rows[0].startMs) return
+  const index = lines.findIndex(line => /^\s*0{0,2}1[.．、)]/u.test(line))
+  if (index < 0 || index + 2 >= lines.length) return
+  const first = lines[index].trim()
+  if (/https?:\/\/|\d\s*[:：]\s*\d/iu.test(normalizeTime(first))) return
+  for (const offset of [1, 2]) {
+    const line = lines[index + offset].trim()
+    const number = /^(\d{1,3})[.．、)]/u.exec(line)
+    if (!number || Number(number[1]) !== offset + 1) return
+    const marks = timeMarks(line)
+    if (marks.length !== 1 || marks[0].startMs !== rows[offset - 1].startMs || marks[0].end !== line.length) return
+  }
+  return cleanChapterTitle(first, true)
+}
+
 export function parseCommentChapters(message: string, durationSeconds: number): CommentChapter[] {
   if (!(durationSeconds > 0 && Number.isFinite(durationSeconds))) return []
   const rows: CommentChapter[] = []
-  const body = stripReplyMention(message)
-  for (const rawLine of body.split(/\r?\n/u)) {
+  const lines = stripReplyMention(message).split(/\r?\n/u)
+  for (const rawLine of lines) {
     const line = rawLine.trim().replace(timelineHeading, '').trimStart()
     if (/https?:\/\//iu.test(line)) continue
     const marks = timeMarks(line)
@@ -129,6 +161,8 @@ export function parseCommentChapters(message: string, durationSeconds: number): 
       if (title) rows.push({startMs, title: Array.from(title).slice(0, MAX_COMMENT_CHAPTER_TITLE).join('')})
     })
   }
+  const opening = openingTrack(lines, rows)
+  if (opening) rows.unshift({startMs: 0, title: Array.from(opening).slice(0, MAX_COMMENT_CHAPTER_TITLE).join('')})
   return rows.length === 1 && personalBookmark.test(rows[0].title) ? [] : rows
 }
 
@@ -225,4 +259,41 @@ export function commentChapterCandidates(root: BiliComment, replies: readonly Bi
   }
   // A timeline can also be assembled from standalone timestamps in a thread.
   return (best?.rows ?? uniqueChapters(singles)).map(({startMs, title, author}) => ({startMs, title, author}))
+}
+
+export type ChapterSource = {label: string; rows: readonly CommentChapterCandidate[]; saved?: boolean}
+
+// Keep the selected list and any manual changes intact. Only add missing starts.
+export function chapterAdditions(current: readonly CommentChapter[], incoming: readonly CommentChapterCandidate[]) {
+  const known = current.map(row => comparableChapter(row, ''))
+  const additions: CommentChapterCandidate[] = []
+  let conflicts = 0
+  for (const row of incoming) {
+    const candidate = comparableChapter(row, '')
+    const nearby = known.filter(item => Math.abs(item.startMs - row.startMs) <= 3000)
+    if (nearby.some(item => similarTitles(item.normalizedTitle || item.title, candidate.normalizedTitle || row.title))) continue
+    if (nearby.some(item => item.startMs === row.startMs)) {
+      conflicts++
+      continue
+    }
+    known.push(candidate)
+    additions.push(row)
+  }
+  return {additions, conflicts}
+}
+
+export function chapterMergeSources(primary: readonly CommentChapter[], comments: readonly BiliComment[], duration: number, saved?: readonly CommentChapter[]): ChapterSource[] {
+  const sources: ChapterSource[] = []
+  if (saved?.length) sources.push({label: '已保存章节', rows: saved, saved: true})
+  const seen = new Set([JSON.stringify(primary.map(({startMs, title}) => [startMs, title]))])
+  for (const comment of comments) {
+    const rows = parseCommentChapters(comment.message, duration)
+    if (orderedChapterStarts(rows).length < 2) continue
+    const key = JSON.stringify(rows.map(({startMs, title}) => [startMs, title]))
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!chapterAdditions(primary, rows).additions.length) continue
+    sources.push({label: comment.userName, rows: rows.map(row => ({...row, author: comment.userName}))})
+  }
+  return sources
 }

@@ -16,6 +16,7 @@ pub mod playback;
 pub mod playback_cache;
 pub mod playlist_import;
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
+pub mod plugin_blob;
 pub mod plugin_io;
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 pub mod plugin_library;
@@ -49,3 +50,7 @@ pub mod batch_matching;
 pub mod diagnostics;
 pub mod linked_batch_matching;
 pub mod song_recognition;
+
+pub mod playback_queue;
+mod queue_ranker;
+pub mod queue_resolution;

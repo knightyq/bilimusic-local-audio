@@ -121,15 +121,19 @@ def overlay():
     # Preserve all common dependencies from the authoritative manifest. Platform
     # dependency tables are irrelevant to this OHOS-only overlay.
     common, rest = manifest.split('[target.', 1)
+    # The shared test-only binding exporter is outside the Harmony lockfile.
+    common = re.sub(r'^\[dev-dependencies\][^\n]*\n.*?(?=^\[|\Z)', '', common, flags=re.M | re.S)
     common = re.sub(r'^tauri-plugin-(dialog|notification|opener) = .*\n', '', common, flags=re.M)
     common = common.replace('features = ["macos-private-api"]', 'features = []')
     plugins = [re.search(rf'^{name} = .+$', rest, re.M) for name in ('rquickjs', 'image', 'percent-encoding')]
     if not all(plugins):
         raise RuntimeError('The shared manifest lacks dependencies of the OHOS plugin host')
     profiles = '[profile.release]' + rest.split('[profile.release]', 1)[1].split('[patch.crates-io]', 1)[0]
+    # Always select the target table before adding native runtime dependencies.
+    common += "\n[target.'cfg(target_env = \"ohos\")'.dependencies]\n"
     common += 'napi-ohos = { version = "1.2", features = ["tokio_rt"] }\nnapi-derive-ohos = "1.2"\n'
     common += f'tauri-plugin-ohos-player = {{ path = {json.dumps(str(ROOT / "native/ohos-player"))} }}\n'
-    common += "\n[target.'cfg(target_env = \"ohos\")'.dependencies]\n" + '\n'.join(dep.group() for dep in plugins) + '\n'
+    common += '\n'.join(dep.group() for dep in plugins) + '\n'
     common += f'wry = {{ path = {json.dumps(str(SOURCES / "wry"))} }}\n'
     patches = '\n[patch.crates-io]\n'
     for name in ('tauri', 'tauri-build', 'tauri-codegen', 'tauri-macros', 'tauri-utils', 'tauri-runtime', 'tauri-runtime-wry'):

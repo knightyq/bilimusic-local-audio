@@ -20,3 +20,5 @@ pub mod updates;
 pub mod flac_export;
 
 pub mod update_install;
+
+pub mod playback_queue;

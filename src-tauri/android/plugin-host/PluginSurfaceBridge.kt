@@ -11,9 +11,21 @@ import app.tauri.plugin.Plugin
 @TauriPlugin
 class PluginSurfaceBridge(private val activity: Activity) : Plugin(activity) {
     private var container: PluginSurfaceContainer? = null
+    private var host: WebView? = null
+    private val pressure = object : android.content.ComponentCallbacks2 {
+        override fun onConfigurationChanged(config: android.content.res.Configuration) = Unit
+        override fun onLowMemory() = releasePackages()
+        override fun onTrimMemory(level: Int) = releasePackages()
+    }
+
+    private fun releasePackages() {
+        host?.post { host?.evaluateJavascript("window.dispatchEvent(new Event('memorypressure'))", null) }
+    }
     private external fun setPrivateWebViewSupported(supported: Boolean)
 
     override fun load(webView: WebView) {
+        if (host == null) activity.application.registerComponentCallbacks(pressure)
+        host = webView
         val supported = supportsPrivatePluginWebView(activity)
         setPrivateWebViewSupported(supported)
         if (!supported) return
@@ -24,6 +36,8 @@ class PluginSurfaceBridge(private val activity: Activity) : Plugin(activity) {
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
+        if (host != null) activity.application.unregisterComponentCallbacks(pressure)
+        host = null
         container?.close()
         container = null
     }

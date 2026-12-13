@@ -1,3 +1,4 @@
+import {EntryList} from '../features/player/EntryList'
 import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {LocateCurrentButton} from '../shared/LocateCurrentButton'
 import {useLocateCurrentRow} from '../shared/useLocateCurrentRow'
@@ -21,6 +22,7 @@ import {commandErrorMessage, listPlaylists, listRecentTracks, saveLibraryTrack, 
 import {accountEpoch} from '../services/accountScope'
 import {hydrateVisibleTracks} from '../features/sync/librarySync'
 import {useSyncAttention} from '../services/syncAttention'
+import {unreadPluginUpdates, usePluginStore} from '../services/pluginRegistry'
 import {useFeedbackUpdates} from '../services/feedbackUpdates'
 import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
 import {connectMediaSession} from '../features/player/mediaSession'
@@ -41,14 +43,16 @@ import {currentDisplayVersion} from '../shared/version'
 import {PluginSettings} from '../features/settings/PluginSettings'
 import {ExtensionsSettings} from '../features/settings/ExtensionsSettings'
 import {ExtensionTools} from '../features/plugins/Contributions'
+import {StandardOutlet} from '../features/plugins/StandardView'
 import {EmbeddedExtensionPage} from '../features/plugins/EmbeddedExtensionPage'
 import {PluginPermissionDialog} from '../features/plugins/PluginPermissionDialog'
-import {dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
+import {backEmbeddedView, dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
 
 type ReturnPoint = {route: Route; scroll: number; focus?: FocusBookmark}
 export function LargeScreenApp() {
   useVisibilityRules()
   const updateAvailable = useUpdateStore(s => s.result?.status === 'available')
+  const pluginUnread = usePluginStore(unreadPluginUpdates) > 0
   const feedbackUnread = useFeedbackUpdates(state => state.unreadIds.size > 0)
   const [filters, setFilters] = useState<Record<string, string>>({}),
     [searchKind, setSearchKind] = useState<'video' | 'creator'>('video')
@@ -80,6 +84,7 @@ export function LargeScreenApp() {
   const [historyDelete, setHistoryDelete] = useState<Track[]>()
   const current = usePlayerStore(s => s.current),
     queue = usePlayerStore(s => s.queue)
+  const totalRows = usePlayerStore(s => s.occurrences?.entries.length ?? s.queue.length)
   const playbackError = usePlayerStore(s => s.error)
   const playbackFailed = usePlayerStore(s => s.status === 'error')
   const attention = useSyncAttention(s => s.library || s.statistics),
@@ -101,7 +106,7 @@ export function LargeScreenApp() {
   )
   const back = useCallback(() => {
     if (useEmbeddedExtensionView.getState().current) {
-      dismissEmbeddedView()
+      backEmbeddedView()
       return true
     }
     if (route.kind === 'search' && query) {
@@ -279,7 +284,7 @@ export function LargeScreenApp() {
                 data-focus={`nav-${kind}`}
                 key={kind}
                 aria-current={active === kind ? 'page' : undefined}
-                aria-label={kind === 'settings' ? [title, attention && '同步需要处理', updateAvailable && '有新版本', feedbackUnread && '反馈有新进展'].filter(Boolean).join('，') : undefined}
+                aria-label={kind === 'settings' ? [title, attention && '同步需要处理', updateAvailable && '有新版本', feedbackUnread && '反馈有新进展', pluginUnread && '插件有更新'].filter(Boolean).join('，') : undefined}
                 onClick={() => {
                   if (kind === 'settings' && extensionsDetail) back()
                   else if (route.kind !== kind) navigate({kind})
@@ -288,7 +293,7 @@ export function LargeScreenApp() {
               >
                 <Icon />
                 <span>{title}</span>
-                {kind === 'settings' && (feedbackUnread || (updateAvailable && !attention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(attention) || undefined} aria-hidden="true" />}
+                {kind === 'settings' && (pluginUnread || feedbackUnread || (updateAvailable && !attention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(attention) || undefined} aria-hidden="true" />}
                 {kind === 'settings' && attention && <AlertCircle className="large-attention" aria-hidden="true" />}
               </button>
             ))}
@@ -341,17 +346,18 @@ export function LargeScreenApp() {
           )}
           {route.kind === 'player' && <LargePlayer duplicatePreview={Boolean(route.previewFrom)} onSleep={() => setSleep(true)} onBack={() => back()} onQueue={() => setQueueOpen(true)} onFavorite={favoriteCurrent} onMore={showMenu} navigate={navigate} />}
         </main>
-        {embeddedView && (
-          <main className="large-main large-extension-page" aria-label={embeddedView.title}>
+        <main className="large-main large-extension-page" hidden={!embeddedView} aria-label={embeddedView?.title}>
+          {embeddedView && (
             <header className="recommendation-topbar large-recommendation-topbar">
               <button ref={embeddedBack} type="button" className="large-icon" data-focus="extension-page-back" aria-label="返回上一页" onClick={back}>
                 <ArrowLeft />
               </button>
               <h1 className="embedded-extension-heading">{embeddedView.title}</h1>
             </header>
-            <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} blocked={queueOpen || sleep || Boolean(menu || historyDelete)} />
-          </main>
-        )}
+          )}
+          <StandardOutlet current={embeddedView?.standard ? embeddedView.view : undefined} />
+          {embeddedView && !embeddedView.standard && <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} blocked={queueOpen || sleep || Boolean(menu || historyDelete)} />}
+        </main>
         {(route.kind !== 'player' || embeddedView) && (
           <footer className="large-dock">
             <button className="large-dock-song" data-focus="dock-song" disabled={!current} onClick={() => navigate({kind: 'player'})}>
@@ -371,7 +377,7 @@ export function LargeScreenApp() {
                   <ListMusic />
                 </ThemeControlIcon>
                 <span>队列</span>
-                <small>{queue.length}</small>
+                <small>{totalRows}</small>
               </button>
             </div>
           </footer>
@@ -548,21 +554,23 @@ function LargeQueue({onClose, onMore}: {readonly onClose: () => void; readonly o
     source = usePlayerStore(s => s.queueSource),
     [confirm, setConfirm] = useState(false)
   const currentId = usePlayerStore(state => state.current?.id)
-  const playingIndex = queue.findIndex(track => track.id === currentId)
+  const entries = usePlayerStore(s => s.occurrences)
+  const size = entries?.entries.length ?? queue.length
+  const playingIndex = entries ? entries.entries.findIndex(r => r.queueEntryId === entries.current) : queue.findIndex(track => track.id === currentId)
   const list = useRef<HTMLDivElement>(null)
-  const locateCurrent = useLocateCurrentRow(list, false, currentId)
+  const locateCurrent = useLocateCurrentRow(list, false, entries?.current ?? currentId)
   return (
-    <LargeDialog title={`播放队列 · ${queue.length}`} onClose={onClose} drawer>
+    <LargeDialog title={`播放队列 · ${size}`} onClose={onClose} drawer>
       <div className="large-queue-tools">
         <span>{source?.title || '当前队列'}</span>
         <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />
-        <button disabled={!queue.length} onClick={() => setConfirm(true)}>
+        <button disabled={!size} onClick={() => setConfirm(true)}>
           <Trash2 />
           清空
         </button>
       </div>
-      <TrackRows tracks={queue} source={source} onMore={onMore} listRef={list} currentRowId={currentId} />
-      {!queue.length && <p className="large-empty">还没有歌曲</p>}
+      {entries ? <EntryList queue={entries} list={list} /> : <TrackRows tracks={queue} source={source} onMore={onMore} listRef={list} currentRowId={currentId} />}
+      {!size && <p className="large-empty">还没有歌曲</p>}
       {confirm && (
         <ConfirmRemovalDialog title="清空播放队列" confirmLabel="清空队列" onClose={() => setConfirm(false)} onConfirm={() => usePlayerStore.getState().clearQueue()}>
           清空当前播放队列？正在播放的歌曲会继续播放。

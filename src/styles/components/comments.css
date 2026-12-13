@@ -73,7 +73,7 @@
 
 .comment-pictures { margin: 6px 0 8px; }
 .comment-pictures[data-columns="2"],
-.comment-pictures[data-columns="3"] { display: grid; gap: 6px; }
+.comment-pictures[data-columns="3"] { display: grid; grid-gap: 6px; }
 .comment-pictures[data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 216px; }
 .comment-pictures[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 276px; }
 .comment-pictures .comment-picture {
@@ -86,16 +86,22 @@
   overflow: hidden;
   border-radius: 8px;
 }
-.comment-picture img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.comment-picture img { display: block; }
+.comment-pictures[data-columns="2"] .comment-picture::before,
+.comment-pictures[data-columns="3"] .comment-picture::before { content: ''; display: block; padding-top: 100%; }
+.comment-pictures[data-columns="2"] img,
+.comment-pictures[data-columns="3"] img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .comment-pictures[data-columns="1"] .comment-picture {
   display: grid;
   place-items: center;
+  min-width: 44px;
   min-width: min(44px, 100%);
   min-height: 44px;
+  max-width: 240px;
   max-width: min(240px, 100%);
   border-radius: 10px;
 }
-.comment-pictures[data-columns="1"] img { width: auto; height: auto; max-width: 100%; max-height: 198px; aspect-ratio: auto; object-fit: contain; }
+.comment-pictures[data-columns="1"] img { width: auto; height: auto; max-width: 100%; max-height: 198px; object-fit: contain; }
 .comment-picture-long {
   position: absolute;
   right: 6px;

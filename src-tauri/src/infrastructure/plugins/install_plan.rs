@@ -8,6 +8,7 @@ const MAX_PACKAGES: usize = 32;
 const MAX_SEARCH_STEPS: usize = 4096;
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct InstallPlan {
     pub id: String,
@@ -19,6 +20,7 @@ pub struct InstallPlan {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PlanItem {
     pub id: String,
@@ -32,6 +34,7 @@ pub struct PlanItem {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlanConsent {
     pub id: String,
@@ -324,7 +327,7 @@ impl PluginRegistry {
                 .filter(|request| {
                     request.applies(self.platform)
                         && request.supported(self.platform)
-                        && (request.name != "views.open" || can_open_page)
+                        && request.accepts_webview(can_open_page)
                         && !current.is_some_and(|item| {
                             effective_grants(
                                 std::slice::from_ref(request),

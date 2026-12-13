@@ -9,7 +9,8 @@ const require = createRequire(import.meta.url)
 const {QueryClient, QueryClientProvider} = require('@tanstack/react-query')
 
 const boundaries = new Map([
-  ['playerStore', 'export const usePlayerStore = selector => selector(globalThis.miniPlayback)'],
+  ['ReplacementDialog', 'export const ReplacementDialog=()=>null'],
+  ['playerStore', 'export const entryPlayer = {};export const usePlayerStore = selector => selector(globalThis.miniPlayback)'],
   ['desktopApi', 'export const inDesktopShell = true; export const getStoredLyrics = async () => null; export const commandErrorMessage = String'],
   ['immersiveWindow', 'export const setMiniPlayerPanel = async () => {}'],
   ['useAutoLyricAlignment', 'export const useAutoLyricAlignment = () => {}'],
@@ -23,6 +24,7 @@ const output = await build({
       export { accountQueryKey } from './src/services/queryKeys';`,
     resolveDir: process.cwd()
   },
+  loader: {'.css': 'empty'},
   bundle: true,
   write: false,
   format: 'cjs',
@@ -33,7 +35,7 @@ const output = await build({
     {
       name: 'mini-player-boundaries',
       setup(builder) {
-        builder.onResolve({filter: /\/(playerStore|desktopApi|immersiveWindow|mediaSources|useAutoLyricAlignment)$/}, ({path}) => ({
+        builder.onResolve({filter: /\/(ReplacementDialog|playerStore|desktopApi|immersiveWindow|mediaSources|useAutoLyricAlignment)$/}, ({path}) => ({
           path: path.split('/').at(-1),
           namespace: 'fixture'
         }))
@@ -56,14 +58,22 @@ const captions = {
     {timeMs: 2500, text: '第二句字幕'}
   ]
 }
-const saved = {rawText: '[00:01.00]第一句歌词\n[00:02.50]第二句歌词', biasMs: 1500}
+const saved = {
+  rawText: '[00:01.00]第一句歌词\n[00:02.50]第二句歌词',
+  parsedJson: JSON.stringify([
+    {timeMs: 1000, text: '第一句歌词'},
+    {timeMs: 2500, text: '第二句歌词'}
+  ]),
+  biasMs: 1500
+}
 
-function renderLyric({current = track, position = 3, subtitles, matchedLyrics} = {}) {
+function renderLyric({current = track, position = 3, subtitles, matchedLyrics, previousLyrics} = {}) {
   globalThis.miniPlayback = {current, progressSeconds: position, durationSeconds: 30, volume: 1, status: 'paused'}
   // React's server renderer reads Zustand's initial snapshot.
   Object.assign(useSubtitleState.getInitialState(), emptySubtitles, subtitles)
   const client = new QueryClient()
-  if (matchedLyrics) client.setQueryData(accountQueryKey('mini-lyrics', current.id), matchedLyrics)
+  if (previousLyrics) client.setQueryData(accountQueryKey('mini-lyrics', current.id), previousLyrics)
+  if (matchedLyrics) client.setQueryData(accountQueryKey('subtitle-stored-lyrics', current.id), matchedLyrics)
   const noop = () => {}
   const html = renderToStaticMarkup(
     createElement(
@@ -93,4 +103,11 @@ test('inactive or stale subtitles leave the mini player on matched lyrics and th
   assert.equal(renderLyric({subtitles: {...captions, scope: subtitleScope(track.source, 1)}}), '歌手未知')
   assert.equal(renderLyric({subtitles: {...captions, active: false}, matchedLyrics: saved}), '第一句歌词')
   assert.equal(renderLyric({subtitles: {...captions, lines: undefined}, matchedLyrics: saved}), '第一句歌词')
+})
+
+test('reopening the mini player after a lyric or timing edit uses the current playback snapshot', () => {
+  const previousLyrics = saved
+  assert.equal(renderLyric({previousLyrics, matchedLyrics: {...saved, biasMs: 0}}), '第二句歌词')
+  assert.equal(renderLyric({previousLyrics, matchedLyrics: {...saved, provider: 'qq', rawText: '[00:01.00]新歌词', parsedJson: JSON.stringify([{timeMs: 1000, text: '新歌词'}])}}), '新歌词')
+  assert.equal(renderLyric({previousLyrics, matchedLyrics: {...saved, rawText: '', parsedJson: '[]'}}), '歌手未知')
 })

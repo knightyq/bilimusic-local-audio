@@ -1,0 +1,14 @@
+{
+  "revision": "fixture-1",
+  "sizes": [0, 1, 100, 2001, 3000],
+  "seed": 147148,
+  "clockMs": 1800000000000,
+  "responseMs": 50,
+  "startIndex": 36,
+  "duplicatePositions": [37, 51],
+  "partPosition": 38,
+  "manualPosition": 39,
+  "rateLimitedPosition": 40,
+  "mobile": {"width": 393, "height": 852, "top": 59, "bottom": 34, "history": 30},
+  "resumeDelayMs": 100
+}

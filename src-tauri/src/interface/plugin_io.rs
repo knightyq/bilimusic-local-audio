@@ -1,7 +1,7 @@
 use crate::{
     infrastructure::{
         database::Database,
-        plugins::{ApplicationRouteKind, application_service_route},
+        plugins::{ApplicationRouteKind, RouteError, application_service_route},
         providers::bilibili::BilibiliProvider,
     },
     plugin_runtime::PluginFailure,
@@ -46,6 +46,7 @@ fn upstream() -> PluginFailure {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_open_external(
     window: WebviewWindow,
     url: String,
@@ -273,7 +274,28 @@ pub(super) fn artwork_request(source: &str, scope: Option<&Value>) -> Option<Art
     })
 }
 
-pub(super) async fn fetch_artwork(target: ArtworkRequest) -> Option<Vec<u8>> {
+fn cacheable_artwork(headers: &reqwest::header::HeaderMap) -> bool {
+    use reqwest::header::{AGE, CACHE_CONTROL, EXPIRES, SET_COOKIE};
+    if [SET_COOKIE, EXPIRES, AGE]
+        .iter()
+        .any(|name| headers.contains_key(name))
+    {
+        return false;
+    }
+    headers.get_all(CACHE_CONTROL).iter().all(|value| {
+        value.to_str().is_ok_and(|text| {
+            text.split(',')
+                .all(|token| match token.trim().to_ascii_lowercase().as_str() {
+                    "public" | "immutable" => true,
+                    other => other
+                        .strip_prefix("max-age=")
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .is_some_and(|age| age >= 600),
+                })
+        })
+    })
+}
+pub(super) async fn fetch_artwork(target: ArtworkRequest) -> Option<(Vec<u8>, bool)> {
     let ArtworkRequest { url, bilibili, .. } = target;
     let client = protected_client(&url).await.ok()?;
     let mut request = client.get(url).timeout(Duration::from_secs(5));
@@ -281,6 +303,7 @@ pub(super) async fn fetch_artwork(target: ArtworkRequest) -> Option<Vec<u8>> {
         request = request.header(reqwest::header::REFERER, "https://www.bilibili.com/");
     }
     let mut response = request.send().await.ok()?;
+    let cacheable = cacheable_artwork(response.headers());
     if !response.status().is_success()
         || response
             .content_length()
@@ -295,23 +318,46 @@ pub(super) async fn fetch_artwork(target: ArtworkRequest) -> Option<Vec<u8>> {
         }
         bytes.extend_from_slice(&chunk);
     }
-    Some(bytes)
+    Some((bytes, cacheable))
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_http(
     window: WebviewWindow,
     input: Value,
     scope: Value,
 ) -> Result<Value, PluginFailure> {
     main_window(&window)?;
+    scoped_request(&input, &scope).await
+}
+
+fn queue_page(input: &Value, scope: &Value) -> Result<(), PluginFailure> {
+    if input["method"] != "GET"
+        || input["responseType"] != "json"
+        || !input["body"].is_null()
+        || !(input["headers"].is_null() || input["headers"] == json!({}))
+    {
+        return Err(denied());
+    }
+    let url = Url::parse(input["url"].as_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
+    if !covers(&url, &Method::GET, scope) {
+        return Err(denied());
+    }
+    Ok(())
+}
+pub(super) async fn queue_http(input: &Value, scope: &Value) -> Result<Value, PluginFailure> {
+    queue_page(input, scope)?;
+    scoped_request(input, scope).await
+}
+async fn scoped_request(input: &Value, scope: &Value) -> Result<Value, PluginFailure> {
     let url = Url::parse(input["url"].as_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
     let method = Method::from_bytes(input["method"].as_str().ok_or_else(invalid)?.as_bytes())
         .map_err(|_| invalid())?;
     if !matches!(
         method,
         Method::GET | Method::HEAD | Method::POST | Method::PUT | Method::PATCH | Method::DELETE
-    ) || !covers(&url, &method, &scope)
+    ) || !covers(&url, &method, scope)
     {
         return Err(denied());
     }
@@ -401,9 +447,13 @@ fn mapped(error: super::error::CommandError) -> PluginFailure {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
+#[allow(clippy::too_many_arguments)]
 pub async fn extension_service(
     window: WebviewWindow,
+    request: String,
     route: String,
+    params: Option<serde_json::Map<String, Value>>,
     page: Option<u32>,
     session: Option<String>,
     source_id: Option<String>,
@@ -413,27 +463,36 @@ pub async fn extension_service(
     let provider = window.state::<BilibiliProvider>();
     let recommendation = window.state::<super::recommendation::RecommendationState>();
     let database = window.state::<Database>();
-    let route = application_service_route(&route).ok_or_else(denied)?;
-    let path = route
-        .path
-        .as_deref()
-        .filter(|path| path.starts_with('/') && !path.contains(['?', '#']))
-        .ok_or_else(denied)?;
+    let host = window.state::<super::plugin_platform::PluginHost>();
+    let owner = host.pending_owner(&request, "accounts.request")?;
+    let operation = application_service_route(&route).ok_or_else(denied)?;
+    let account =
+        (operation.kind == ApplicationRouteKind::Account).then_some(operation.provider.as_str());
+    if !owner.allows_service_read(&route, account) || !owner.is_current(window.app_handle()).await?
+    {
+        return Err(denied());
+    }
+    let read = operation
+        .prepare(page, &params.unwrap_or_default())
+        .map_err(|error| match error {
+            RouteError::Denied => denied(),
+            RouteError::Invalid => invalid(),
+        })?;
     let check_account = || {
         let expected = session.as_deref().ok_or_else(denied)?;
         let connection = database.0.lock().map_err(|_| upstream())?;
         super::account::check_account_session(&connection, expected)
             .map_err(|_| problem("stale_context", "账号会话已变化"))
     };
-    let query = route.query(page);
-    let raw = match (route.provider.as_str(), route.kind) {
+    let raw = match (operation.provider.as_str(), operation.kind) {
         ("bilibili", kind @ (ApplicationRouteKind::Public | ApplicationRouteKind::Account)) => {
             let authenticated = kind == ApplicationRouteKind::Account;
             if authenticated {
                 check_account()?;
             }
+            let (path, query) = read.bind_account(None).ok_or_else(denied)?;
             let value = provider
-                .application_read(path, query, authenticated, route.signed_query)
+                .application_read(&path, query, authenticated, operation.signed_query)
                 .await
                 .map_err(super::error::CommandError::bilibili)
                 .map_err(mapped)?;
@@ -446,17 +505,18 @@ pub async fn extension_service(
             &recommendation,
             source_id.as_deref().ok_or_else(denied)?,
             credential.as_deref().ok_or_else(denied)?,
-            path,
-            query,
+            read,
         )
         .await
         .map_err(mapped)?,
         _ => return Err(denied()),
     };
-    Ok(json!({"status": 200, "data": route.filter_response(&raw).ok_or_else(upstream)?}))
+    host.pending_owner(&request, "accounts.request")?;
+    Ok(json!({"status": 200, "data": operation.filter_response(&raw).ok_or_else(upstream)?}))
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_read_file(
     window: WebviewWindow,
     path: PathBuf,
@@ -486,6 +546,7 @@ pub async fn extension_read_file(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_write_file(
     window: WebviewWindow,
     path: PathBuf,
@@ -531,6 +592,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn queue_pages_require_current_json_read_scope() {
+        let scope = json!({"allow":[{"origin":"https://example.com","pathPrefix":"/data/","methods":["GET","POST"]}]});
+        let page =
+            json!({"url":"https://example.com/data/41.json","method":"GET","responseType":"json"});
+        assert!(queue_page(&page, &scope).is_ok());
+        assert!(queue_page(&page, &Value::Null).is_err());
+        for (key, val) in [
+            ("url", json!("https://example.com/other/41")),
+            ("method", json!("POST")),
+            ("responseType", json!("bytes")),
+            ("body", json!("x")),
+            ("headers", json!({"accept":"text/plain"})),
+        ] {
+            let mut bad = page.clone();
+            bad[key] = val;
+            assert!(queue_page(&bad, &scope).is_err());
+        }
+    }
+    #[test]
     fn network_policy_checks_origin_path_method_and_nonpublic_dns() {
         let scope = json!({"allow": [{"origin": "https://example.com", "pathPrefix": "/api", "methods": ["GET"]}]});
         let check = |url: &str| covers(&Url::parse(url).unwrap(), &Method::GET, &scope);
@@ -553,6 +633,21 @@ mod tests {
             assert!(!public_address(address.parse().unwrap()));
         }
         assert!(public_address(std::net::Ipv4Addr::new(8, 8, 8, 8).into()));
+    }
+
+    #[test]
+    fn artwork_cache_respects_response_directives() {
+        use reqwest::header::{CACHE_CONTROL, HeaderMap};
+        for (directive, allowed) in [
+            ("no-store", false),
+            ("private, max-age=900", false),
+            ("max-age=20", false),
+            ("public, max-age=600", true),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert(CACHE_CONTROL, directive.parse().unwrap());
+            assert_eq!(cacheable_artwork(&headers), allowed);
+        }
     }
 
     #[test]

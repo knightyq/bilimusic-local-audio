@@ -5,7 +5,6 @@ import type {PlaylistSelection} from './playlistSelection'
 
 export type TrackMenuActions = {
   visibilityScope?: string
-  startSelection?: () => void
   openParts?: () => void
   play?: () => void
   playNext?: () => void

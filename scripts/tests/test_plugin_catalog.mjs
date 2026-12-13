@@ -9,7 +9,7 @@ import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
 import {buildCatalog, buildDesktopV4, createDesktopTrust, createTrustMetadata, getPublicKeyBytes, renewDesktopV4, verifyDesktopV4Distribution, verifyDistribution} from '../plugins/catalog.mjs'
 import {getPackagePath, validatePluginManifest} from '../plugins/schema.mjs'
-import {buildPluginArchive} from '../../packages/plugin-tools/archive.mjs'
+import {buildPluginArchive} from '../../packages/plugin-tools/dist/archive.js'
 import {renewMirrors, resolveWebsiteDeployment} from '../plugins/renew-mirrors.mjs'
 import {createLocalCatalog} from '../plugins/local-catalog.mjs'
 import {PLUGIN_PLATFORMS} from '../../packages/plugin-sdk/contract.mjs'
@@ -92,7 +92,10 @@ test('scheduled v4 renewal verifies both live mirrors and resumes after an inter
   const rejectedOutput = join(root, 'short-renewal')
   await assert.rejects(renewDesktopV4({...signing, previous: shortAuthorization, output: rejectedOutput}), /cannot authorize a full 90-day catalog/)
   await assert.rejects(stat(rejectedOutput), {code: 'ENOENT'})
-  assert.equal(original.plugins.length, 11)
+  assert.equal(original.plugins.length, 12)
+  const glass = original.plugins.find(entry => entry.id === 'bilimusic-examples.cover-glass')
+  assert.equal(glass.author, 'bilimusic-examples')
+  assert.equal(glass.releases[0].minAppVersion, '0.6.0')
   const material = original.plugins.find(entry => entry.id === 'bilimusic-examples.material-icons')
   assert.equal(material.author, 'bilimusic-examples')
   assert.equal(Object.hasOwn(material, 'publisher'), false)

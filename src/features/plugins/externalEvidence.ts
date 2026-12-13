@@ -1,3 +1,4 @@
+import {MUSIC_LIMITS} from '../../../packages/plugin-sdk/contract.mjs'
 import {invoke} from '@tauri-apps/api/core'
 import {fromStoredTrack, lyricMatchVersion, toTrackInput, type StoredLyrics, type StoredTrack} from '../../services/desktopApi'
 import type {Track} from '../../domain/track'
@@ -20,33 +21,57 @@ export function readTrackRevision(session: PluginSession, kind: 'metadataRevisio
   return version
 }
 
+function firstField<T>(item: unknown, paths: string[], read: (value: unknown) => T | undefined) {
+  for (const path of paths) {
+    const result = read(dataAt(item, path))
+    if (result !== undefined) return result
+  }
+  return undefined
+}
+
+function textField(value: unknown) {
+  return typeof value === 'string' ? value.trim() || undefined : undefined
+}
+
+function secureCover(value: unknown) {
+  const url = textField(value)?.replace(/^(?:http:)?(?=\/\/[^/]+\/)/i, 'https:')
+  return url && /^https:\/\//.test(url) ? url : undefined
+}
+
+function durationSeconds(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value / 1_000 : undefined
+}
+
+function sourceId(value: unknown) {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined
+  const id = String(value)
+  return /^\d{1,20}$/u.test(id) ? id : undefined
+}
+
+function artistNames(value: unknown) {
+  const artists: unknown[] = Array.isArray(value) ? value : [value]
+  const names = artists
+    .slice(0, MUSIC_LIMITS.artists)
+    .map(part => (typeof part === 'string' ? part : dataAt(part, 'name')))
+    .filter((name): name is string => typeof name === 'string' && Boolean(name.trim()))
+  return names.length ? names : undefined
+}
+
 export function rememberExternalSongs(session: PluginSession, connection: string, provider: string, data: unknown, fields: MusicRecordFields) {
-  const first = (value: unknown, paths: string[]) => paths.map(path => dataAt(value, path)).find(item => item !== undefined && item !== null)
-  const rows = first(data, fields.lists)
-  if (!Array.isArray(rows)) return
+  const rows = firstField(data, fields.lists, (value): unknown[] | undefined => (Array.isArray(value) && value.length ? value : undefined))
+  if (!rows) return
   const historical = fields.historical === true
   const known = memory.get(session) ?? new Map<string, Map<string, RememberedSong>>()
   const byId = known.get(connection) ?? new Map<string, RememberedSong>()
   const items: unknown[] = rows.slice(0, 500)
   for (const item of items) {
     if (!item || typeof item !== 'object') continue
-    const id = dataAt(item, 'id')
-    if (typeof id !== 'string' && typeof id !== 'number') continue
-    const songId = String(id)
-    const title = first(item, fields.title)
-    if (!/^\d{1,20}$/.test(songId) || typeof title !== 'string' || !title.trim()) continue
+    const songId = firstField(item, fields.id ?? ['id'], sourceId)
+    const title = firstField(item, fields.title, textField)
+    if (!songId || !title) continue
     if (historical && byId.get(songId)?.live) continue
-    const album = first(item, fields.album)
-    const cover = first(item, fields.cover)
-    const duration = first(item, fields.durationMs)
-    const artistList = first(item, fields.artists)
-    const artists = Array.isArray(artistList)
-      ? artistList
-          .slice(0, 24)
-          .map(part => (typeof part === 'string' ? part : dataAt(part, 'name')))
-          .filter((name): name is string => typeof name === 'string' && Boolean(name.trim()))
-      : []
-    const coverUrl = typeof cover === 'string' ? cover.trim().replace(/^(?:http:)?(?=\/\/[^/]+\/)/i, 'https:') : undefined
+    const album = firstField(item, fields.album, textField)
+    const artists = firstField(item, fields.artists, artistNames) ?? []
     // A live provider result can refresh an existing song; keep the newest rows when pruning.
     byId.delete(songId)
     byId.set(songId, {
@@ -54,11 +79,11 @@ export function rememberExternalSongs(session: PluginSession, connection: string
       song: {
         provider,
         songId,
-        title: title.trim().slice(0, 512),
+        title: title.slice(0, 512),
         artists: artists.map((name: string) => name.trim().slice(0, 200)),
-        album: typeof album === 'string' ? album.trim().slice(0, 512) || undefined : undefined,
-        coverUrl: coverUrl && /^https:\/\//.test(coverUrl) ? coverUrl : undefined,
-        durationSeconds: typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration / 1_000 : undefined
+        album: album?.slice(0, 512),
+        coverUrl: firstField(item, fields.cover, secureCover),
+        durationSeconds: firstField(item, fields.durationMs, durationSeconds)
       }
     })
   }

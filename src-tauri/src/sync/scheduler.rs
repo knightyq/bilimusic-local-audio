@@ -23,6 +23,7 @@ impl Domain {
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum Hint {
     Tick,

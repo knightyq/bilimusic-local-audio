@@ -291,8 +291,8 @@ input.settings-range-slider[type="range"]:focus-visible::-moz-range-thumb {
 :root[data-theme="light"] .settings-organized .settings-icon,:root[data-theme="light"] .settings-statistics-entry .settings-icon { background:#e6f2f5;color:#087d91; }
 :root[data-theme="light"] .settings-navigation > svg,:root[data-theme="light"] .settings-disclosure-chevron { color:#526c7f; }
 .sync-nav-warning { position:absolute;top:1px;right:2px;display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#bb641c;color:#fff;font-size:var(--text-11);font-weight:750;line-height:1;box-shadow:0 0 0 2px var(--base); }
-.sync-entry-title { display:flex;align-items:center;gap:10px; }
-.sync-warning-label { border-radius:6px;padding:3px 7px;background:color-mix(in srgb,#c77d32 14%,transparent);color:#ad611d;font-size:var(--text-11);line-height:1.3;font-weight:600; }
+.sync-entry-title { display:flex;align-items:center; }
+.sync-warning-label { margin-left:10px;border-radius:6px;padding:3px 7px;background:color-mix(in srgb,#c77d32 14%,transparent);color:#ad611d;font-size:var(--text-11);line-height:1.3;font-weight:600; }
 .sync-warning-icon { color:#bb762b; }
 .sync-attention-message { margin:0 0 16px;padding:11px 14px;border-radius:10px;background:color-mix(in srgb,#c77d32 10%,transparent);color:var(--ink);font-size:var(--text-13);line-height:1.6; }
 :root[data-theme="dark"] .sync-warning-label { color:#efb874; }

@@ -57,7 +57,7 @@ test(
       await start()
       const manifest = await get('/api/v1/releases'),
         policy = await get('/api/v1/policy')
-      const input = {platform: 'mac', source: 'gitee', consent: true, policyVersion: policy.version}
+      const input = {platform: 'mac', source: 'cnb', consent: true, policyVersion: policy.version}
       const initial = await get('/api/v1/download-stats')
       assert.equal(initial.total, 0)
       assert.equal((await post({...input, consent: false})).status, 400)

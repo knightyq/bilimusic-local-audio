@@ -5,6 +5,14 @@ export const releases = JSON.parse(await readFile(new URL('./releases.json', imp
 export function resolveDownload(input, policyVersion, manifest = releases) {
   if (!input || input.consent !== true || input.policyVersion !== policyVersion) throw new HttpError(400, '请阅读并确认最新使用声明后下载。')
   const platform = manifest.platforms.find(item => item.id === input.platform)
+  if (input.source === 'cnb' && platform?.status === 'available') {
+    const version = platform.version || manifest.version
+    const url = `https://cnb.cool/bilimusic-desktop/releases/-/releases/download/v${version}/${platform.file}`
+    if (platform.cnbUrl !== url || !/^\d+\.\d+\.\d+$/.test(version) || !/^BiliMusic_[\w.-]+$/.test(platform.file)) {
+      throw new HttpError(409, '该下载源尚未准备好。')
+    }
+    return {url, file: platform.file, sha256: platform.sha256}
+  }
   const channel = platform?.channels.find(item => item.id === input.source)
   if (platform?.status !== 'available' || !channel?.url) throw new HttpError(409, '该平台或下载源尚未准备好。')
   const url = new URL(channel.url)

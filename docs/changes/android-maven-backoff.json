@@ -1,0 +1,1 @@
+{"kind":"fixed","platforms":["android","android-large"],"summary":"Android 手机和车机发布构建遇到 Maven 依赖下载限流时自动退避重试，减少整次发版中断。"}

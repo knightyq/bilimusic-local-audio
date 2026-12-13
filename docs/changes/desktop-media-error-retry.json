@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["windows", "windows-arm64", "mac", "mac-intel", "linux-x64-deb", "linux-x64-appimage", "linux-arm64-deb", "linux-arm64-appimage"],
+  "summary": "桌面端播放失败后保留具体媒体错误，再点播放会重新获取音源。",
+  "detail": "首次播放和恢复时，迟到的启动失败或暂停事件不会再覆盖播放器上报的错误状态。"
+}

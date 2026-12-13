@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "将 Vite 列为常规插件的官方推荐开发工具。",
+  "detail": "在开发者指南和官网补充 Vite 的源码上手、打包与投稿入口，保留主题、图标包及轻量脚本的零配置 CLI 用法。"
+}

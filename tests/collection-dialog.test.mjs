@@ -13,13 +13,24 @@ const {CollectionDialog} = await loadComponent('src/shared/CollectionDialog.tsx'
 
 function fixture(t, {canClose, onClose, reduced = false}) {
   t.mock.timers.enable({apis: ['setTimeout']})
-  const root = {inert: false}
+  class Element {
+    inert = false
+    matches() {
+      return false
+    }
+    contains(node) {
+      return this === node
+    }
+  }
+  const root = new Element()
   const window = new EventTarget()
   window.matchMedia = () => ({matches: reduced})
-  const layer = {style: {}, querySelector: () => null}
+  const layer = Object.assign(new Element(), {style: {}, querySelector: () => null})
   const document = new EventTarget()
   document.getElementById = () => root
-  const globals = {window, document, getComputedStyle: element => element.style, requestAnimationFrame: callback => setTimeout(callback, 16), cancelAnimationFrame: clearTimeout}
+  document.body = {children: [root, layer]}
+  layer.parentElement = document.body
+  const globals = {window, document, HTMLElement: Element, getComputedStyle: element => element.style, requestAnimationFrame: callback => setTimeout(callback, 16), cancelAnimationFrame: clearTimeout}
   t.after(() => hooks.unmount())
   for (const [name, value] of Object.entries(globals)) {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, name)

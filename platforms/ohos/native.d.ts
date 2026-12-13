@@ -15,4 +15,5 @@ export interface ExtensionAsset {
   bytes: Uint8Array;
 }
 export const bilimusicExtensionAsset: (label: string, uri: string, mainFrame: boolean) => Promise<ExtensionAsset | undefined>;
+export const bilimusicOhosMemoryPressure: () => void;
 export const bilimusicExtensionEvent: (label: string, kind: string, frame: string, data: string) => void;

@@ -1,3 +1,17 @@
+.chapter-with-song { display:grid;grid-template-columns:1fr auto;align-items:center; }
+.chapter-rows .chapter-with-song .chapter-song-action { display:flex;justify-content:center;width:44px;min-height:44px;color:var(--muted); }
+.chapter-rows .chapter-with-song .chapter-song-action[data-matched] { color:var(--cyan); }
+.chapter-song-form,.chapter-song-form label { display:grid;grid-template-columns:1fr;min-width:0;gap:14px; }
+.chapter-song-form label { gap:6px;color:var(--muted);font-size:var(--text-13); }
+.chapter-song-form input { width:100%;min-width:0;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--base);color:var(--ink);font-size:var(--text-16); }
+.chapter-song-form small,.chapter-song-preview { color:var(--muted);font-size:var(--text-13);overflow-wrap:anywhere; }
+.chapter-song-preview { display:flex;align-items:center;background:var(--panel-raised);border-radius:var(--radius-control);padding:10px; }
+.chapter-song-preview span { margin-right:6px;flex:1;min-width:0;white-space:pre-line;line-height:1.6; }
+.chapter-song-actions { display:flex;justify-content:flex-end;flex-wrap:wrap;width:100%; }
+.chapter-song-actions .ui-btn { min-height:44px; }
+.chapter-song-actions .ui-btn + .ui-btn { margin-left:8px; }
+.chapter-song-actions .ui-btn-danger { margin-right:auto; }
+.chapter-song-form .chapter-song-actions button { flex:1 0 auto; }
 .chapter-seek { position:relative;min-width:0;line-height:0; }
 .chapter-seek > input[type="range"] { position:relative;z-index:1;display:block;width:100%;margin:0; }
 .chapter-seek-preview {
@@ -83,3 +97,5 @@
   .desktop-lyrics-surface .lyrics-dock-actions { gap:1px; }
   .desktop-lyrics-surface .lyrics-dock-actions > button { width:25px;flex-basis:25px; }
 }
+.chapter-source.ui-btn { min-height:36px; padding:5px 9px; gap:6px; color:var(--cyan); font-size:var(--text-13); }
+.chapter-sheet .chapter-source.ui-btn { min-height:44px; }

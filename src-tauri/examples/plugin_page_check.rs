@@ -3,7 +3,8 @@
 #[cfg(desktop)]
 fn main() {
     use bilimusic_lib::plugin_runtime::{
-        HostCallback, PageAssets, PageCallback, PluginPage, PluginRuntime, run_worker_if_requested,
+        HostCallback, PageAssets, PageCallback, PageHooks, PluginPage, PluginRuntime,
+        run_worker_if_requested,
     };
     use serde_json::{Value, json};
     use std::{sync::Arc, time::Duration};
@@ -90,7 +91,7 @@ fn main() {
                     })
                 });
                 let appearance = json!({"mode":"light","variables":{"--accent":"#007f90"}});
-                let passed = match PluginPage::open_with_presentation(handle.clone(), "容器校验".into(), "views/probe.html".into(), "panel", appearance, assets, callback).await {
+                let passed = match PluginPage::open_with_presentation(handle.clone(), "容器校验".into(), "views/probe.html".into(), "panel", appearance, PageHooks { assets, callback, stages: None }).await {
                     Ok(page) => {
                         let report = tokio::time::timeout(Duration::from_secs(8), reports.recv()).await.ok().flatten();
                         // Connecting at any point, even without getting a response, violates isolation.

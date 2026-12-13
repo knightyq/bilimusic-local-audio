@@ -219,9 +219,14 @@ function renderDownloadPanel(group, item, panel) {
 async function loadDownloads() {
   const target = $('#download-platforms')
   try {
-    const response = await fetch('/api/v1/releases', {signal: AbortSignal.timeout(10000)})
+    const response = await fetch('/api/releases', {signal: AbortSignal.timeout(10000)})
     if (!response.ok) throw new Error('发布信息加载失败')
     releaseManifest = await response.json()
+    for (const item of releaseManifest.platforms) {
+      if (item.cnbUrl) {
+        item.channels = [{id: 'cnb', name: 'CNB', url: item.cnbUrl, recommended: true}, ...item.channels.filter(channel => channel.id === 'github')]
+      }
+    }
     target.replaceChildren()
     $('#release-notes').href = releaseManifest.releaseNotes
     const versionPill = $('#hero-version')

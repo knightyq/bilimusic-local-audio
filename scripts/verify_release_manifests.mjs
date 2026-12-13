@@ -6,7 +6,7 @@ const run = promisify(execFile)
 const [planPath, reportPath, planDigest, pending] = process.argv.slice(2)
 if (!planPath || !reportPath || !/^[a-f0-9]{64}$/.test(planDigest || '')) throw Error('Expected plan, report and plan digest')
 const plan = JSON.parse(await readFile(planPath, 'utf8'))
-const urls = [...(!pending ? [`https://${plan.siteHost}/api/v1/releases`] : []), `https://gitee.com/${plan.repos.gitee}/raw/main/website/releases.json`, `https://raw.githubusercontent.com/${plan.repos.github}/main/website/releases.json`]
+const urls = [...(!pending ? [`https://${plan.siteHost}/api/v1/releases`] : []), `https://raw.githubusercontent.com/${plan.repos.github}/main/website/releases.json`]
 async function check(url, expected) {
   for (let attempt = 0; attempt < 20; attempt++) {
     for (const direct of [false, true]) {
@@ -22,7 +22,7 @@ async function check(url, expected) {
   }
   throw Error('Public update manifest unavailable or stale: ' + url)
 }
-const updaterUrls = !plan.updater || !plan.changedPlatforms ? [] : [...(!pending ? [`https://${plan.siteHost}/api/updater`] : []), `https://gitee.com/${plan.repos.gitee}/raw/main/website/updater.json`, `https://raw.githubusercontent.com/${plan.repos.github}/main/website/updater.json`]
+const updaterUrls = !plan.updater || !plan.changedPlatforms ? [] : [...(!pending ? [`https://${plan.siteHost}/api/v1/updater`] : []), `https://raw.githubusercontent.com/${plan.repos.github}/main/website/updater.json`]
 const [results, updaterResults] = await Promise.all([Promise.all(urls.map(url => check(url, plan.manifest))), Promise.all(updaterUrls.map(url => check(url, plan.updater)))])
 await writeFile(reportPath + '.tmp', JSON.stringify({planDigest, results, updaterResults, verifiedAt: new Date().toISOString()}, null, 2) + '\n')
 await rename(reportPath + '.tmp', reportPath)

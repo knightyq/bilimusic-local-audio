@@ -45,6 +45,7 @@ impl From<PluginError> for CommandError {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_snapshot(
     app: AppHandle,
     registry: State<'_, PluginRegistry>,
@@ -54,6 +55,7 @@ pub async fn plugin_snapshot(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_market_refresh(
     app: AppHandle,
     registry: State<'_, PluginRegistry>,
@@ -63,6 +65,7 @@ pub async fn plugin_market_refresh(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_market_stats(
     registry: State<'_, PluginRegistry>,
 ) -> Result<MarketStats, CommandError> {
@@ -70,6 +73,7 @@ pub async fn plugin_market_stats(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_market_display(
     registry: State<'_, PluginRegistry>,
 ) -> Result<Option<serde_json::Value>, CommandError> {
@@ -77,6 +81,7 @@ pub async fn plugin_market_display(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_reset_theme(
     registry: State<'_, PluginRegistry>,
 ) -> Result<Snapshot, CommandError> {
@@ -85,6 +90,7 @@ pub async fn plugin_reset_theme(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_select_icon_theme(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -106,6 +112,7 @@ pub async fn plugin_select_icon_theme(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_rate(
     registry: State<'_, PluginRegistry>,
     id: String,
@@ -115,6 +122,7 @@ pub async fn plugin_rate(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_set_enabled(
     app: AppHandle,
     registry: State<'_, PluginRegistry>,
@@ -128,6 +136,7 @@ pub async fn plugin_set_enabled(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_uninstall(
     registry: State<'_, PluginRegistry>,
     id: String,
@@ -141,6 +150,7 @@ pub async fn plugin_uninstall(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_executable_install(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -192,6 +202,7 @@ pub async fn plugin_executable_install(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_install_plan(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -212,6 +223,7 @@ pub async fn plugin_install_plan(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_apply_install_plan(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -251,6 +263,7 @@ pub async fn plugin_apply_install_plan(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_executable_grant(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -264,6 +277,7 @@ pub async fn plugin_executable_grant(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_executable_revoke(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -276,6 +290,7 @@ pub async fn plugin_executable_revoke(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_executable_rollback(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -296,6 +311,7 @@ pub async fn plugin_executable_rollback(
 
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn plugin_executable_rollback_preview(
     window: tauri::WebviewWindow,
     registry: State<'_, PluginRegistry>,

@@ -67,23 +67,25 @@ import.meta.hot?.dispose(stopRuntime)
 function mount() {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <QueryClientProvider client={queryClient}>
-        {tray ? (
-          <TrayPlayer />
-        ) : floating ? (
-          floatingMode === 'lyrics-unlock' ? (
-            <FloatingLyricsUnlockWindow />
+      <ViewportProvider>
+        <QueryClientProvider client={queryClient}>
+          {tray ? (
+            <TrayPlayer />
+          ) : floating ? (
+            floatingMode === 'lyrics-unlock' ? (
+              <FloatingLyricsUnlockWindow />
+            ) : (
+              <FloatingLyricsWindow />
+            )
           ) : (
-            <FloatingLyricsWindow />
-          )
-        ) : (
-          <>
-            <SubtitleController />
-            <App />
-            <DiagnosticBoot />
-          </>
-        )}
-      </QueryClientProvider>
+            <>
+              <SubtitleController />
+              <App />
+              <DiagnosticBoot />
+            </>
+          )}
+        </QueryClientProvider>
+      </ViewportProvider>
     </StrictMode>
   )
 }
@@ -121,3 +123,7 @@ import './features/settings/diagnostics.css'
 // Reserve the desktop window controls' space after applying the page layouts.
 import './styles/desktop-titlebar.css'
 import './styles/extension-theme.css'
+import './styles/theme-material.css'
+
+import {ViewportProvider} from './shared/ViewportProvider'
+import './shared/viewport.css'

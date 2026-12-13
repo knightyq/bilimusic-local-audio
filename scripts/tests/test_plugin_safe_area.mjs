@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {test} from 'node:test'
 import {fileURLToPath} from 'node:url'
 import {validateManifest} from '../../packages/plugin-sdk/contract.mjs'
-import {buildProject} from '../../packages/plugin-tools/project.mjs'
+import {buildProject} from '../../packages/plugin-tools/dist/project.mjs'
 import {validatePluginEntry, verifyExecutableManifest} from '../plugins/catalog.mjs'
 
 test('the official safe-area package matches the v4 catalog record and builds reproducibly', async () => {

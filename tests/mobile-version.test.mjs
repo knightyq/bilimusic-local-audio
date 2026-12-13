@@ -19,6 +19,8 @@ test('Bilimusic fix revisions upgrade the original test APK', () => {
   assert.equal(mobileVersion('0.5.4', 4).androidVersionCode, 50403)
   assert.equal(androidFixVersion('0.5.4', 5), '0.5.4.04')
   assert.equal(mobileVersion('0.5.4', 5).androidVersionCode, 50404)
+  assert.equal(androidFixVersion('0.6.1', 2), '0.6.1.01')
+  assert.equal(mobileVersion('0.6.1', 2).androidVersionCode, 60101)
 })
 test('0.4.0 uses stable platform build numbers and preserves native upgrade order', () => {
   const previous = mobileVersion('0.3.7', 1),

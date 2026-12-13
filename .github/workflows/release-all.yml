@@ -37,7 +37,7 @@ jobs:
         with:
           script: |
             const targets = [
-              { id: 'mac-intel', os: 'macos-15-intel', target: 'x86_64-apple-darwin', arch: 'x64', bundle: 'dmg', artifact: 'bilimusic-macOS-intel' },
+              { id: 'mac-intel', os: 'macos-15', target: 'x86_64-apple-darwin', arch: 'x64', bundle: 'dmg', artifact: 'bilimusic-macOS-intel' },
               { id: 'windows-x64', os: 'windows-latest', target: 'x86_64-pc-windows-msvc', arch: 'x64', bundle: 'nsis', artifact: 'bilimusic-Windows-x64' },
               { id: 'windows-arm64', os: 'windows-11-arm', target: 'aarch64-pc-windows-msvc', arch: 'arm64', bundle: 'nsis', artifact: 'bilimusic-Windows-arm64' },
               { id: 'linux-x64', os: 'ubuntu-22.04', target: 'x86_64-unknown-linux-gnu', arch: 'x64', bundle: 'appimage,deb', artifact: 'bilimusic-Linux-x64' },

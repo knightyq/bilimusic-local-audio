@@ -1,3 +1,5 @@
+import {useModalFocus} from '../shared/useModalFocus'
+import {OverlayRoot} from '../shared/Frames'
 import {ConfirmRemovalDialog} from '../shared/ConfirmRemovalDialog'
 import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {isTopOverlay} from '../shared/overlayStack'
@@ -23,6 +25,7 @@ import {useOrganizer} from '../shared/useOrganizer'
 import {useListPreferences, playlistEntity} from '../services/listPreferences'
 import {rankList} from '../services/listOrdering'
 import {useSyncAttention, revealSync} from '../services/syncAttention'
+import {unreadPluginUpdates, usePluginStore} from '../services/pluginRegistry'
 import {useFeedbackUpdates} from '../services/feedbackUpdates'
 import {CreatorsView} from '../features/collections/CreatorsView'
 import {createLinkedPlaylist} from '../services/desktopApi'
@@ -47,17 +50,18 @@ import {useVisibilityRules} from '../services/contentVisibility'
 import {currentDisplayVersion} from '../shared/version'
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query'
 import {UserRound, X, ArrowLeft, ArrowDownUp, Check, ChevronDown, ChevronRight, Heart, Home, Library, ListFilter, ListMusic, ListPlus, LoaderCircle, Trash2, Pause, Play, Plus, Search, SkipBack, SkipForward, Sparkles, Waves, Sun, Moon} from '../shared/icons'
-import {startPlaybackOnLaunch, usePlayerStore} from '../features/player/playerStore'
+import {startPlaybackOnLaunch, updatePlaybackFavorites, usePlayerStore} from '../features/player/playerStore'
 import {installWindowShortcuts} from './windowShortcuts'
 import {connectMediaSession} from '../features/player/mediaSession'
 import {SearchView} from '../features/search/SearchView'
 import {ExtensionsSettings} from '../features/settings/ExtensionsSettings'
 import {SimpleSearchLanding} from '../features/search/SimpleSearchLanding'
 import {ExploreLanding} from '../features/search/ExploreLanding'
-import {ExtensionCommands, ExtensionTools, useHasExploreSlots} from '../features/plugins/Contributions'
+import {ContributionIcon, ExtensionCommands, ExtensionTools, useHasExploreSlots} from '../features/plugins/Contributions'
 import {PluginPermissionDialog} from '../features/plugins/PluginPermissionDialog'
+import {StandardOutlet} from '../features/plugins/StandardView'
 import {EmbeddedExtensionPage} from '../features/plugins/EmbeddedExtensionPage'
-import {dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
+import {backEmbeddedView, dismissEmbeddedView, useEmbeddedExtensionView} from '../features/plugins/embeddedView'
 import {EXTENSION_NAVIGATION} from '../features/plugins/workspace'
 import {seasonCollection} from '../services/mediaSources'
 import type {SeasonSummary} from '../domain/bilibili'
@@ -77,6 +81,7 @@ import {usePlaylistImport} from '../services/playlistImport'
 import {ActionMenu} from '../shared/ActionMenu'
 import type {Playlist} from '../domain/library'
 import {PlayingMark} from '../shared/PlayingMark'
+import {ThemeBackdrop} from '../features/plugins/ThemeBackdrop'
 import {Artwork} from '../shared/Artwork'
 import {useThemeStore, systemThemeSupported} from '../services/theme'
 import {themeActionLabel, themePreferenceLabel} from '../domain/theme'
@@ -127,8 +132,9 @@ export function App() {
   const compact = useCompactLayout()
   const updateAvailable = useUpdateStore(state => state.result?.status === 'available')
   const syncAttention = useSyncAttention(state => state.library || state.statistics)
+  const pluginUnread = usePluginStore(unreadPluginUpdates) > 0
   const feedbackUnread = useFeedbackUpdates(state => state.unreadIds.size > 0)
-  const myNavigationLabel = ['我的', syncAttention, updateAvailable && '有新版本', feedbackUnread && '反馈有新进展'].filter(Boolean).join('，')
+  const myNavigationLabel = ['我的', syncAttention, updateAvailable && '有新版本', feedbackUnread && '反馈有新进展', pluginUnread && '插件有更新'].filter(Boolean).join('，')
   const [playlistsExpanded, setPlaylistsExpanded] = useState(() => localStorage.getItem('playlists-expanded') !== 'false')
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -295,6 +301,7 @@ export function App() {
   const miniChanging = useRef(false)
   const [creatingPlaylist, setCreatingPlaylist] = useState(false)
   const createDialog = useRef<HTMLDivElement>(null)
+  useModalFocus(createDialog, creatingPlaylist)
   useOverlayDismiss(createDialog, creatingPlaylist, () => setCreatingPlaylist(false))
   const [playlistName, setPlaylistName] = useState('')
   const [createLinked, setCreateLinked] = useState(false)
@@ -302,8 +309,7 @@ export function App() {
   const importJobState = usePlaylistImport(value => value.job?.state)
   const importRunning = importJobState === 'matching' || importJobState === 'waiting' || importJobState === 'saving'
   const [favoritePending, setFavoritePending] = useState(false)
-  const favoriteDesired = useRef<boolean | undefined>(undefined)
-  const favoriteRunning = useRef(false)
+  const favoriteRequests = useRef(new Map<string, {epoch: number; desired: boolean}>())
   const dockGesture = useRef<{id: number; startX: number; startY: number; startedAt: number; group: HTMLElement; axis?: ReturnType<typeof swipeAxis>} | null>(null)
   const suppressDockClick = useRef(false)
   const dockSwitch = useRef<{from: string; direction: number; expires: number} | undefined>(undefined)
@@ -450,6 +456,8 @@ export function App() {
     />
   )
   const current = usePlayerStore(state => state.current)
+  const playingArtist = chapters.song?.artist ?? (current ? trackSubtitle(current) : '')
+  const playingSummary = current?.album && !chapters.song ? `${playingArtist} · ${current.album}` : playingArtist
   useEffect(() => {
     if (!inDesktopShell || current?.source.provider !== 'bilibili' || current.partCount || current.resolveParts) return
     const epoch = accountEpoch()
@@ -503,7 +511,7 @@ export function App() {
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [queueOpen, queueSheet, miniMode])
-  const queue = usePlayerStore(state => state.queue)
+  const queue = usePlayerStore(state => state.occurrences?.entries ?? state.queue)
   useLayoutEffect(() => {
     if (!queueOpen || queue.length < 2) setQueueSorting(false)
   }, [queueOpen, queue.length])
@@ -520,7 +528,6 @@ export function App() {
   const toggleQueue = usePlayerStore(state => state.toggleQueue)
   const next = usePlayerStore(state => state.next)
   const previous = usePlayerStore(state => state.previous)
-  const updatePlayerTrack = usePlayerStore(state => state.updateTrack)
   const [confirmQueueClear, setConfirmQueueClear] = useState(false)
   const clearQueue = usePlayerStore(state => state.clearQueue)
   const playbackError = usePlayerStore(state => state.error)
@@ -629,39 +636,59 @@ export function App() {
     event.preventDefault()
     if (!selectedCollection) runSearch(query)
   }
-  const toggleCurrentFavorite = async () => {
-    if (!current) return
-    const latest = usePlayerStore.getState().queue.find(track => track.id === current.id) || current
-    if (!latest) return
-    const next = !latest.liked
-    updatePlayerTrack({...latest, liked: next})
-    favoriteDesired.current = next
-    if (favoriteRunning.current) return
-    favoriteRunning.current = true
+  const toggleCurrentFavorite = async (expectedId = current?.id) => {
+    const latest = usePlayerStore.getState().current
+    const epoch = accountEpoch()
+    if (!latest || latest.id !== expectedId || pageAccount !== epoch) return
+    const id = latest.id
+    const desired = !latest.liked
+    const requests = favoriteRequests.current
+    const pending = requests.get(id)
+    const apply = (liked: boolean) => updatePlaybackFavorites(new Map([[id, liked]]))
+    apply(desired)
+    if (pending?.epoch === epoch) {
+      pending.desired = desired
+      return
+    }
+    const request = {epoch, desired}
+    requests.set(id, request)
     setFavoritePending(true)
     let confirmed = latest.liked
     try {
-      while (favoriteDesired.current !== undefined && favoriteDesired.current !== confirmed) {
-        const requested: boolean = favoriteDesired.current
-        const liked = inDesktopShell ? await toggleStoredFavorite(latest.id) : requested
-        confirmed = liked
-        if (favoriteDesired.current === requested) favoriteDesired.current = undefined
-        if (favoriteDesired.current === undefined) {
-          const track = usePlayerStore.getState().queue.find(item => item.id === latest.id) || latest
-          updatePlayerTrack({...track, liked})
+      while (request.desired !== confirmed) {
+        const requested = request.desired
+        confirmed = inDesktopShell ? await toggleStoredFavorite(id) : requested
+        if (epoch !== accountEpoch() || requests.get(id) !== request) return
+        if (request.desired === requested) {
+          apply(confirmed)
+          break
         }
       }
       void Promise.all([queryClient.invalidateQueries({queryKey: accountQueryKey('library')}), queryClient.invalidateQueries({queryKey: accountQueryKey('home-recent')}), queryClient.invalidateQueries({queryKey: accountQueryKey('playlists')})])
     } catch (error) {
-      favoriteDesired.current = undefined
-      const track = usePlayerStore.getState().queue.find(item => item.id === latest.id) || latest
-      updatePlayerTrack({...track, liked: confirmed})
+      if (epoch !== accountEpoch() || requests.get(id) !== request) return
+      apply(confirmed)
       setActionError(`收藏失败，已恢复原状态：${commandErrorMessage(error)}`)
     } finally {
-      favoriteRunning.current = false
-      setFavoritePending(false)
+      if (requests.get(id) === request) {
+        requests.delete(id)
+        setFavoritePending([...requests.values()].some(item => item.epoch === accountEpoch()))
+      }
     }
   }
+  const favoriteToggle = useRef<(id: string) => void>(() => {})
+  useEffect(() => {
+    favoriteToggle.current = id => {
+      void toggleCurrentFavorite(id)
+    }
+  })
+  useEffect(() => {
+    const toggle = (event: Event) => {
+      favoriteToggle.current((event as CustomEvent<string>).detail)
+    }
+    window.addEventListener('bilimusic-favorite-toggle', toggle)
+    return () => window.removeEventListener('bilimusic-favorite-toggle', toggle)
+  }, [])
   useEffect(connectMediaSession, [])
   useEffect(() => {
     if (!isMobile || !windowReady || miniMode) return
@@ -752,7 +779,7 @@ export function App() {
       }
       if (embeddedActive) {
         event.preventDefault()
-        dismissEmbeddedView(true, true)
+        backEmbeddedView(true)
         return
       }
       if (libraryDetail) {
@@ -841,8 +868,8 @@ export function App() {
           <>
             <Artwork variant="thumbnail" src={current?.coverUrl} className="dock-cover" adaptAspect />
             <span className="dock-track-copy">
-              <strong>{current?.title || '尚未播放'}</strong>
-              <small>{current ? trackSubtitle(current) : '从音乐库选择歌曲'}</small>
+              <strong>{chapters.song?.title || current?.title || '尚未播放'}</strong>
+              <small>{current ? playingArtist : '从音乐库选择歌曲'}</small>
             </span>
           </>
         )}
@@ -944,6 +971,7 @@ export function App() {
       <ExtensionTools />
       <PluginPermissionDialog />
       <div hidden={miniMode} className={`app-shell ${queueOpen ? 'queue-visible' : ''} ${desktopLyrics ? 'desktop-lyrics-present' : immersivePresent && !compactPlayer ? 'lyrics-immersive frame-browser' : ''}`}>
+        <ThemeBackdrop cover={current?.coverUrl} />
         {isMobile && immersivePresent && !compactPlayer && <LyricsBackdrop cover={current?.coverUrl} className="immersive-backdrop" open={lyricsOpen} />}
         <aside inert={browseInert || (queueSheet && queueOpen)} className="rail" aria-label="主导航">
           <button
@@ -986,7 +1014,7 @@ export function App() {
                       !
                     </span>
                   )}
-                  {label === '我的' && (feedbackUnread || (updateAvailable && !syncAttention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(syncAttention) || undefined} aria-hidden="true" />}
+                  {label === '我的' && (pluginUnread || feedbackUnread || (updateAvailable && !syncAttention)) && <span className="update-nav-dot" data-alongside-warning={Boolean(syncAttention) || undefined} aria-hidden="true" />}
                   <span className="mobile-nav-label">{label === '探索' ? searchLabel : label}</span>
                 </button>
               ))}
@@ -1082,10 +1110,13 @@ export function App() {
           <div ref={stageFrame} className="stage-route-frame" data-edge-track>
             {embeddedActive && embeddedView ? (
               <header className="topbar recommendation-topbar">
-                <button type="button" aria-label="返回上一页" onClick={() => dismissEmbeddedView(true, true)}>
+                <button type="button" aria-label="返回上一页" onClick={() => backEmbeddedView(true)}>
                   <ArrowLeft size={19} />
                 </button>
-                <h1 className="embedded-extension-heading">{embeddedView.title}</h1>
+                <h1 className="embedded-extension-heading">
+                  {embeddedView.decoration && <ContributionIcon {...embeddedView.decoration} size={20} />}
+                  {embeddedView.title}
+                </h1>
               </header>
             ) : extensionsActive ? (
               <header className="topbar recommendation-topbar">
@@ -1163,7 +1194,8 @@ export function App() {
               </form>
             )}
 
-            {embeddedActive && embeddedView && <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} sidePanel={!isMobile && queuePresent ? queuePanel : undefined} blocked={miniMode || lyricsPresent || (isMobile && queuePresent)} />}
+            <StandardOutlet current={embeddedActive && embeddedView?.standard ? embeddedView.view : undefined} />
+            {embeddedActive && embeddedView && !embeddedView.standard && <EmbeddedExtensionPage key={embeddedView.view} view={embeddedView} sidePanel={!isMobile && queuePresent ? queuePanel : undefined} blocked={miniMode || lyricsPresent || (isMobile && queuePresent)} />}
             <div className="stage-scroll" ref={searchScroll} hidden={!searchActive}>
               <ListActivity.Provider value={searchActive}>
                 {!hasExploreSlots ? !submittedQuery && <SimpleSearchLanding onSearch={runSearch} /> : <ExploreLanding active={exploreLandingActive} history={searchHistory} onClearHistory={clearHistory} clearingHistory={clearingHistory} onSearch={runSearch} />}
@@ -1227,8 +1259,8 @@ export function App() {
                 <div className="hero-copy">
                   <div className="hero-summary">
                     <span className="eyebrow coral">{current ? 'NOW PLAYING' : 'YOUR MUSIC SPACE'}</span>
-                    <h2>{current?.title || '你的音乐，从这里开始'}</h2>
-                    <p>{current ? (current.album ? `${trackSubtitle(current)} · ${current.album}` : trackSubtitle(current)) : '搜索 B 站音乐，收藏喜欢的分 P，整理自己的歌单。'}</p>
+                    <h2>{chapters.song?.title || current?.title || '你的音乐，从这里开始'}</h2>
+                    <p>{current ? playingSummary : '搜索 B 站音乐，收藏喜欢的分 P，整理自己的歌单。'}</p>
                   </div>
                   <button
                     className="primary-action"
@@ -1394,7 +1426,7 @@ export function App() {
             </div>
             {extensionsSelected && (
               <div className={pluginId ? 'stage-scroll plugin-detail-stage' : 'stage-scroll'} ref={pluginScroll} hidden={!extensionsActive}>
-                {activeNav === '插件设置' ? <PluginSettings compact={isMobile} /> : <ExtensionsSettings pluginId={pluginId} onOpenPlugin={openPlugin} />}
+                {activeNav === '插件设置' ? <PluginSettings compact={isMobile} /> : <ExtensionsSettings visible={extensionsActive} pluginId={pluginId} onOpenPlugin={openPlugin} />}
               </div>
             )}
           </div>
@@ -1456,10 +1488,10 @@ export function App() {
             <Artwork src={current?.coverUrl} className="now-art" />
             <div className="now-meta">
               <div>
-                <strong>{current?.title || '尚未播放'}</strong>
-                <small>{current ? trackSubtitle(current) : '选择一首歌开始'}</small>
+                <strong>{chapters.song?.title || current?.title || '尚未播放'}</strong>
+                <small>{current ? playingArtist : '选择一首歌开始'}</small>
               </div>
-              <button className={current?.liked ? 'icon-action liked' : 'icon-action'} onClick={() => void toggleCurrentFavorite()} disabled={!current}>
+              <button className={current?.liked ? 'icon-action liked' : 'icon-action'} aria-label={current?.liked ? '取消喜欢当前歌曲' : '喜欢当前歌曲'} aria-pressed={Boolean(current?.liked)} onClick={() => void toggleCurrentFavorite()} disabled={!current}>
                 <Heart size={19} fill={current?.liked ? 'currentColor' : 'none'} />
               </button>
             </div>
@@ -1533,7 +1565,7 @@ export function App() {
           />
         )}
         {creatingPlaylist && (
-          <div
+          <OverlayRoot
             ref={createDialog}
             className="dialog-backdrop"
             role="presentation"
@@ -1568,7 +1600,7 @@ export function App() {
               {createList.isError && <p className="inline-error">{commandErrorMessage(createList.error)}</p>}
               <button disabled={createList.isPending || !playlistName.trim()}>创建歌单</button>
             </form>
-          </div>
+          </OverlayRoot>
         )}
         <TrackActionsHost />
       </div>

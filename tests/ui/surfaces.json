@@ -1,0 +1,1105 @@
+[
+  {
+    "id": "account",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "CollectionDialog",
+      "OverlayRoot"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/account/AccountControl.tsx": "overlay",
+      "src/features/account/NeteaseLoginDialog.tsx": "overlay",
+      "src/features/account/ProfileBadges.tsx": "component"
+    },
+    "behavior": "账号切换与扫码登录",
+    "regression": [
+      "tests/account-edit-race.test.mjs",
+      "tests/netease-login-focus.test.mjs"
+    ]
+  },
+  {
+    "id": "app",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "ListSkeleton",
+      "OverlayRoot"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application"
+    ],
+    "files": {
+      "index.html": "entry",
+      "public/boot.css": "styles",
+      "public/boot.js": "dynamic",
+      "src/app/App.tsx": "overlay",
+      "src/main.tsx": "component",
+      "src/services/immersiveWindow.ts": "dynamic",
+      "src/services/safeArea.ts": "dynamic",
+      "src/services/textScale.ts": "dynamic",
+      "src/services/theme.ts": "dynamic",
+      "src/styles/collections.css": "styles",
+      "src/styles/comments.css": "styles",
+      "src/styles/components/artwork.css": "styles",
+      "src/styles/components/comments.css": "styles",
+      "src/styles/components/content-visibility.css": "styles",
+      "src/styles/components/creators.css": "styles",
+      "src/styles/components/downloads.css": "styles",
+      "src/styles/components/floating.css": "styles",
+      "src/styles/components/import-matching.css": "styles",
+      "src/styles/components/imports.css": "styles",
+      "src/styles/components/layout.css": "styles",
+      "src/styles/components/library.css": "styles",
+      "src/styles/components/lyrics.css": "styles",
+      "src/styles/components/metadata.css": "styles",
+      "src/styles/components/playlist-editing.css": "styles",
+      "src/styles/components/season-sections.css": "styles",
+      "src/styles/components/select-menu.css": "styles",
+      "src/styles/components/settings.css": "styles",
+      "src/styles/controls.css": "styles",
+      "src/styles/desktop-titlebar.css": "styles",
+      "src/styles/downloads.css": "styles",
+      "src/styles/editor-polish.css": "styles",
+      "src/styles/extension-theme.css": "styles",
+      "src/styles/global.css": "styles",
+      "src/styles/immersive.css": "styles",
+      "src/styles/interaction-motion.css": "styles",
+      "src/styles/list-organizer.css": "styles",
+      "src/styles/list-sorting.css": "styles",
+      "src/styles/list-toolbar.css": "styles",
+      "src/styles/listening-statistics.css": "styles",
+      "src/styles/media-features.css": "styles",
+      "src/styles/mini-player.css": "styles",
+      "src/styles/mobile-pages.css": "styles",
+      "src/styles/mobile.css": "styles",
+      "src/styles/playback-cache.css": "styles",
+      "src/styles/playlist-import.css": "styles",
+      "src/styles/queue.css": "styles",
+      "src/styles/recommendations.css": "styles",
+      "src/styles/safe-area.css": "styles",
+      "src/styles/search-suggestions.css": "styles",
+      "src/styles/tablet.css": "styles",
+      "src/styles/theme.css": "styles",
+      "src/styles/tray-player.css": "styles",
+      "src/features/plugins/ThemeBackdrop.tsx": "component",
+      "src/styles/theme-material.css": "styles"
+    },
+    "routes": {
+      "src/app/App.tsx": [
+        "关注",
+        "我的",
+        "探索",
+        "插件",
+        "插件设置",
+        "收藏库",
+        "此刻",
+        "音乐库"
+      ]
+    },
+    "behavior": "主窗口路由与快捷键",
+    "regression": [
+      "tests/main-window-runtime.test.mjs",
+      "tests/window-shortcuts.test.mjs"
+    ]
+  },
+  {
+    "id": "chapters",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "CollectionDialog"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/chapters/ChapterDirectory.tsx": "overlay",
+      "src/features/chapters/ChapterSongEditor.tsx": "overlay",
+      "src/features/chapters/ChapterSeekRange.tsx": "component",
+      "src/features/chapters/ChapterTrigger.tsx": "component",
+      "src/features/chapters/chapters.css": "styles"
+    },
+    "behavior": "分段时间轴保留拖动与键盘定位",
+    "regression": [
+      "tests/playback-chapters.test.mjs"
+    ]
+  },
+  {
+    "id": "collections",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "CollectionDialog",
+      "ListSkeleton"
+    ],
+    "cases": [
+      "controls",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/collections/CollectionBookmark.tsx": "overlay",
+      "src/features/collections/CollectionDetail.tsx": "overlay",
+      "src/features/collections/CollectionFolderControls.tsx": "overlay",
+      "src/features/collections/CollectionMenu.tsx": "overlay",
+      "src/features/collections/CollectionRemovalDialog.tsx": "overlay",
+      "src/features/collections/CollectionsView.tsx": "component",
+      "src/features/collections/CreatorFolderArtwork.tsx": "component",
+      "src/features/collections/CreatorFolderStyleEditor.tsx": "component",
+      "src/features/collections/CreatorTools.tsx": "overlay",
+      "src/features/collections/CreatorVideoSort.tsx": "component",
+      "src/features/collections/CreatorsView.tsx": "overlay",
+      "src/features/collections/FollowingImport.tsx": "component",
+      "src/features/collections/SeasonBrowser.tsx": "component",
+      "src/features/collections/creator-folder-artwork.css": "styles",
+      "src/features/collections/useCollectionDrag.tsx": "overlay"
+    },
+    "behavior": "合集目录、文件夹及创作者工具栏",
+    "regression": [
+      "tests/hub-toolbar.test.mjs",
+      "tests/video-discovery.test.mjs",
+      "tests/inline-video-parts.test.mjs"
+    ]
+  },
+  {
+    "id": "comments",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "OverlayRoot"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/comments/ChapterEditor.tsx": "component",
+      "src/features/comments/CommentBody.tsx": "component",
+      "src/features/comments/CommentChapterImport.tsx": "component",
+      "src/features/comments/CommentEditor.tsx": "component",
+      "src/features/comments/CommentEmotes.tsx": "component",
+      "src/features/comments/CommentPictures.tsx": "overlay",
+      "src/features/comments/CommentsPanel.tsx": "component",
+      "src/features/comments/CommentsSurface.tsx": "overlay",
+      "src/features/comments/chapterEditor.css": "styles"
+    },
+    "behavior": "评论编辑保留原生输入与选区",
+    "regression": [
+      "tests/comment-editor.test.mjs",
+      "tests/comment-pictures.test.mjs"
+    ]
+  },
+  {
+    "id": "downloads",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "Artwork",
+      "CollectionDialog",
+      "ListSkeleton"
+    ],
+    "cases": [
+      "controls",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/downloads/AndroidDownloadDestination.tsx": "component",
+      "src/features/downloads/DownloadDialog.tsx": "overlay",
+      "src/features/downloads/DownloadRemoval.tsx": "component",
+      "src/features/downloads/DownloadsView.tsx": "overlay",
+      "src/features/downloads/download-removal.css": "styles"
+    },
+    "behavior": "下载任务分组和批量选择",
+    "regression": [
+      "tests/downloads-queue-toolbar.test.mjs"
+    ]
+  },
+  {
+    "id": "floating-lyrics",
+    "entry": "src/features/lyrics/FloatingLyricsWindow.tsx",
+    "container": "standalone",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "window"
+    ],
+    "files": {
+      "src/features/lyrics/FloatingLyricsWindow.tsx": "component"
+    },
+    "behavior": "独立透明歌词窗保留拖动、锁定和透传",
+    "regression": [
+      "tests/floating-lyrics-window.test.mjs"
+    ]
+  },
+  {
+    "id": "floating-unlock",
+    "entry": "src/features/lyrics/FloatingLyricsUnlockWindow.tsx",
+    "container": "standalone",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "window"
+    ],
+    "files": {
+      "src/features/lyrics/FloatingLyricsUnlockWindow.tsx": "component"
+    },
+    "behavior": "独立解锁热区与歌词窗联动",
+    "regression": [
+      "tests/floating-lyrics-window.test.mjs"
+    ]
+  },
+  {
+    "id": "large",
+    "entry": "large-screen.html",
+    "container": "LargeScreenApp",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "directional",
+      "keyboard",
+      "touch"
+    ],
+    "controls": [
+      "Artwork",
+      "LargeDialog"
+    ],
+    "cases": [
+      "large",
+      "lists"
+    ],
+    "files": {
+      "large-screen.html": "entry",
+      "src/large-screen/BatchMatch.tsx": "overlay",
+      "src/large-screen/DownloadDialog.tsx": "overlay",
+      "src/large-screen/LargeDialog.tsx": "overlay",
+      "src/large-screen/LargeScreenApp.tsx": "overlay",
+      "src/large-screen/Library.tsx": "overlay",
+      "src/large-screen/LibraryImport.tsx": "overlay",
+      "src/large-screen/LyricSearch.tsx": "overlay",
+      "src/large-screen/Offline.tsx": "overlay",
+      "src/large-screen/Player.tsx": "overlay",
+      "src/large-screen/Settings.tsx": "overlay",
+      "src/large-screen/Sleep.tsx": "overlay",
+      "src/large-screen/TrackActions.tsx": "overlay",
+      "src/large-screen/danmaku.tsx": "component",
+      "src/large-screen/keyboard.tsx": "overlay",
+      "src/large-screen/large-screen.css": "styles",
+      "src/large-screen/library-import.css": "styles",
+      "src/large-screen/main.tsx": "component",
+      "src/large-screen/selection.css": "styles"
+    },
+    "routes": {
+      "src/large-screen/Library.tsx": [
+        "collection",
+        "creator",
+        "extensions",
+        "folder",
+        "home",
+        "library",
+        "offline",
+        "player",
+        "playlist",
+        "plugin-settings",
+        "search",
+        "settings"
+      ]
+    },
+    "behavior": "遥控器方向键和焦点记忆使用 data-focus",
+    "regression": [
+      "tests/large-screen.test.mjs",
+      "tests/large-screen-select.test.mjs",
+      "tests/large-player-navigation.test.mjs"
+    ]
+  },
+  {
+    "id": "library",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "CollectionDialog",
+      "ListSearch",
+      "ListSkeleton",
+      "OverlayRoot",
+      "Select"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/library/BatchMatchButton.tsx": "component",
+      "src/features/library/FavoriteFolderImport.tsx": "component",
+      "src/features/library/HistoryDeleteDialog.tsx": "overlay",
+      "src/features/library/HubToolbar.tsx": "overlay",
+      "src/features/library/ImportFavorites.tsx": "overlay",
+      "src/features/library/ImportedPlaylistCompletion.tsx": "overlay",
+      "src/features/library/LegacyMatchConfirmation.tsx": "overlay",
+      "src/features/library/LibraryArtworkEntry.tsx": "component",
+      "src/features/library/LibraryEntry.tsx": "component",
+      "src/features/library/LibraryView.tsx": "overlay",
+      "src/features/library/LinkedFolderView.tsx": "overlay",
+      "src/features/library/LinkedMatchControls.tsx": "component",
+      "src/features/library/LinkedSelectionActions.tsx": "overlay",
+      "src/features/library/MetadataDialog.tsx": "overlay",
+      "src/features/library/MobilePartsContent.tsx": "component",
+      "src/features/library/MobilePartsPage.tsx": "component",
+      "src/features/library/MultipartSelectionDetails.tsx": "component",
+      "src/features/library/PlayingVideoReplacement.tsx": "overlay",
+      "src/features/library/PlaylistDuplicates.tsx": "overlay",
+      "src/features/library/PlaylistEntry.tsx": "overlay",
+      "src/features/library/PlaylistPicker.tsx": "overlay",
+      "src/features/library/playlist-picker.css": "styles",
+      "src/features/library/PlaylistsView.tsx": "component",
+      "src/features/library/ReplacementDialog.tsx": "overlay",
+      "src/features/library/SubscribedSeasonImport.tsx": "component",
+      "src/features/library/TrackActions.tsx": "overlay",
+      "src/features/library/TrackMenuButton.tsx": "component",
+      "src/features/library/TrackSelectionToolbar.tsx": "component",
+      "src/features/library/VideoPartsList.tsx": "component",
+      "src/features/library/useTrackSelection.tsx": "overlay"
+    },
+    "behavior": "歌单、我喜欢、历史、关联收藏夹与多 P 共用顶部多选",
+    "regression": [
+      "tests/linked-folder-selection-toolbar.test.mjs",
+      "tests/multip-selection-batch-match.test.mjs",
+      "tests/row-menu-multiselect.test.mjs",
+      "tests/metadata-dialog-draft.test.mjs"
+    ]
+  },
+  {
+    "id": "lyrics",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "CollectionDialog",
+      "OverlayRoot"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/lyrics/AiSubtitleIcon.tsx": "component",
+      "src/features/lyrics/DanmakuCanvas.tsx": "component",
+      "src/features/lyrics/FloatingLyricMarquee.tsx": "component",
+      "src/features/lyrics/FloatingLyricsColors.tsx": "component",
+      "src/features/lyrics/FloatingLyricsToggle.tsx": "component",
+      "src/features/lyrics/LyricMatchActions.tsx": "component",
+      "src/features/lyrics/LyricsBackdrop.tsx": "component",
+      "src/features/lyrics/LyricsBiasControl.tsx": "component",
+      "src/features/lyrics/LyricsChooser.tsx": "overlay",
+      "src/features/lyrics/LyricsView.tsx": "overlay",
+      "src/features/lyrics/MobilePlaybackRate.tsx": "overlay",
+      "src/features/lyrics/PlaybackSettings.tsx": "component",
+      "src/features/lyrics/ScrollingTrackTitle.tsx": "component",
+      "src/features/lyrics/SyncedVideo.tsx": "component",
+      "src/features/lyrics/TrackLyricsDialog.tsx": "component",
+      "src/features/lyrics/VideoStartup.tsx": "component",
+      "src/features/lyrics/WordLyric.tsx": "component",
+      "src/features/lyrics/appleLyricMotion.ts": "dynamic",
+      "src/features/lyrics/lyric-match-actions.css": "styles",
+      "src/features/lyrics/lyrics-backdrop.css": "styles"
+    },
+    "behavior": "逐字播放和媒体背景跟随播放时钟",
+    "regression": [
+      "tests/lyrics-media-layout.test.mjs",
+      "tests/lyric-clock.test.mjs"
+    ]
+  },
+  {
+    "id": "mini",
+    "entry": "src/features/player/MiniPlayer.tsx",
+    "container": "standalone",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer"
+    ],
+    "controls": [
+      "Artwork"
+    ],
+    "cases": [
+      "window"
+    ],
+    "files": {
+      "src/features/player/MiniPlayer.tsx": "component"
+    },
+    "behavior": "迷你窗跟随媒体进度和歌词",
+    "regression": [
+      "tests/mini-player-lyrics.test.mjs"
+    ]
+  },
+  {
+    "id": "native",
+    "entry": "src-tauri/android/large-screen/MainActivity.kt",
+    "container": "native",
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "inventory"
+    ],
+    "files": {
+      "native/android-player/android/src/main/java/FloatingLyricsControls.kt": "native",
+      "native/android-player/android/src/main/java/FloatingLyricsLanguage.kt": "native",
+      "native/android-player/android/src/main/java/FloatingLyricsOverlay.kt": "native",
+      "native/android-player/android/src/main/java/FloatingLyricsToolbar.kt": "native",
+      "native/android-player/android/src/main/java/FloatingLyricsUnlockButton.kt": "native",
+      "native/android-player/android/src/main/java/FloatingLyricsWindowPolicy.kt": "native",
+      "native/android-player/android/src/main/java/NativeQueue.kt": "native",
+      "native/android-player/android/src/main/java/NeteaseLoginDialog.kt": "native",
+      "native/android-player/android/src/main/java/PlaybackService.kt": "native",
+      "native/android-player/android/src/main/java/PlayerPlugin.kt": "native",
+      "native/ios-player/ios/Sources/NeteaseLoginViewController.swift": "native",
+      "native/ios-player/ios/Sources/PlayerPlugin.swift": "native",
+      "native/ios-player/ios/Sources/PlayerWindow.swift": "native",
+      "native/ohos-player/ohos/NativeQueue.ets": "native",
+      "native/ohos-player/ohos/PlayerPlugin.ets": "native",
+      "platforms/ohos/EntryAbility.ets": "native",
+      "src-tauri/android/large-screen/MainActivity.kt": "native",
+      "src-tauri/android/plugin-host-tests/PluginDocumentTest.kt": "native",
+      "src-tauri/android/plugin-host/PluginDocument.kt": "native",
+      "src-tauri/android/plugin-host/PluginSurfaceBridge.kt": "native",
+      "src-tauri/android/plugin-host/PluginSurfaceContainer.kt": "native",
+      "src-tauri/android/plugin-host/PluginSurfaceService.kt": "native",
+      "src-tauri/examples/plugin_page_check.rs": "native",
+      "src-tauri/src/android_playback.rs": "native",
+      "src-tauri/src/floating_lyrics.rs": "native",
+      "src-tauri/src/infrastructure/feedback.rs": "native",
+      "src-tauri/src/infrastructure/plugins/executable_package.rs": "native",
+      "src-tauri/src/interface/plugin_pages.rs": "native",
+      "src-tauri/src/interface/recommendation.rs": "native",
+      "src-tauri/src/ios_playback.rs": "native",
+      "src-tauri/src/lib.rs": "native",
+      "src-tauri/src/native_playback.rs": "native",
+      "src-tauri/src/plugin_runtime/android_page.rs": "native",
+      "src-tauri/src/plugin_runtime/page.js": "dynamic",
+      "src-tauri/src/plugin_runtime/page.rs": "native",
+      "src-tauri/src/sync/background.rs": "native",
+      "src-tauri/src/tray_player.rs": "native",
+      "src-tauri/src/window_lifecycle.rs": "native",
+      "src-tauri/src/windows_taskbar.rs": "native",
+      "src-tauri/src/windows_taskbar/graphics.rs": "native",
+      "src-tauri/src/windows_taskbar/proxy.rs": "native",
+      "src-tauri/src/windows_taskbar/thumbnail.rs": "native"
+    },
+    "behavior": "原生容器负责上报系统边界",
+    "regression": [
+      "tests/immersive-native.test.mjs",
+      "tests/ohos-immersive-window.test.mjs"
+    ]
+  },
+  {
+    "id": "player",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "CollectionDialog"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/player/DockVolume.tsx": "component",
+      "src/features/player/DockMuteButton.tsx": "component",
+      "src/features/player/PlaybackError.tsx": "component",
+      "src/features/player/PlaybackModeButton.tsx": "component",
+      "src/features/player/PlayerProgress.tsx": "component",
+      "src/features/player/EntryList.tsx": "overlay",
+      "src/features/player/entry-list.css": "styles",
+      "src/features/player/QueueList.tsx": "overlay",
+      "src/features/player/SleepTimer.tsx": "overlay",
+      "src/features/player/useMobilePlayerSurface.ts": "dynamic"
+    },
+    "behavior": "播放进度和音量保留连续拖动，队列按播放会话更新",
+    "regression": [
+      "tests/window-shortcuts.test.mjs",
+      "tests/player-control-races.test.mjs"
+    ]
+  },
+  {
+    "id": "plugin-html",
+    "entry": "packages/plugin-tools/templates/views/editor/index.html",
+    "container": "plugin-html",
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "inventory"
+    ],
+    "files": {
+      "packages/plugin-tools/examples/audio-waveform/views/waveform/index.html": "entry",
+      "packages/plugin-tools/examples/audio-waveform/views/waveform/style.css": "styles",
+      "packages/plugin-tools/examples/file-converter/views/converter/index.html": "entry",
+      "packages/plugin-tools/examples/file-converter/views/converter/style.css": "styles",
+      "packages/plugin-tools/templates/views/editor/index.html": "entry",
+      "packages/plugin-tools/templates/views/editor/style.css": "styles",
+      "plugins/desktop/bilimusic.daily/views/index.html": "entry",
+      "plugins/desktop/bilimusic.daily/views/style.css": "styles",
+      "plugins/desktop/bilimusic.feed/views/index.html": "entry",
+      "plugins/desktop/bilimusic.feed/views/main.mjs": "dynamic",
+      "plugins/desktop/bilimusic.feed/views/style.css": "styles",
+      "scripts/plugins/preview/index.html": "entry",
+      "scripts/plugins/preview/preview.css": "styles",
+      "scripts/plugins/preview/preview.js": "dynamic"
+    },
+    "behavior": "独立 HTML 包使用桥接主题和视口",
+    "regression": [
+      "packages/plugin-tools/tools.test.mts",
+      "tests/embedded-extension-view.test.mjs"
+    ]
+  },
+  {
+    "id": "plugins",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "CollectionDialog",
+      "ListSkeleton",
+      "OverlayRoot",
+      "ResourceIcon"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/plugins/Contributions.tsx": "overlay",
+      "src/features/plugins/ContentList.tsx": "overlay",
+      "src/features/plugins/StandardView.tsx": "component",
+      "src/features/plugins/standard.module.css": "styles",
+      "src/features/plugins/EmbeddedExtensionPage.tsx": "component",
+      "src/features/plugins/PluginPermissionDialog.tsx": "overlay",
+      "src/features/plugins/SafeAreaControls.tsx": "overlay",
+      "src/features/plugins/contributions.css": "styles",
+      "src/features/plugins/embedded-view.css": "styles",
+      "src/features/plugins/safe-area-controls.css": "styles",
+      "src/features/plugins/theme.ts": "dynamic",
+      "src/features/plugins/ContentDetails.tsx": "component"
+    },
+    "behavior": "授权由宿主管理，嵌入页单独转交可用区域",
+    "regression": [
+      "tests/plugin-permission-consent.test.mjs",
+      "tests/embedded-extension-view.test.mjs",
+      "tests/extension-theme.test.mjs",
+      "tests/explore-extensions.test.mjs",
+      "tests/extension-icon-theme.test.mjs"
+    ]
+  },
+  {
+    "id": "search",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "Artwork",
+      "CollectionDialog",
+      "ListSkeleton"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application"
+    ],
+    "files": {
+      "src/features/search/ExploreLanding.tsx": "component",
+      "src/features/search/ScopedSearchField.tsx": "component",
+      "src/features/search/SearchField.tsx": "overlay",
+      "src/features/search/SearchHistoryStrip.tsx": "overlay",
+      "src/features/search/SearchView.tsx": "overlay",
+      "src/features/search/SimpleSearchLanding.tsx": "component",
+      "src/features/search/explore.css": "styles",
+      "src/features/search/search-history.css": "styles",
+      "src/features/search/search-results.css": "styles"
+    },
+    "behavior": "搜索记录由返回栈管理，清空后恢复焦点",
+    "regression": [
+      "tests/search-clear-focus.test.mjs"
+    ]
+  },
+  {
+    "id": "settings",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "Artwork",
+      "CollectionDialog",
+      "Dialog",
+      "LargeDialog",
+      "ListSkeleton",
+      "Select"
+    ],
+    "cases": [
+      "controls",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/features/settings/AudioFocusSettings.tsx": "component",
+      "src/features/settings/AutoMatchLinkedSetting.tsx": "component",
+      "src/features/settings/DiagnosticTimeline.tsx": "component",
+      "src/features/settings/DiagnosticsSettings.tsx": "overlay",
+      "src/features/settings/ExtensionsSettings.tsx": "component",
+      "src/features/settings/FeedbackDiagnosticAttachment.tsx": "component",
+      "src/features/settings/FeedbackFollowUpComposer.tsx": "component",
+      "src/features/settings/FeedbackHistory.tsx": "component",
+      "src/features/settings/FeedbackImageAttachment.tsx": "component",
+      "src/features/settings/FeedbackSettings.tsx": "overlay",
+      "src/features/settings/FloatingLyricsSettings.tsx": "component",
+      "src/features/settings/ListeningArtwork.tsx": "component",
+      "src/features/settings/ListeningBars.tsx": "component",
+      "src/features/settings/ListeningStatistics.tsx": "overlay",
+      "src/features/settings/LocalDataSettings.tsx": "overlay",
+      "src/features/settings/LoudnessSettings.tsx": "component",
+      "src/features/settings/MyView.tsx": "component",
+      "src/features/settings/PlaybackCacheSettings.tsx": "overlay",
+      "src/features/settings/PluginAppearanceDisclosure.tsx": "component",
+      "src/features/settings/PluginBlobSettings.tsx": "overlay",
+      "src/features/settings/PluginConfiguration.tsx": "component",
+      "src/features/settings/PluginDetails.tsx": "overlay",
+      "src/features/settings/PluginIconThemeChoices.tsx": "component",
+      "src/features/settings/PluginIconThemeSetting.tsx": "component",
+      "src/features/settings/PluginInstallPlan.tsx": "overlay",
+      "src/features/settings/PluginRuntimeSetting.tsx": "component",
+      "src/features/settings/PluginSettings.tsx": "component",
+      "src/features/settings/PluginThemeSetting.tsx": "component",
+      "src/features/settings/ResumeSettings.tsx": "component",
+      "src/features/settings/SettingsDisclosure.tsx": "component",
+      "src/features/settings/SettingsView.tsx": "component",
+      "src/features/settings/ShortcutSettings.tsx": "component",
+      "src/features/settings/SongRecognitionSettings.tsx": "component",
+      "src/features/settings/SystemTitleLyricsSettings.tsx": "component",
+      "src/features/settings/TextSizeSettings.tsx": "component",
+      "src/features/settings/ThemeSettings.tsx": "component",
+      "src/features/settings/UpdateSettings.tsx": "overlay",
+      "src/features/settings/WidgetSettings.tsx": "component",
+      "src/features/settings/WindowCloseSettings.tsx": "component",
+      "src/features/settings/diagnostics.css": "styles",
+      "src/features/settings/extensions-settings.css": "styles",
+      "src/features/settings/feedback-settings.css": "styles",
+      "src/features/settings/local-data.css": "styles",
+      "src/features/settings/plugin-blob-settings.css": "styles",
+      "src/features/settings/plugin-settings.css": "styles",
+      "src/features/settings/text-size-settings.css": "styles",
+      "src/features/settings/update-settings.css": "styles"
+    },
+    "behavior": "行表单与悬浮歌词选项按可用宽度换行",
+    "regression": [
+      "tests/settings-rows.test.mjs",
+      "tests/floating-lyrics-settings-layout.test.mjs"
+    ]
+  },
+  {
+    "id": "shared",
+    "entry": "index.html",
+    "container": "shared",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "Artwork",
+      "CollectionDialog",
+      "ListSkeleton",
+      "OverlayRoot",
+      "PageFrame",
+      "Popover",
+      "SegmentedTabs"
+    ],
+    "cases": [
+      "controls",
+      "history",
+      "application",
+      "lists"
+    ],
+    "files": {
+      "src/shared/ActionMenu.tsx": "overlay",
+      "src/shared/Artwork.tsx": "component",
+      "src/shared/CollectionDialog.tsx": "overlay",
+      "src/shared/ConfirmRemovalDialog.tsx": "overlay",
+      "src/shared/CoverBadge.tsx": "component",
+      "src/shared/CoverCount.tsx": "component",
+      "src/shared/DesktopTitleBar.tsx": "component",
+      "src/shared/DialogScrollRegion.tsx": "component",
+      "src/shared/FloatingListActions.tsx": "overlay",
+      "src/shared/Frames.tsx": "overlay",
+      "src/shared/HighlightRing.tsx": "component",
+      "src/shared/ListBackToTop.tsx": "overlay",
+      "src/shared/ListSearch.tsx": "component",
+      "src/shared/ListSkeleton.tsx": "component",
+      "src/shared/WindowedRows.tsx": "component",
+      "src/shared/ListSort.tsx": "component",
+      "src/shared/LoadMore.tsx": "component",
+      "src/shared/LocateCurrentButton.tsx": "component",
+      "src/shared/MobilePage.tsx": "overlay",
+      "src/shared/PlayingMark.tsx": "component",
+      "src/shared/PublishedDate.tsx": "component",
+      "src/shared/QueueResizeHandle.tsx": "component",
+      "src/shared/RangeControl.tsx": "component",
+      "src/shared/ResourceArtwork.tsx": "component",
+      "src/shared/SeasonSections.tsx": "component",
+      "src/shared/SeekRange.tsx": "component",
+      "src/shared/SegmentedTabs.tsx": "component",
+      "src/shared/Select.tsx": "overlay",
+      "src/shared/SidebarResizeHandle.tsx": "component",
+      "src/shared/SwipeTabPages.tsx": "component",
+      "src/shared/ThemeControlIcon.tsx": "component",
+      "src/shared/ThemeSystemIcon.tsx": "component",
+      "src/shared/TouchOptions.tsx": "component",
+      "src/shared/VideoAccessBadge.tsx": "component",
+      "src/shared/VideoResultRow.tsx": "component",
+      "src/shared/ViewportProvider.tsx": "component",
+      "src/shared/VisibilityControls.tsx": "component",
+      "src/shared/WindowResizeHandles.tsx": "component",
+      "src/shared/copyText.ts": "dynamic",
+      "src/shared/floating-list-actions.css": "styles",
+      "src/shared/highlight.css": "styles",
+      "src/shared/icons.tsx": "component",
+      "src/shared/listDrag.ts": "dynamic",
+      "src/shared/marquee.ts": "dynamic",
+      "src/shared/mobileGestures.ts": "dynamic",
+      "src/shared/mobileKeyboard.ts": "dynamic",
+      "src/shared/overlayStack.ts": "dynamic",
+      "src/shared/uiAdapter.ts": "dynamic",
+      "src/shared/uiStandard.ts": "dynamic",
+      "src/shared/useOrganizer.tsx": "component",
+      "src/shared/usePanelReveal.ts": "dynamic",
+      "src/shared/useVerticalDismiss.ts": "dynamic",
+      "src/shared/video-result.css": "styles",
+      "src/shared/viewport.css": "styles",
+      "src/shared/viewportRuntime.ts": "dynamic"
+    },
+    "behavior": "通用浮层、选择、输入和加载状态",
+    "regression": [
+      "tests/select-menu.test.mjs",
+      "tests/collection-dialog.test.mjs",
+      "tests/ui-primitives-guard.test.mjs"
+    ]
+  },
+  {
+    "id": "sync",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "ActionMenu",
+      "CollectionDialog"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/sync/SyncConflicts.tsx": "component",
+      "src/features/sync/SyncDevices.tsx": "component",
+      "src/features/sync/SyncRecovery.tsx": "overlay",
+      "src/features/sync/SyncSettings.tsx": "component",
+      "src/features/sync/SyncTrackRepair.tsx": "overlay"
+    },
+    "behavior": "同步冲突与恢复确认",
+    "regression": [
+      "tests/sync-conflicts.test.mjs",
+      "tests/sync-settings.test.mjs"
+    ]
+  },
+  {
+    "id": "tray",
+    "entry": "src/features/player/TrayPlayer.tsx",
+    "container": "standalone",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer"
+    ],
+    "controls": [
+      "Artwork"
+    ],
+    "cases": [
+      "window"
+    ],
+    "files": {
+      "src/features/player/TrayPlayer.tsx": "component"
+    },
+    "behavior": "状态栏独立窗口只接收播放快照",
+    "regression": [
+      "scripts/ui/browser.mjs"
+    ]
+  },
+  {
+    "id": "video",
+    "entry": "index.html",
+    "container": "App",
+    "themes": [
+      "dark",
+      "light",
+      "plugin"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "controls",
+      "application"
+    ],
+    "files": {
+      "src/features/video/VideoDescription.tsx": "component",
+      "src/features/video/video-description.css": "styles"
+    },
+    "behavior": "简介保留原生选择和车机方向键滚动",
+    "regression": [
+      "tests/video-discovery.test.mjs"
+    ]
+  },
+  {
+    "id": "website",
+    "entry": "website/public/index.html",
+    "container": "website",
+    "themes": [
+      "dark",
+      "light"
+    ],
+    "inputs": [
+      "keyboard",
+      "pointer",
+      "touch"
+    ],
+    "controls": [
+      "local"
+    ],
+    "cases": [
+      "inventory"
+    ],
+    "files": {
+      "website/public/downloads.css": "styles",
+      "website/public/feedback-admin.css": "styles",
+      "website/public/feedback-admin.html": "entry",
+      "website/public/harmony.html": "entry",
+      "website/public/index.html": "entry",
+      "website/public/ios.css": "styles",
+      "website/public/ios.html": "entry",
+      "website/public/plugins.css": "styles",
+      "website/public/plugins.html": "entry",
+      "website/public/style.css": "styles"
+    },
+    "behavior": "官网独立样式与市场筛选控件",
+    "regression": [
+      "website/test/plugin-market-filters.test.mjs"
+    ]
+  }
+]

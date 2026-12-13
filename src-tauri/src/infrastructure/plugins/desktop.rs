@@ -11,6 +11,117 @@ use super::{
     write_atomic,
 };
 use semver::Version;
+use std::time::Instant;
+
+const VALIDATION_RULES: u32 = 1;
+const CACHE_BYTES: usize = 32 * 1024 * 1024;
+
+#[derive(Default)]
+pub(super) struct VerifiedPackages {
+    enabled: Option<bool>,
+    entries: Vec<VerifiedEntry>,
+}
+
+struct VerifiedEntry {
+    epoch: u64,
+    rules: u32,
+    release: DesktopRelease,
+    plugin: ExecutablePlugin,
+    read_started: Instant,
+    bytes: usize,
+}
+
+impl PluginRegistry {
+    pub(crate) fn clear_verified_packages(&self) {
+        if let Ok(mut cache) = self.verified_packages.lock() {
+            cache.entries.clear();
+        }
+    }
+
+    pub(crate) fn page_acceleration(&self, setting: Option<bool>) -> Result<bool, PluginError> {
+        let mut cache = self
+            .verified_packages
+            .lock()
+            .map_err(|_| PluginError::Storage)?;
+        let path = self.path.join("disable-page-acceleration");
+        if let Some(enabled) = setting {
+            if enabled {
+                match fs::remove_file(&path) {
+                    Ok(()) => (),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+                    Err(_) => return Err(PluginError::Storage),
+                }
+            } else {
+                write_atomic(&path, b"1").map_err(|_| PluginError::Storage)?;
+                cache.entries.clear();
+            }
+            cache.enabled = Some(enabled);
+        }
+        Ok(*cache
+            .enabled
+            .get_or_insert_with(|| !path.try_exists().unwrap_or(true)))
+    }
+
+    // Callers hold operations and have just rechecked the signed catalog and
+    // pointer. Only immutable package contents can be shared across requests.
+    fn verified_active(
+        &self,
+        id: &str,
+        pointer: &ExecutablePointer,
+        release: &DesktopRelease,
+        requested: Instant,
+    ) -> Option<ExecutablePlugin> {
+        if release.sha256 != pointer.digest {
+            return None;
+        }
+        if !self.page_acceleration(None).ok()? {
+            return self.load_published_package(id, pointer, release).ok();
+        }
+        let epoch = self.executable_epoch_stamp();
+        let mut cache = self.verified_packages.lock().ok()?;
+        let index = cache.entries.iter().position(|e| {
+            e.epoch == epoch
+                && e.rules == VALIDATION_RULES
+                && e.plugin.manifest.id == id
+                && e.release == *release
+        });
+        let read_started = Instant::now();
+        let path = self.desktop_blob(&pointer.digest).ok()?;
+        if let Some(index) = index {
+            let mut hit = cache.entries.remove(index);
+            // An overlapping request queued before this read can use it.
+            // Reopens rehash even if the file size and modification time match.
+            if requested >= hit.read_started {
+                let bytes = read_limited(&path, release.size)?;
+                if bytes.len() != release.size || schema::sha256(&bytes) != pointer.digest {
+                    return None;
+                }
+                hit.read_started = read_started;
+            }
+            let result = hit.plugin.clone();
+            cache.entries.push(hit);
+            return Some(result);
+        }
+        let plugin = self.load_published_package(id, pointer, release).ok()?;
+        let bytes = plugin.resource_bytes() + release.size;
+        if cache.enabled == Some(true) && bytes <= CACHE_BYTES {
+            while cache.entries.len() >= 8
+                || cache.entries.iter().map(|e| e.bytes).sum::<usize>() + bytes > CACHE_BYTES
+            {
+                cache.entries.remove(0);
+            }
+            cache.entries.push(VerifiedEntry {
+                epoch,
+                rules: VALIDATION_RULES,
+                release: release.clone(),
+                plugin: plugin.clone(),
+                read_started,
+                bytes,
+            });
+        }
+        Some(plugin)
+    }
+}
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{collections::BTreeMap, fs, io, path::PathBuf};
@@ -20,6 +131,7 @@ mod install_plan;
 pub use install_plan::{InstallPlan, PlanConsent};
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RollbackPreview {
     revision: String,
@@ -153,6 +265,7 @@ struct ExecutablePointer {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub(super) struct InstalledExecutableView {
     id: String,
@@ -291,6 +404,7 @@ impl PluginRegistry {
     }
 
     pub async fn active_executables(&self) -> Vec<ExecutablePlugin> {
+        let requested = Instant::now();
         let _guard = self.operations.lock().await;
         let Some(catalog) = self.cached_desktop_catalog() else {
             return Vec::new();
@@ -301,15 +415,16 @@ impl PluginRegistry {
         state
             .plugins
             .iter()
-            .filter_map(|(id, item)| self.load_active(&catalog, &state, id, item))
+            .filter_map(|(id, item)| self.load_active(&catalog, &state, id, item, requested))
             .collect()
     }
 
     pub async fn active_executable(&self, id: &str) -> Option<ExecutablePlugin> {
+        let requested = Instant::now();
         let _guard = self.operations.lock().await;
         let catalog = self.cached_desktop_catalog()?;
         let state = self.read_desktop_state().ok()?;
-        self.load_active(&catalog, &state, id, state.plugins.get(id)?)
+        self.load_active(&catalog, &state, id, state.plugins.get(id)?, requested)
     }
 
     pub(crate) fn executable_revoked(&self, id: &str, version: &str) -> bool {
@@ -433,6 +548,7 @@ impl PluginRegistry {
         state: &DesktopState,
         id: &str,
         item: &InstalledExecutable,
+        requested: Instant,
     ) -> Option<ExecutablePlugin> {
         if !item.enabled {
             return None;
@@ -443,7 +559,7 @@ impl PluginRegistry {
         if !self.required_dependencies_ready(catalog, state, id, release) {
             return None;
         }
-        let mut plugin = self.load_executable(catalog, id, &item.active).ok()?;
+        let mut plugin = self.verified_active(id, &item.active, release, requested)?;
         plugin.grants = effective_grants(
             &plugin.manifest.permissions,
             self.platform,
@@ -985,7 +1101,7 @@ impl PluginRegistry {
             || !package.manifest.permissions.iter().any(|permission| {
                 permission.supported(self.platform)
                     && permission.applies(self.platform)
-                    && (permission.name != "views.open" || self.supports_executable_page(&package))
+                    && permission.accepts_webview(self.supports_executable_page(&package))
                     && permission.grant() == grant
             })
         {
@@ -1068,6 +1184,7 @@ impl PluginRegistry {
             &state,
             &selection.plugin,
             state.plugins.get(&selection.plugin)?,
+            Instant::now(),
         )?
         .icon_theme(&selection.id)
     }
@@ -1352,7 +1469,9 @@ impl PluginRegistry {
         if bytes.len() > STATE_LIMIT {
             return Err(PluginError::Storage);
         }
-        write_atomic(&self.desktop_state_path(), &bytes).map_err(|_| PluginError::Storage)
+        write_atomic(&self.desktop_state_path(), &bytes).map_err(|_| PluginError::Storage)?;
+        self.clear_verified_packages();
+        Ok(())
     }
 
     fn desktop_platform_name(&self) -> &'static str {
@@ -1422,7 +1541,7 @@ fn candidate_grants(
             || !permissions.iter().any(|permission| {
                 permission.supported(platform)
                     && permission.applies(platform)
-                    && (permission.name != "views.open" || can_open_page)
+                    && permission.accepts_webview(can_open_page)
                     && permission.grant() == *grant
             })
         {
@@ -1463,7 +1582,7 @@ fn effective_grants(
         .filter(|request| {
             request.supported(platform)
                 && request.applies(platform)
-                && (request.name != "views.open" || can_open_page)
+                && request.accepts_webview(can_open_page)
         })
         .filter_map(|request| {
             let grant = request.grant();

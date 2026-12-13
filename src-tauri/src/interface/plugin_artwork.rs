@@ -10,6 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
+#[path = "plugin_artwork_disk.rs"]
+mod disk;
 
 pub(super) const PREFIX: &str = "__bilimusic-artwork/";
 const MIB: usize = 1024 * 1024;
@@ -50,9 +52,55 @@ struct Usage {
     by_instance: HashMap<Arc<str>, usize>,
     by_view: HashMap<Arc<str>, usize>,
     cache: RemoteCache,
+    partitions: HashMap<Arc<str>, Arc<Partition>>,
+    hits: u64,
+    disk_hits: u64,
+    requests: u64,
 }
 
-type ImageKey = ([u8; 32], Size);
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ImageKey {
+    owner: [u8; 32],
+    hash: [u8; 32],
+    size: Size,
+}
+
+// An instance UUID is minted only after account, package digest and grants
+// have been checked. Any change to that tuple retires the whole partition.
+struct Partition {
+    owner: [u8; 32],
+    fetching: Semaphore,
+    sources: Mutex<HashMap<ImageKey, Weak<Source>>>,
+}
+
+impl Partition {
+    fn new(instance: &str) -> Self {
+        Self {
+            owner: sha(instance.as_bytes()),
+            fetching: Semaphore::new(4),
+            sources: Mutex::default(),
+        }
+    }
+    fn source(&self, key: ImageKey) -> Result<Arc<Source>, PluginFailure> {
+        let mut sources = self.sources.lock().map_err(|_| unavailable())?;
+        if self.fetching.is_closed() {
+            return Err(stale());
+        }
+        if let Some(source) = sources.get(&key).and_then(Weak::upgrade) {
+            return Ok(source);
+        }
+        const LIMIT: usize = MAX_ASSETS_PER_VIEW * super::MAX_PAGES_PER_PLUGIN;
+        if sources.len() >= LIMIT {
+            sources.retain(|_, source| source.strong_count() > 0);
+            if sources.len() >= LIMIT {
+                return Err(limit());
+            }
+        }
+        let source = Arc::new(Source::default());
+        sources.insert(key, Arc::downgrade(&source));
+        Ok(source)
+    }
+}
 
 #[derive(Default)]
 struct RemoteCache {
@@ -76,7 +124,7 @@ impl RemoteCache {
 
     fn remove(&mut self, key: ImageKey) {
         if let Some((image, _)) = self.images.remove(&key) {
-            self.bytes -= image.bytes.len();
+            self.bytes -= image.cost();
             self.lru.retain(|stored| *stored != key);
         }
     }
@@ -89,7 +137,7 @@ impl RemoteCache {
     }
 
     fn insert(&mut self, key: ImageKey, image: Arc<Image>, budget: usize) {
-        let bytes = image.bytes.len();
+        let bytes = image.cost();
         if bytes > budget {
             return;
         }
@@ -103,6 +151,7 @@ impl RemoteCache {
 
 pub(super) struct ArtworkBroker {
     usage: Mutex<Usage>,
+    disk: disk::MediaDisk,
     fetching: Semaphore,
 }
 
@@ -110,18 +159,63 @@ impl Default for ArtworkBroker {
     fn default() -> Self {
         Self {
             usage: Mutex::new(Usage::default()),
+            disk: disk::MediaDisk::default(),
             fetching: Semaphore::new(8),
         }
     }
 }
 
 impl ArtworkBroker {
+    pub(super) fn configure(&self, dir: std::path::PathBuf) {
+        self.disk.configure(dir);
+    }
+    pub(super) fn retire(&self, instance: &str) {
+        if let Ok(mut usage) = self.usage.lock()
+            && let Some(partition) = usage.partitions.remove(instance)
+        {
+            partition.fetching.close();
+            let keys = usage
+                .cache
+                .lru
+                .iter()
+                .filter(|key| key.owner == partition.owner)
+                .copied()
+                .collect::<Vec<_>>();
+            for key in keys {
+                usage.cache.remove(key);
+            }
+            self.disk.retire(partition.owner);
+        }
+    }
+
+    fn partition(&self, instance: &str) -> Arc<Partition> {
+        let mut usage = self
+            .usage
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        usage
+            .partitions
+            .entry(instance.into())
+            .or_insert_with(|| Arc::new(Partition::new(instance)))
+            .clone()
+    }
+
     fn cached(&self, key: ImageKey) -> Option<Arc<Image>> {
-        self.usage.lock().ok()?.cache.get(key)
+        let mut usage = self.usage.lock().ok()?;
+        let result = usage.cache.get(key)?;
+        usage.hits += 1;
+        Some(result)
     }
 
     fn remember(&self, key: ImageKey, image: Arc<Image>) {
         if let Ok(mut usage) = self.usage.lock() {
+            if !usage
+                .partitions
+                .values()
+                .any(|partition| partition.owner == key.owner)
+            {
+                return;
+            }
             let budget = CACHE_BYTES.min(HOST_BYTES - usage.total);
             usage.cache.insert(key, image, budget);
         }
@@ -197,6 +291,7 @@ pub(super) struct PageArtwork {
     view: Arc<str>,
     fetching: Semaphore,
     assets: Mutex<Assets>,
+    partition: Arc<Partition>,
 }
 
 #[derive(Default)]
@@ -204,7 +299,6 @@ struct Assets {
     closed: bool,
     by_path: HashMap<String, Asset>,
     legacy: VecDeque<String>,
-    sources: HashMap<(ImageKey, bool), Weak<Source>>,
 }
 
 type Source = AsyncMutex<Weak<Image>>;
@@ -212,6 +306,7 @@ type Source = AsyncMutex<Weak<Image>>;
 struct Asset {
     image: Arc<Image>,
     _source: Arc<Source>,
+    persist: Option<ImageKey>,
     _lease: Lease,
 }
 
@@ -239,14 +334,35 @@ pub(super) struct ArtworkResolution {
     cost: usize,
 }
 
-fn image_key(url: &str, size: Size) -> ImageKey {
-    let hash = digest::digest(&digest::SHA256, url.as_bytes());
-    (hash.as_ref().try_into().expect("SHA-256 digest"), size)
+fn sha(data: &[u8]) -> [u8; 32] {
+    digest::digest(&digest::SHA256, data)
+        .as_ref()
+        .try_into()
+        .expect("SHA-256 digest")
+}
+fn image_key(
+    owner: [u8; 32],
+    url: &str,
+    scope: Option<&serde_json::Value>,
+    size: Size,
+) -> ImageKey {
+    let mut hash = digest::Context::new(&digest::SHA256);
+    hash.update(url.as_bytes());
+    hash.update(&[0]);
+    if let Some(scope) = scope {
+        hash.update(scope.to_string().as_bytes());
+    }
+    ImageKey {
+        owner,
+        hash: hash.finish().as_ref().try_into().expect("SHA-256 digest"),
+        size,
+    }
 }
 
 impl PageArtwork {
     pub(super) fn new(broker: Arc<ArtworkBroker>, instance: &str, view: &str) -> Self {
         Self {
+            partition: broker.partition(instance),
             broker,
             instance: instance.into(),
             view: view.into(),
@@ -270,13 +386,15 @@ impl PageArtwork {
             return Ok(None);
         };
         let key = image_key(
+            self.partition.owner,
             request
                 .as_ref()
                 .map_or(source, |request| request.url.as_str()),
+            scope,
             size,
         );
         let public = request.as_ref().is_some_and(|request| request.public_image);
-        let shared = self.source(key, scope.is_some())?;
+        let shared = self.partition.source(key)?;
         let mut cached = shared.lock().await;
         if let Some(image) = cached
             .upgrade()
@@ -288,10 +406,17 @@ impl PageArtwork {
             return Ok(Some(Prepared(Asset {
                 image,
                 _source: shared,
+                persist: None,
                 _lease: lease,
             })));
         }
         let _page = self.fetching.acquire().await.map_err(|_| stale())?;
+        let _plugin = self
+            .partition
+            .fetching
+            .acquire()
+            .await
+            .map_err(|_| stale())?;
         let _host = self.broker.fetching.acquire().await.map_err(|_| stale())?;
         let max_pixels = size.side() * size.side();
         let max_body = if local {
@@ -300,11 +425,35 @@ impl PageArtwork {
             super::super::plugin_io::ARTWORK_BODY_LIMIT
         };
         let mut lease = self.reserve(2 * max_body + max_pixels * 4)?;
+        let mut persist = None;
         let (mut bytes, expected) = if let Some(request) = request {
-            let Some(bytes) = super::super::plugin_io::fetch_artwork(request).await else {
-                return Ok(None);
+            let disk = if public {
+                self.broker.disk.get(key).await
+            } else {
+                None
             };
-            (bytes, None)
+            if let Some(bytes) = disk {
+                if let Ok(mut usage) = self.broker.usage.lock() {
+                    usage.disk_hits += 1;
+                }
+                (bytes, None)
+            } else {
+                if self.partition.fetching.is_closed() {
+                    return Err(stale());
+                }
+                if let Ok(mut usage) = self.broker.usage.lock() {
+                    usage.requests += 1;
+                }
+                let Some((bytes, cacheable)) =
+                    super::super::plugin_io::fetch_artwork(request).await
+                else {
+                    return Ok(None);
+                };
+                if public && cacheable {
+                    persist = Some(key);
+                }
+                (bytes, None)
+            }
         } else {
             let Some((bytes, mime)) = decode_local(source) else {
                 return Ok(None);
@@ -322,38 +471,19 @@ impl PageArtwork {
             extension,
         });
         lease.shrink(image.cost());
-        if public {
-            self.broker.remember(key, image.clone());
-        }
         *cached = Arc::downgrade(&image);
         drop(cached);
         Ok(Some(Prepared(Asset {
             image,
             _source: shared,
+            persist,
             _lease: lease,
         })))
     }
 
-    fn source(&self, image: ImageKey, scoped: bool) -> Result<Arc<Source>, PluginFailure> {
-        let mut assets = self.assets.lock().map_err(|_| unavailable())?;
-        if assets.closed {
-            return Err(stale());
-        }
-        let key = (image, scoped);
-        if let Some(source) = assets.sources.get(&key).and_then(Weak::upgrade) {
-            return Ok(source);
-        }
-        if assets.sources.len() >= 2 * MAX_ASSETS_PER_VIEW {
-            assets.sources.retain(|_, source| source.strong_count() > 0);
-        }
-        let source = Arc::new(Source::default());
-        assets.sources.insert(key, Arc::downgrade(&source));
-        Ok(source)
-    }
-
     fn reserve(&self, bytes: usize) -> Result<Lease, PluginFailure> {
         let mut assets = self.assets.lock().map_err(|_| unavailable())?;
-        if assets.closed {
+        if assets.closed || self.partition.fetching.is_closed() {
             return Err(stale());
         }
         loop {
@@ -372,13 +502,20 @@ impl PageArtwork {
         legacy: bool,
     ) -> Result<ArtworkResolution, PluginFailure> {
         let mut assets = self.assets.lock().map_err(|_| unavailable())?;
-        if assets.closed {
+        if assets.closed || self.partition.fetching.is_closed() {
             return Err(stale());
         }
         if assets.by_path.len() >= MAX_ASSETS_PER_VIEW && !assets.evict_legacy() {
             return Err(limit());
         }
-        let Prepared(asset) = prepared;
+        let Prepared(mut asset) = prepared;
+        // The caller rechecks authority after the async fetch and before publish.
+        if let Some(key) = asset.persist.take() {
+            self.broker.remember(key, asset.image.clone());
+            self.broker
+                .disk
+                .put(key, &asset.image.bytes, self.partition.clone());
+        }
         let cost = asset.image.cost();
         let Image {
             width,
@@ -425,7 +562,6 @@ impl PageArtwork {
             assets.closed = true;
             assets.by_path.clear();
             assets.legacy.clear();
-            assets.sources.clear();
         }
     }
 }
@@ -516,7 +652,7 @@ mod tests {
     use super::*;
     use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 
-    fn png(width: u32, height: u32) -> Vec<u8> {
+    pub(super) fn png(width: u32, height: u32) -> Vec<u8> {
         let mut image = Vec::new();
         PngEncoder::new(&mut image)
             .write_image(
@@ -613,13 +749,14 @@ mod tests {
         let broker = Arc::new(ArtworkBroker::default());
         let url = "https://i0.hdslb.com/bfs/cover.jpg";
         let grant = serde_json::json!({"allow": [{"origin": "https://i0.hdslb.com", "pathPrefix": "/bfs/", "methods": ["GET"]}]});
-        let key = image_key(url, Size::Thumbnail);
+        let key = image_key(sha(b"plugin"), url, Some(&grant), Size::Thumbnail);
         let image = Arc::new(Image {
             bytes: png(12, 8),
             width: 12,
             height: 8,
             extension: "png",
         });
+        broker.partition("plugin");
         broker.remember(key, image.clone());
         let mut last_path = String::new();
         for cycle in 0..50 {
@@ -648,7 +785,8 @@ mod tests {
         let usage = broker.usage.lock().unwrap();
         assert_eq!(usage.total, 0);
         assert!(usage.by_view.is_empty());
-        assert_eq!(usage.cache.bytes, image.bytes.len());
+        assert_eq!(usage.cache.bytes, image.cost());
+        assert_eq!((usage.hits, usage.requests), (50, 0));
     }
 
     #[test]
@@ -661,16 +799,54 @@ mod tests {
             extension: "png",
         });
         let [first, second, third] =
-            ["first", "second", "third"].map(|url| image_key(url, Size::Thumbnail));
-        cache.insert(first, image.clone(), 20);
-        cache.insert(second, image.clone(), 20);
+            ["first", "second", "third"].map(|url| image_key([0; 32], url, None, Size::Thumbnail));
+        cache.insert(first, image.clone(), 48);
+        cache.insert(second, image.clone(), 48);
         assert!(cache.get(first).is_some());
-        cache.insert(third, image, 20);
+        cache.insert(third, image, 48);
         assert!(cache.get(second).is_none());
-        assert_eq!(cache.bytes, 20);
+        assert_eq!(cache.bytes, 48);
         cache.images.get_mut(&first).unwrap().1 -= CACHE_TTL;
         assert!(cache.get(first).is_none());
-        assert_eq!(cache.bytes, 10);
+        assert_eq!(cache.bytes, 24);
+    }
+
+    #[tokio::test]
+    async fn ownership_scope_and_retirement_fence_queued_results() {
+        let broker = Arc::new(ArtworkBroker::default());
+        let a = PageArtwork::new(broker.clone(), "session-a", "one");
+        let b = PageArtwork::new(broker.clone(), "session-a", "two");
+        let c = PageArtwork::new(broker.clone(), "session-b", "three");
+        let url = format!("data:image/png;base64,{}", STANDARD.encode(png(12, 8)));
+        let (first, second, foreign) = tokio::join!(
+            a.load(&url, None, Size::Thumbnail),
+            b.load(&url, None, Size::Thumbnail),
+            c.load(&url, None, Size::Thumbnail)
+        );
+        let first = first.unwrap().unwrap();
+        let second = second.unwrap().unwrap();
+        let foreign = foreign.unwrap().unwrap();
+        assert!(Arc::ptr_eq(&first.0.image, &second.0.image));
+        assert!(!Arc::ptr_eq(&first.0.image, &foreign.0.image));
+        let key = image_key(a.partition.owner, &url, None, Size::Thumbnail);
+        let changed = image_key(
+            a.partition.owner,
+            &url,
+            Some(&serde_json::json!({"scope":"other"})),
+            Size::Thumbnail,
+        );
+        assert!(key != changed);
+        let first_image = first.0.image.clone();
+        broker.remember(key, first_image.clone());
+        assert!(broker.cached(key).is_some() && broker.cached(changed).is_none());
+        assert_eq!(a.partition.fetching.available_permits(), 4);
+        assert_eq!(broker.fetching.available_permits(), 8);
+        assert_eq!(a.fetching.available_permits(), 3);
+        broker.retire("session-a");
+        assert!(b.publish(second, false).is_err());
+        broker.remember(key, first_image);
+        assert!(broker.cached(key).is_none());
+        assert!(c.publish(foreign, false).is_ok());
     }
 
     #[tokio::test]

@@ -1,6 +1,9 @@
-import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
+import {OverlayRoot} from '../../shared/Frames'
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import {lockAppForPortal} from '../../shared/overlayStack'
+import {isLargeScreen, isMobile} from '../../services/platform'
+import {useTabletWidth} from '../../shared/useCompactLayout'
+import {useModalFocus} from '../../shared/useModalFocus'
 import {subscribeMediaQuery} from '../../shared/subscribeMediaQuery'
 import {useOverlayDismiss} from '../../shared/useOverlayDismiss'
 import {usePanelReveal} from '../../shared/usePanelReveal'
@@ -31,13 +34,15 @@ export function CommentsSurface({
   readonly video?: HTMLElement | null
   readonly chapterEditor?: boolean
 }) {
-  const mobile = useSyncExternalStore(subscribeToLayout, isMobileLayout)
+  const compact = useSyncExternalStore(subscribeToLayout, isMobileLayout)
+  const tablet = useTabletWidth() && isMobile && !isLargeScreen
+  const mobile = compact || tablet
   const [expanded, setExpanded] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const layer = useRef<HTMLDivElement>(null)
   const shift = useRef(0)
   useLayoutEffect(() => {
-    if (!mobile || !panel.current) return
+    if (!mobile || tablet || !panel.current) return
     const sheet = panel.current
     const update = () => {
       const overlay = sheet.parentElement?.getBoundingClientRect()
@@ -59,35 +64,28 @@ export function CommentsSurface({
       observer.disconnect()
       window.removeEventListener('resize', update)
     }
-  }, [mobile, video])
-  const forceExpanded = Boolean(onBackFromThread)
+  }, [mobile, tablet, video])
+  const forceExpanded = tablet || Boolean(onBackFromThread)
   const back = () => {
     if (onBackFromComposer) onBackFromComposer()
     else if (onBackFromThread) onBackFromThread()
-    else if (expanded) setExpanded(false)
+    else if (!tablet && expanded) setExpanded(false)
     else onClose()
   }
   const drag = useVerticalDismiss(panel, open && mobile, back, {
-    expand: () => setExpanded(true),
+    expand: tablet ? undefined : () => setExpanded(true),
     upLimit: () => (expanded || forceExpanded ? 0 : shift.current),
-    tap: () => {
-      if (!forceExpanded) setExpanded(value => !value)
-    }
+    tap: tablet
+      ? back
+      : () => {
+          if (!forceExpanded) setExpanded(value => !value)
+        }
   })
   useOverlayDismiss(layer, open && mobile, back, true)
   useOverlayDismiss(panel, open && !mobile, back)
   usePanelReveal(layer, open && mobile)
   usePanelReveal(panel, open && !mobile)
-  useEffect(() => {
-    if (!mobile || !open) return
-    const previous = document.activeElement as HTMLElement | null
-    const unlock = lockAppForPortal()
-    panel.current?.focus({preventScroll: true})
-    return () => {
-      unlock()
-      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll: true})
-    }
-  }, [mobile, open])
+  useModalFocus(layer, mobile && open, panel)
 
   if (!mobile)
     return (
@@ -97,29 +95,17 @@ export function CommentsSurface({
     )
 
   return createPortal(
-    <div
+    <OverlayRoot
+      mode="comments"
       ref={layer}
       inert={!open || previewOpen}
       className="comments-sheet-overlay"
       role="presentation"
       data-open={open || undefined}
+      data-tablet={tablet || undefined}
       data-video={video && !expanded && !forceExpanded ? true : undefined}
       onClick={event => {
         if (event.target === event.currentTarget) back()
-      }}
-      onKeyDown={event => {
-        if (event.key !== 'Tab') return
-        const controls = Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea, [contenteditable="true"], a[href], [tabindex="0"]') ?? []).filter(control => !control.closest('[inert]'))
-        if (!controls.length) return
-        const first = controls[0],
-          last = controls[controls.length - 1]
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) {
-          event.preventDefault()
-          last.focus()
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault()
-          first.focus()
-        }
       }}
     >
       <section
@@ -131,15 +117,15 @@ export function CommentsSurface({
         aria-label="歌曲评论"
         tabIndex={-1}
         onFocusCapture={event => {
-          if (!chapterEditor && event.target instanceof HTMLElement && event.target.matches('input,textarea,[contenteditable="true"]')) setExpanded(true)
+          if (!tablet && !chapterEditor && event.target instanceof HTMLElement && event.target.matches('input,textarea,[contenteditable="true"]')) setExpanded(true)
         }}
       >
-        <button className="comments-sheet-handle" type="button" aria-label={expanded ? '收起评论面板' : '展开评论面板'} aria-expanded={expanded} {...drag}>
+        <button className="comments-sheet-handle" type="button" aria-label={tablet ? '返回' : expanded ? '收起评论面板' : '展开评论面板'} aria-expanded={tablet ? undefined : expanded} {...drag}>
           <span />
         </button>
         {children}
       </section>
-    </div>,
+    </OverlayRoot>,
     document.body
   )
 }

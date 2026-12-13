@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 
 const built = await build({entryPoints: ['src/domain/commentChapters.ts'], bundle: true, write: false, format: 'esm', platform: 'node'})
-const {parseChapterTime, parseCommentChapters, isCommentChapterList, isCommentThreadChapterList, commentChapterCandidates, flattenCommentThread} = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
+const {chapterMergeSources, chapterAdditions, parseChapterTime, parseCommentChapters, isCommentChapterList, isCommentThreadChapterList, commentChapterCandidates, flattenCommentThread} = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`)
 
 test('comment chapter rows accept tight Chinese text, hours, labels, and numbered lines', () => {
   const message = '@楼主：0:00:00过火\n2. [0：05：00] 爱的代价\n• 09:24｜当你：直播版\n1:03:49 借我一点爱'
@@ -175,4 +175,47 @@ test('numbered prefixes, dash separators and reply mentions strip the same spans
   assert.deepEqual(rows('回复@楼主：0:01 标题'), [{startMs: 1000, title: '标题'}])
   assert.deepEqual(rows('回复 楼主：0:01 标题'), [])
   assert.deepEqual(rows('@' + 'a'.repeat(100000) + '：0:01 标题'), [{startMs: 1000, title: '标题'}])
+})
+
+test('editor frame numbers and trailing HTML entities stay out of chapter titles', () => {
+  assert.deepEqual(parseCommentChapters('00:00:00;00\t1.Opening\n00:04:48;15\t2.&#39;Song&#39;\n00:04:58;50 Feet', 500), [
+    {startMs: 0, title: 'Opening'},
+    {startMs: 288000, title: "'Song'"},
+    {startMs: 298000, title: '50 Feet'}
+  ])
+})
+
+test('a missing first timestamp requires consecutive numbered entries with trailing times', () => {
+  const tracklist = '1、开场\n2、夏日 04:33\n3、尾声 08:42'
+  assert.equal(isCommentChapterList(tracklist, 600), true)
+  assert.deepEqual(parseCommentChapters(tracklist, 600), [
+    {startMs: 0, title: '开场'},
+    {startMs: 273000, title: '夏日'},
+    {startMs: 522000, title: '尾声'}
+  ])
+  for (const first of ['开场', '1、开场 00:80', '1、https://example.org', '1、开场 12:00', '1、']) {
+    assert.equal(isCommentChapterList(tracklist.replace('1、开场', first), 600), false)
+  }
+  assert.equal(isCommentChapterList(tracklist.replace('3、', '4、'), 600), false)
+  assert.equal(isCommentChapterList(tracklist.replace('04:33', '00:00'), 600), false)
+  assert.equal(isCommentChapterList(tracklist, 500), false)
+})
+
+test('split lists offer an explicit merge, keeping manual edits and ignoring bookmarks and duplicates', () => {
+  const first = comment(rootId, '0:00 开场\n0:35 旧版\n1:15 过渡')
+  const second = comment('2', '01:14 过渡\n02:23 下半场\n03:00 结尾', [], '2', '另一个楼层')
+  const rows = commentChapterCandidates(first, [], 200)
+  const sources = chapterMergeSources(rows, [first, second, second, comment('4', '02:33 好听')], 200, [{startMs: 5000, title: '保存'}])
+  assert.deepEqual(
+    sources.map(s => s.label),
+    ['已保存章节', '另一个楼层']
+  )
+  const {additions, conflicts} = chapterAdditions(rows, [...sources[1].rows, {startMs: 35000, title: '新版'}])
+  assert.deepEqual(
+    additions.map(r => r.title),
+    ['下半场', '结尾']
+  )
+  assert.equal(conflicts, 1)
+  assert.deepEqual(chapterAdditions([...rows, ...additions], sources[1].rows).additions, [])
+  assert.equal(rows[1].title, '旧版')
 })

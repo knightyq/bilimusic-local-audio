@@ -1,0 +1,5 @@
+{
+  "kind": "changed",
+  "platforms": ["all"],
+  "summary": "应用更新优先从 CNB 下载，保留 GitHub 备用下载和旧版更新入口。"
+}

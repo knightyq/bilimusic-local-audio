@@ -147,7 +147,7 @@ export const CommentsPanel = memo(function CommentsPanel({aid, bvid, trackId, op
             if (!isCurrent()) return
             chapterTrigger.current = trigger
             const loaded = expanded[root.id] ?? []
-            setChapterImport({aid, root, replies: [...loaded, selected], durationSeconds: chapters.durationSeconds, isCurrent, onSave: chapters.onSave})
+            setChapterImport({aid, root, otherLists: items.flatMap(item => (commentId(item) === commentId(root) ? [] : [item, ...(expanded[item.id] ?? item.replies)])), saved: chapters.existingChapters, replies: [...loaded, selected], durationSeconds: chapters.durationSeconds, isCurrent, onSave: chapters.onSave})
           }
         }
       : undefined

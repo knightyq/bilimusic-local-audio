@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "标准页 Grid 支持按最小列宽自适应。",
+  "detail": "GridProps 增加 minColumnWidth（80–600 px），与 columns 二选一；宿主使用 repeat(auto-fit, minmax(min(100%, Npx), 1fr))，窄窗口自动减少列数。车机 chromium66 先走不带 min() 的 fallback 声明，保证旧内核仍能按宽窗口排版；原 columns 行为不变，契约校验拒绝同时传入两者。"
+}

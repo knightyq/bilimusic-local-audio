@@ -8,7 +8,7 @@ import {getMediaOptions} from '../../services/mediaSources'
 import {commandErrorMessage, getVideoParts} from '../../services/desktopApi'
 import {startDownloadBatch, useDownloadBatch} from './downloadBatch'
 import {useDownloadRequest} from './downloadRequest'
-import {isAndroid} from '../../services/platform'
+import {isAndroid, isOHOS} from '../../services/platform'
 import {androidDownloadDestination, androidDownloadDestinationKey} from '../../services/androidDownloads'
 import {AndroidDownloadDestinationField} from './AndroidDownloadDestination'
 import {downloadOptionsStorageKey as storageKey, rememberedDownloadOptions as remembered, batchDownloadChoices as batchChoices} from './downloadOptions'
@@ -105,6 +105,7 @@ function DownloadDialog({request}: {readonly request: NonNullable<ReturnType<typ
         </div>
       </div>
       <p className="download-format-hint">{options.exportFormat === 'original' ? '按音源原本的封装保存。' : options.exportFormat === 'flac' ? '无损提取 FLAC 音轨，保留原始采样率和位深。' : progressiveMp4 ? '保存包含音轨和画面的原始 MP4。' : 'Hi-Res 保存为 .flac，AAC 保存为 .m4a，旧版 MP4 保留音画。'}</p>
+      {isOHOS && <p className="download-format-hint">同时保存到文件管理 → 下载 → app.bilimusic.harmony</p>}
       {isAndroid && <AndroidDownloadDestinationField disabled={busy} />}
       {single && quality.isPending && (
         <p role="status" className="batch-message">

@@ -27,7 +27,7 @@ const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(callsPath)},JSON.
     await run(process.execPath, [resolve('scripts/verify_release_manifests.mjs'), planPath, resultPath, 'b'.repeat(64), ...(pending ? ['filing-pending'] : [])], {env: {...process.env, PATH: bin + ':' + process.env.PATH}})
     const proof = JSON.parse(await readFile(resultPath, 'utf8'))
     assert.equal(proof.planDigest, 'b'.repeat(64))
-    assert.equal(proof.results.length, pending ? 2 : 3)
+    assert.equal(proof.results.length, pending ? 1 : 2)
     assert.ok(proof.results.every(r => JSON.stringify(r.manifest) === JSON.stringify(manifest)))
     assert.equal(
       proof.results.some(r => r.url.includes('bilimusic.cn')),

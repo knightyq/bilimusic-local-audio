@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "host.getInfo() 增加 network.serve 保留能力标记，v0 仅监听本机回环。",
+  "detail": "插件可以读取 capabilities['network.serve'] 的 loopback/lan/public/reserved 判断局域网与公网服务尚未开放，不需要在清单声明。SDK 新增 NetworkServeCapability 与 HostCapabilities 类型（@bilimusic/plugin-sdk 1.6.0）。该标记不进入 permissions.json、PermissionName 或 METHODS，设置页的禁用行与说明随 MCP 设置界面提供。关联 #85、D-29。"
+}

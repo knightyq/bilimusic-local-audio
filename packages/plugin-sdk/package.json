@@ -1,6 +1,6 @@
 {
   "name": "@bilimusic/plugin-sdk",
-  "version": "1.1.0",
+  "version": "1.6.0",
   "type": "module",
   "description": "BiliMusic cross-platform extension SDK",
   "license": "MIT",
@@ -24,6 +24,10 @@
     "./permissions": {
       "types": "./permissions.d.mts",
       "default": "./permissions.mjs"
+    },
+    "./limits": {
+      "types": "./limits.d.mts",
+      "default": "./limits.mjs"
     }
   },
   "files": [
@@ -35,6 +39,8 @@
     "contract.d.mts",
     "permissions.mjs",
     "permissions.d.mts",
+    "limits.mjs",
+    "limits.d.mts",
     "theme.mjs",
     "theme.d.mts",
     "webview.mjs",

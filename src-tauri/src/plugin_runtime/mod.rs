@@ -12,7 +12,10 @@ pub(crate) use page::android::{init as init_android_pages, supported as android_
 #[cfg(target_env = "ohos")]
 pub(crate) use page::ohos::init as init_ohos_pages;
 #[cfg(any(desktop, target_os = "ios", target_os = "android", target_env = "ohos"))]
-pub use page::{PageAssets, PageBounds, PageCallback, PageMotion, PageRequest, PluginPage};
+pub use page::{
+    PageAssets, PageBounds, PageCallback, PageHooks, PageMotion, PageRequest, PageStage,
+    PageStageCallback, PluginPage,
+};
 pub use preparation::prepare_candidate;
 
 use protocol::{API_VERSION, HostFrame, SOURCE_LIMIT, WorkerFrame};
@@ -38,6 +41,7 @@ const PIPE_WRITE_TIMEOUT: Duration = Duration::from_secs(3);
 const SHUTDOWN_BUDGET: Duration = Duration::from_millis(500);
 
 #[derive(Clone, Debug, Deserialize, Serialize, thiserror::Error)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[error("{code}: {message}")]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginFailure {
@@ -166,10 +170,17 @@ impl PluginRuntime {
         observer: Option<RuntimeObserver>,
     ) -> Result<Self, PluginFailure> {
         let activated_at = Instant::now();
-        if source.is_empty() || source.len() > SOURCE_LIMIT {
+        if source.is_empty() {
+            return Err(PluginFailure::new("limit_exceeded", "插件入口源码为空"));
+        }
+        if source.len() > SOURCE_LIMIT {
             return Err(PluginFailure::new(
                 "limit_exceeded",
-                "插件代码大小超出运行限额",
+                format!(
+                    "插件代码大小超出运行限额（{} 字节，上限 {} 字节）",
+                    source.len(),
+                    SOURCE_LIMIT
+                ),
             ));
         }
         let (mut transport, stdin, mut stdout) = WorkerTransport::spawn()?;
@@ -354,7 +365,10 @@ impl PluginRuntime {
         if self.shutdown.borrow().is_some() {
             return Err(PluginFailure::stopped());
         }
-        if !matches!(method, "command" | "view" | "event" | "extension") {
+        if !matches!(
+            method,
+            "command" | "view" | "event" | "extension" | "$standard"
+        ) {
             return Err(PluginFailure::new("invalid_argument", "插件调用类型无效"));
         }
         let (completion, result) = oneshot::channel();

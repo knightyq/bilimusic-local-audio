@@ -1,3 +1,4 @@
+import {usePlayingChapter} from '../chapters/playingChapter'
 import {subtitleCoverageEnd} from '../../domain/subtitleCoverage'
 import {formatDuration} from '../../shared/time'
 import {accountKeyAt} from '../../services/queryKeys'
@@ -42,22 +43,35 @@ export function useBiliSubtitles() {
   return state.scope === subtitleScope(source) ? state : {...state, active: false, busy: false, lines: undefined, choice: undefined, choices: [], message: ''}
 }
 
+// The controller remains mounted while switching between the main and mini players.
+// Both render the same account-scoped snapshot, including edits to timing and selection.
+export function useStoredPlaybackLyrics(trackId: string | undefined, epoch = accountEpoch()) {
+  const offline = useOfflinePlayback(player => player.offline)
+  const queryKey = accountKeyAt(epoch, 'subtitle-stored-lyrics', trackId)
+  const saved = useQuery({queryKey, queryFn: () => getStoredLyrics(trackId!, offline), enabled: inDesktopShell && Boolean(trackId), networkMode: 'always', retry: false})
+  const lyrics = useMemo(() => (saved.data ? storedLyricLines(saved.data) : []), [saved.data])
+  return {offline, queryKey, saved, lyrics}
+}
+
 export function SubtitleController() {
   const current = usePlayerStore(player => player.current)
   const [epoch, setEpoch] = useState(accountEpoch)
   const client = useQueryClient()
-  const offline = useOfflinePlayback(player => player.offline)
-  const queryKey = accountKeyAt(epoch, 'subtitle-stored-lyrics', current?.id)
-  const saved = useQuery({queryKey, queryFn: () => getStoredLyrics(current!.id, offline), enabled: inDesktopShell && Boolean(current), networkMode: 'always', retry: false})
+  const {offline, queryKey, saved, lyrics} = useStoredPlaybackLyrics(current?.id, epoch)
   useEffect(() => {
     const change = () => setEpoch(accountEpoch())
     const update = (event: Event) => {
       const lyrics = (event as CustomEvent<StoredLyrics>).detail
-      if (lyrics.trackId === current?.id && epoch === accountEpoch()) {
-        const key = accountKeyAt(epoch, 'subtitle-stored-lyrics', current.id)
-        void client.cancelQueries({queryKey: key, exact: true})
-        client.setQueryData(key, lyrics)
+      if (epoch !== accountEpoch()) return
+      const key = accountKeyAt(epoch, 'subtitle-stored-lyrics', lyrics.trackId)
+      if (lyrics.trackId !== current?.id) {
+        // A match can finish after a skip. Drop that song's cached read (including
+        // an in-flight one) so replay loads the saved selection, even within staleTime.
+        if (client.getQueryState(key)) client.removeQueries({queryKey: key, exact: true})
+        return
       }
+      void client.cancelQueries({queryKey: key, exact: true})
+      client.setQueryData(key, lyrics)
     }
     window.addEventListener('bilimusic-account-changing', change)
     window.addEventListener('bilimusic-lyrics-updated', update)
@@ -68,13 +82,13 @@ export function SubtitleController() {
       window.removeEventListener('bilimusic-lyric-bias', update)
     }
   }, [client, epoch, current?.id])
-  const lyrics = useMemo(() => (saved.data ? storedLyricLines(saved.data) : []), [saved.data])
-  const subtitles = useSubtitleSession(current?.source, lyrics, saved.isLoading, offline)
+  const chapter = usePlayingChapter()
+  const subtitles = useSubtitleSession(current?.source, chapter?.lines ?? lyrics, saved.isLoading, offline)
   useAutoLyricAlignment({
     track: current,
     stored: saved.data,
     lines: lyrics,
-    enabled: inDesktopShell && hasTimedLyrics(saved.data?.rawText) && !subtitles.active && !isPlaybackOffline(offline),
+    enabled: !chapter && inDesktopShell && hasTimedLyrics(saved.data?.rawText) && !subtitles.active && !isPlaybackOffline(offline),
     manualEnabled: false,
     biasOpen: false,
     onAligned: lyrics => client.setQueryData(queryKey, lyrics),

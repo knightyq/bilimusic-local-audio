@@ -4,7 +4,7 @@ import {LargeDialog} from '../../large-screen/LargeDialog'
 import {checkUpdates, confirmUpdate, installUpdate, openUpdateReleaseNotes, useUpdateStore, type UpdateCheck} from '../../services/updates'
 import {prepareForApplicationUpdate} from '../player/playerStore'
 import {CollectionDialog} from '../../shared/CollectionDialog'
-import {currentDisplayVersion, formatReleaseVersion} from '../../shared/version'
+import {currentDisplayVersion, formatDisplayVersion} from '../../shared/version'
 import './update-settings.css'
 
 export function UpdateSettings({large = false}: {readonly large?: boolean}) {
@@ -13,7 +13,7 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
   const confirming = useRef(false)
   const busy = phase !== 'idle' && phase !== 'ready'
   const ready = phase === 'ready'
-  const version = result && formatReleaseVersion(result.version, result.build)
+  const version = result && formatDisplayVersion(result.version, result.build)
   const message =
     phase === 'downloading'
       ? '正在下载更新…'
@@ -110,7 +110,7 @@ function UpdateConfirmation({release, onConfirm, onClose}: {readonly release: Up
       <div className="update-confirm-version">
         <span>{currentDisplayVersion}</span>
         <ArrowRight size={16} aria-label="更新到" />
-        <strong>{formatReleaseVersion(release.version, release.build)}</strong>
+        <strong>{formatDisplayVersion(release.version, release.build)}</strong>
         {release.size && <small>{(release.size / 1048576).toFixed(1)} MB</small>}
       </div>
       {release.updateNotes?.length ? (
@@ -153,7 +153,7 @@ function UpdateConfirmation({release, onConfirm, onClose}: {readonly release: Up
           ) : (
             <>
               <ExternalLink size={17} aria-hidden="true" />
-              前往官网
+              前往下载页
             </>
           )}
         </button>

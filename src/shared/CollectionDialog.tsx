@@ -1,9 +1,10 @@
+import {useModalFocus} from './useModalFocus'
+import {Dialog, Sheet, OverlayRoot} from './Frames'
 import {DialogScrollRegion} from './DialogScrollRegion'
-import {isTopOverlay, lockAppForPortal} from './overlayStack'
 import {useOverlayDismiss} from './useOverlayDismiss'
 import {useVerticalDismiss} from './useVerticalDismiss'
 import {createPortal} from 'react-dom'
-import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
+import {useCallback, useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {useCompactLayout} from './useCompactLayout'
 import {X} from './icons'
 
@@ -75,30 +76,11 @@ export function CollectionDialog({
   )
   const drag = useVerticalDismiss(panel, sheet && !closing, requestClose)
   useOverlayDismiss(layer, true, requestClose, true)
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    const unlock = lockAppForPortal()
-    const keyboard = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !isTopOverlay(layer.current)) return
-      const controls = Array.from(layer.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]'))
-      const index = controls.indexOf(document.activeElement as HTMLElement)
-      if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === controls.length - 1)) {
-        event.preventDefault()
-        controls[event.shiftKey ? controls.length - 1 : 0]?.focus()
-      }
-    }
-    document.addEventListener('keydown', keyboard, true)
-    const initialFocus = layer.current?.querySelector<HTMLElement>('[data-dialog-autofocus]')
-    const focusTarget = initialFocus ?? layer.current?.querySelector<HTMLElement>('header button,.collection-sheet-handle,input,button')
-    focusTarget?.focus({preventScroll: true})
-    return () => {
-      document.removeEventListener('keydown', keyboard, true)
-      unlock()
-      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll: true})
-    }
-  }, [])
+  useModalFocus(layer)
+  const Panel = sheet ? Sheet : Dialog
   return createPortal(
-    <div
+    <OverlayRoot
+      mode={sheet ? 'sheet' : 'dialog'}
       ref={layer}
       data-closing={closing || undefined}
       className={`dialog-backdrop collection-dialog-layer${sheet ? ' collection-dialog-sheet-layer' : ''}${stacked ? ' collection-dialog-stacked-layer' : ''}${scrollLayout ? ' dialog-scroll-layer' : ''}`}
@@ -107,7 +89,7 @@ export function CollectionDialog({
         if (e.target === e.currentTarget) requestClose()
       }}
     >
-      <section ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className + (sheet ? ' collection-dialog-mobile-sheet' : '') + (scrollLayout ? ' dialog-scroll-panel' : '')} role="dialog" aria-modal="true" aria-label={title}>
+      <Panel ref={panel} data-closing={closing || undefined} className={'collection-dialog ' + className + (sheet ? ' collection-dialog-mobile-sheet' : '') + (scrollLayout ? ' dialog-scroll-panel' : '')} role="dialog" aria-modal="true" aria-label={title}>
         {sheet && (
           <button type="button" className="collection-sheet-handle" aria-label={`收起${title}`} {...drag}>
             <span />
@@ -131,8 +113,8 @@ export function CollectionDialog({
         ) : (
           children
         )}
-      </section>
-    </div>,
+      </Panel>
+    </OverlayRoot>,
     document.body
   )
 }

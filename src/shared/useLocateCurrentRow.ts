@@ -2,7 +2,11 @@ import {useLayoutEffect, useRef, type RefObject} from 'react'
 
 function scrollToCurrentRow(host: HTMLElement | null, rowId: string, manual = false) {
   const row = host?.querySelector<HTMLElement>(`[data-current-row="${CSS.escape(rowId)}"]`)
-  const scroller = row?.closest<HTMLElement>('.queue-list, .mobile-page-content, .stage-scroll, .collection-dialog, .large-dialog, .large-main')
+  if (!row && host?.dispatchEvent && host.ownerDocument?.defaultView) {
+    const jump = new host.ownerDocument.defaultView.CustomEvent('locate-row', {cancelable: true, detail: rowId})
+    return !host.dispatchEvent(jump)
+  }
+  const scroller = row?.closest<HTMLElement>('.queue-list, .mini-queue, .mobile-page-content, .stage-scroll, .collection-dialog, .large-dialog, .large-main')
   if (!row || !scroller?.clientHeight || !row.getClientRects().length) return false
   const viewport = scroller.getBoundingClientRect()
   const bounds = row.getBoundingClientRect()

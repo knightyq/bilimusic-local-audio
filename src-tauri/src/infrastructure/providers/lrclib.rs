@@ -16,6 +16,7 @@ pub enum LyricsProviderError {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct LyricCandidate {
     #[serde(default = "default_provider")]

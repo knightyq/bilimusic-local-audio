@@ -8,15 +8,16 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {apkDownloadPath, serveApk} from '../apk-downloads.mjs'
 import {resolveDownload} from '../releases.mjs'
+import {fixture} from './download-fixture.mjs'
 
-test('the Gitee phone and car APK buttons use first-party links', () => {
+test('phone and car APK buttons download directly from CNB and GitHub', () => {
   for (const platform of ['android', 'android-large', 'android-large-armv7']) {
     const request = {platform, consent: true, policyVersion: 'current'}
-    const gitee = resolveDownload({...request, source: 'gitee'}, 'current')
-    const github = resolveDownload({...request, source: 'github'}, 'current')
-    assert.equal(gitee.url, `/downloads/apk/${gitee.file}`)
+    const cnb = resolveDownload({...request, source: 'cnb'}, 'current', fixture)
+    const github = resolveDownload({...request, source: 'github'}, 'current', fixture)
+    assert.ok(cnb.url.startsWith('https://cnb.cool/'))
     assert.ok(github.url.startsWith('https://github.com/'))
-    assert.equal(gitee.sha256, github.sha256)
+    assert.equal(cnb.sha256, github.sha256)
   }
 })
 

@@ -2,11 +2,17 @@
 import {readFile} from 'node:fs/promises'
 import {isDeepStrictEqual} from 'node:util'
 
-const expected = JSON.parse(await readFile(new URL('../website/releases.json', import.meta.url), 'utf8'))
+const prefix = await readFile(new URL('../website/current/releases.json', import.meta.url)).then(
+  () => 'current/',
+  err => {
+    if (err.code === 'ENOENT') return ''
+    throw err
+  }
+)
+const expected = JSON.parse(await readFile(new URL('../website/' + prefix + 'releases.json', import.meta.url), 'utf8'))
 const sources = [
-  ['官网', 'https://bilimusic.cn/api/v1/releases'],
-  ['Gitee', 'https://gitee.com/yoaker/BiliMusic-Desktop/raw/main/website/releases.json'],
-  ['GitHub', 'https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/releases.json']
+  ['官网', 'https://bilimusic.cn/api/releases'],
+  ['GitHub', 'https://raw.githubusercontent.com/licpp/BiliMusic-Desktop/main/website/' + prefix + 'releases.json']
 ]
 async function readSource(name, url) {
   for (let attempt = 0; attempt < 3; attempt++) {

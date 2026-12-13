@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件可以用流式上传写入超过单次 1 MiB 的 Blob 对象。",
+  "detail": "SDK 新增 sdk.blob.createUpload/write/finish（@bilimusic/plugin-sdk 1.3.0）。宿主按写入 offset 顺序接收，finish 逐块 SHA-256 落盘并一次性提交元数据；未完成上传 24 h 后清理，引用归零的 chunk 保留 24 h 宽限后再由每小时任务回收。新增 not_found 用于未知 uploadId。 关联 #154。"
+}

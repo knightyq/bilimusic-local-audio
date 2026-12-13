@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {buildProject} from '../packages/plugin-tools/project.mjs'
-import {readPluginArchive} from '../packages/plugin-tools/archive.mjs'
+import {buildProject} from '../packages/plugin-tools/dist/project.mjs'
+import {readPluginArchive} from '../packages/plugin-tools/dist/archive.js'
 import {coverThumbnailUrl, identity, mergeBindings, parseSongs, recommendationDay, recommendationDays} from '../plugins/desktop/bilimusic.daily/code/daily.mjs'
 
 const packaged = await buildProject('plugins/desktop/bilimusic.daily', {write: false})
@@ -31,7 +31,7 @@ test('previous manual binding wins when merging a new daily snapshot', () => {
   assert.deepEqual(mergeBindings([expected], {'123': {bvid: 'BV1example01', cid: 123, matchMode: 'manual'}}), [{...expected, bvid: 'BV1example01', cid: 123, matchMode: 'manual'}])
 })
 
-function setup({legacy = null, upstream = {recommend: [row]}, catalog, player, library, referenceArtwork, capabilities = {}, accounts = [{provider: 'netease', ref: 'local-connection', state: 'connected', label: 'Fixture'}], preferred} = {}) {
+function setup({protocols, legacy = null, upstream = {recommend: [row]}, catalog, player, library, referenceArtwork, capabilities = {}, accounts = [{provider: 'netease', ref: 'local-connection', state: 'connected', label: 'Fixture'}], preferred} = {}) {
   const storage = new Map()
   const stores = new Map([[accounts[0].ref, storage]])
   const storageFor = input => {
@@ -41,7 +41,7 @@ function setup({legacy = null, upstream = {recommend: [row]}, catalog, player, l
   }
   let version = 0
   const requests = []
-  let handlers
+  let handlers, open, browse, standard, opened
   const sdk = {
     accounts: {
       list: async () => accounts,
@@ -53,16 +53,30 @@ function setup({legacy = null, upstream = {recommend: [row]}, catalog, player, l
         return {status: 200, data: route === 'netease.legacy-daily' ? data : upstream}
       }
     },
-    commands: {bind() {}},
+    extensions: {
+      provide(_, handler) {
+        browse = handler
+      }
+    },
+    commands: {
+      bind(_, handler) {
+        open = handler
+      }
+    },
     views: {
       on() {},
       post() {},
       referenceArtwork,
+      async open(id, state) {
+        opened = {id, state}
+        return 'page'
+      },
       handle(_id, value) {
-        handlers = value
+        if (_id === 'recommendations') standard = value
+        else handlers = value
       }
     },
-    host: {getInfo: async () => ({capabilities})},
+    host: {getInfo: async () => ({capabilities, protocols})},
     catalog,
     player,
     library,
@@ -82,7 +96,7 @@ function setup({legacy = null, upstream = {recommend: [row]}, catalog, player, l
     }
   }
   activate(sdk)
-  return {handlers, requests, storage, stores}
+  return {handlers, requests, storage, stores, open, browse, standard, page: () => opened}
 }
 
 test('album cover references normalize the CDN URL and can be requested after permission is granted', async () => {
@@ -613,4 +627,31 @@ test('daily recommendation builds from the author project at the same identity',
   assert.equal(first.manifest.id, 'bilimusic.daily')
   assert.equal(first.manifest.format, 'bmplugin/1')
   assert.equal(first.sha256, second.sha256)
+})
+
+test('daily provider keeps manual parts, unmatched rows and permissions independent of the webview', async () => {
+  const played = []
+  const protocols = {'standard-ui': 1, 'player.queue-entries': 1}
+  const songs = [
+    {...expected, bvid: 'BV1example01', cid: 123, matchMode: 'manual'},
+    {...expected, id: '456', title: '同一首歌', cover: 'https://p1.music.126.net/a/b.jpg'}
+  ]
+  const {open, browse, handlers, page} = setup({protocols, legacy: {day: recommendationDay(), songs}, player: {playList: async value => played.push(value)}})
+  await open()
+  const {id, state} = page()
+  assert.equal(id, 'recommendations')
+  const list = await browse({input: {directory: state.directory, limit: 1}})
+  assert.equal(list.total, 2)
+  assert.equal(list.items[0].playback.source.partId, '123')
+  const tail = await browse({input: {directory: state.directory, cursor: list.next, limit: 1}})
+  assert.equal(tail.items[0].playback.kind, 'match')
+  assert.deepEqual(tail.items[0].artworkUrls, ['https://p1.music.126.net/a/b.jpg?param=160y160'])
+  await handlers.load({connection: 'local-connection'}, 'webview')
+  assert.equal(await handlers.play({id: '456'}, 'webview'), 2)
+  assert.equal(played[0].sourceEntryId, '456')
+  assert.deepEqual((await browse({input: {directory: played[0].snapshot}})).items, [...list.items, ...tail.items])
+  assert.throws(() => browse({input: {directory: 'not-mine'}}), {code: 'stale_context'})
+  const legacy = setup()
+  await legacy.open()
+  assert.equal(legacy.page().id, 'daily')
 })

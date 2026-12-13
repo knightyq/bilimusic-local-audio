@@ -1,4 +1,5 @@
 .extension-explore-card .explore-card-mark { overflow: hidden; white-space: nowrap; }
+.extension-explore-card .explore-card-mark .artwork { width:100%;height:100%;color:inherit;background:transparent; }
 .extension-explore-card .explore-card-mark img { width: 100%; height: 100%; object-fit: cover; }
 .explore-hot-sources.extension-ranking-tabs {
   flex-wrap: nowrap;
@@ -71,3 +72,11 @@
 .plugin-permission-consent .dialog-scroll-footer > .collection-primary,.plugin-install-plan .dialog-scroll-footer > .collection-primary { background: var(--cyan); color: var(--base); }
 .plugin-permission-consent .dialog-scroll-footer > .collection-primary:not(:disabled):hover,.plugin-install-plan .dialog-scroll-footer > .collection-primary:not(:disabled):hover { box-shadow: inset 0 0 0 2px var(--cyan); background: var(--panel-raised); color: var(--cyan); }
 .plugin-permission-consent .dialog-scroll-footer > .collection-flat-button,.plugin-install-plan .dialog-scroll-footer > .collection-flat-button { background:var(--panel-raised);color:var(--ink); }
+
+.extension-command-list > button > svg,
+.explore-hot-board > h2 > svg,
+.embedded-extension-heading > svg {
+  vertical-align:middle;
+  margin-right:var(--space-sm);
+  flex:none;
+}

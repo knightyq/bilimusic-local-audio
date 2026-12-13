@@ -33,6 +33,21 @@ fn observe(handler: tauri::ipc::Channel<Value>) {
 
 struct Native<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
+pub async fn download_directory<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<std::path::PathBuf, String> {
+    let path: String = app.state::<Native<R>>()
+        .0
+        .run_mobile_plugin_async("download_directory", serde_json::json!({}))
+        .await
+        .map_err(|_| "无法访问系统下载目录，请在下载列表重新导出".to_string())?;
+    let directory = std::path::PathBuf::from(path);
+    if !directory.is_absolute() || !directory.is_dir() {
+        return Err("系统下载目录不可用".to_string());
+    }
+    Ok(directory)
+}
+
 pub async fn diagnostic_environment<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Option<Value> {

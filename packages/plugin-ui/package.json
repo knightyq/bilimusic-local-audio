@@ -1,0 +1,48 @@
+{
+  "name": "@bilimusic/plugin-ui",
+  "version": "1.2.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "BiliMusic standard view bindings for QuickJS",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./preact": {
+      "types": "./preact.d.mts",
+      "default": "./preact.mjs"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/licpp/BiliMusic-Desktop.git",
+    "directory": "packages/plugin-ui"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "*.mjs",
+    "*.d.mts"
+  ],
+  "dependencies": {
+    "@remote-dom/polyfill": "1.7.0"
+  },
+  "peerDependencies": {
+    "preact": "^11.0.0"
+  },
+  "peerDependenciesMeta": {
+    "preact": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "preact": "11.3.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  }
+}

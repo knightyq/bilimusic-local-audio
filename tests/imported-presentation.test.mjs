@@ -181,3 +181,18 @@ test('replacing with a video already in the queue retains the entry slot without
   )
   assert.equal(f.state.current, other)
 })
+
+test('native envelope preserves duplicate media, unbound positions and manual selection identity', async () => {
+  reset()
+  const entries = ['one', 'two', 'three', 'four'].map((queueEntryId, i) => ({queueEntryId, sourceEntryId: queueEntryId, bindingVersion: 0, hidden: i === 3, ...(i === 2 ? {status: 'pending'} : {status: 'ready', track: raw()})}))
+  const occurrences = {queueId: 'active', revision: 3, current: 'two', entries, requested: ['three']}
+  const result = await a.nativeQueueEnvelope([], 'off', false, 0, {kind: 'recommendation', occurrences})
+  assert.deepEqual(result.entryOrder, ['one', 'two', 'three'])
+  assert.deepEqual(
+    result.tracks.map(row => row.id),
+    [id, id, 'three']
+  )
+  assert.equal(result.tracks[2].source.provider, 'queue')
+  assert.equal(result.currentQueueEntryId, 'two')
+  assert.deepEqual(result.playNextEntries, [{id: 'three', ticket: 3}])
+})

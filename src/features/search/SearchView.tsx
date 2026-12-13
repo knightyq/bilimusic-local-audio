@@ -273,6 +273,7 @@ function VideoResultsView({query, active = true, onCollectionOpen}: VideoResults
   const renderParts = (detail: BiliVideoParts) =>
     detail.parts.length ? (
       <VideoPartsList
+        stickyToolbar
         queueSource={{kind: 'video', title: detail.title}}
         tracks={detail.parts.map(part => toTrack(detail, part))}
         renderActions={track => {

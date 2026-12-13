@@ -14,6 +14,7 @@ pub enum CatalogError {
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogCandidate {
     pub track_id: String,

@@ -1,4 +1,4 @@
-import {validateReleaseUrl} from '../../packages/plugin-tools/release-asset.mjs'
+import {validateReleaseUrl} from '../../packages/plugin-tools/dist/release-asset.js'
 import applicationRoutes from '../../src/services/applicationServiceRoutes.json' with {type: 'json'}
 import {PLUGIN_PLATFORMS} from '../../packages/plugin-sdk/contract.mjs'
 import {INTRODUCED_IN, NAME_MAX_BYTES, SCOPE_MAX_BYTES} from '../../packages/plugin-sdk/permissions.mjs'

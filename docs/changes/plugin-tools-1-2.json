@@ -1,0 +1,9 @@
+{
+  "kind": "internal",
+  "pr": 138,
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件工具包提升到 1.2.0，源码与产物布局随 TypeScript 重写更新。",
+  "detail": "@bilimusic/plugin-tools 由 TypeScript 源码生成 dist 下的 CLI、模块与类型声明后，包版本从 1.1.1 提升到 1.2.0；包入口、bin 与导出语义不变，包根的 cli.mjs 不再存在。"
+}

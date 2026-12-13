@@ -1,0 +1,7 @@
+{
+  "kind": "fixed",
+  "platforms": ["all"],
+  "summary": "插件入口源码在构建、发布与安装阶段提前校验，错误带实际字节与上限。",
+  "pr": 137,
+  "detail": "共享 core 的归档校验新增 manifest.entry 的非空、UTF-8 与入口源码上限检查，主题类无 entry 的包不受影响；publishArtifact 在任何 GitHub 调用前校验本地归档字节，dry run 同样生效。宿主安装验包同时检查入口非空与长度，运行期错误信息补充实际字节和上限，错误码仍为 limit_exceeded。"
+}

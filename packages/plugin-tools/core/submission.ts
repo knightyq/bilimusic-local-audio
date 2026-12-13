@@ -18,6 +18,7 @@ export type CommandRunner = (args: string[], options?: CommandOptions) => Promis
 
 interface CliFailure extends Error {
   missing?: boolean
+  status?: number
 }
 
 interface Fork {
@@ -54,6 +55,8 @@ export async function gh(args: string[], {stdin}: CommandOptions = {}): Promise<
       if (error) {
         const failure = new Error(`GitHub CLI failed: ${stderr.trim() || error.code}`) as CliFailure
         failure.missing = /HTTP 404\b/u.test(stderr)
+        const status = /HTTP (\d{3})\b/u.exec(stderr)?.[1]
+        if (status) failure.status = Number(status)
         reject(failure)
       } else resolve(stdout.trim())
     })
@@ -185,11 +188,161 @@ export async function openSubmission(cli: CommandRunner, baseline: SubmissionBas
     expectedHeadOid: baseline.sha,
     fileChanges: {additions: Object.entries(files).map(([path, value]) => ({path, contents: submissionContents(value)}))}
   }
-  await api('graphql', ['--input', '-'], {
+  const mutation = await api<{data?: {createCommitOnBranch?: {commit?: {oid?: string}}}}>('graphql', ['--input', '-'], {
     query: 'mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }',
     variables: {input}
   })
-  return cli(['pr', 'create', '--repo', repo, '--head', target === baseline.upstream.full_name ? branch : `${user.login}:${branch}`, '--base', baseline.upstream.default_branch, '--title', title, '--body-file', '-'], {stdin: body})
+  const sameRepository = target === baseline.upstream.full_name
+  return createPullRequest(cli, {
+    repo,
+    target,
+    branch,
+    head: `${sameRepository ? baseline.upstream.owner.login : user.login}:${branch}`,
+    headArg: sameRepository ? branch : `${user.login}:${branch}`,
+    base: baseline.upstream.default_branch,
+    title,
+    body,
+    commit: mutation.data?.createCommitOnBranch?.commit?.oid
+  })
+}
+
+interface PullRequestSubmission {
+  repo: string
+  target: string
+  branch: string
+  head: string
+  headArg: string
+  base: string
+  title: string
+  body: string
+  commit?: string
+}
+
+interface SubmissionReconciliation {
+  existing?: string
+  cleanupError?: string
+  deleted?: boolean
+  checked: boolean
+}
+
+const isTransientSubmissionFailure = (error: CliFailure): boolean => (error.status ?? 0) >= 500 || /HTTP 5\d\d\b/u.test(error.message) || /GraphQL: Something went wrong/iu.test(error.message)
+
+async function findPullRequest(cli: CommandRunner, repo: string, head: string): Promise<string | undefined> {
+  const output = await cli(['api', `repos/${repo}/pulls?head=${encodeURIComponent(head)}&state=all`, '--jq', '.[0].html_url // empty'])
+  return output.trim() || undefined
+}
+
+async function createPullRequestWithRest(cli: CommandRunner, submission: PullRequestSubmission): Promise<string> {
+  const payload = {title: submission.title, body: submission.body, head: submission.head, base: submission.base}
+  try {
+    // The versioned API header returned HTTP 500 during the 2026-12-11 incident while the v3
+    // accept header returned 201. Revisit this after the GitHub API incident is long past.
+    const output = await cli(['api', `repos/${submission.repo}/pulls`, '--method', 'POST', '--input', '-', '-H', 'Accept: application/vnd.github.v3+json'], {stdin: JSON.stringify(payload)})
+    const result = JSON.parse(output) as {html_url?: unknown}
+    if (typeof result.html_url !== 'string') throw new Error('Pull request response did not include html_url')
+    return result.html_url
+  } catch (error) {
+    if (/already exists/iu.test((error as Error).message)) {
+      const existing = await findPullRequest(cli, submission.repo, submission.head).catch(() => undefined)
+      if (existing) return existing
+    }
+    throw error
+  }
+}
+
+async function deleteSubmissionBranch(cli: CommandRunner, submission: PullRequestSubmission): Promise<string | undefined> {
+  const ref = submission.branch.split('/').map(encodeURIComponent).join('/')
+  try {
+    await cli(['api', `repos/${submission.target}/git/refs/heads/${ref}`, '--method', 'DELETE'])
+    return undefined
+  } catch (error) {
+    return (error as Error).message
+  }
+}
+
+async function reconcileSubmission(cli: CommandRunner, submission: PullRequestSubmission, allowCleanup = true): Promise<SubmissionReconciliation> {
+  let existing: string | undefined
+  try {
+    existing = await findPullRequest(cli, submission.repo, submission.head)
+  } catch {
+    return {checked: false}
+  }
+  if (existing) return {existing, checked: true}
+  if (!allowCleanup) return {checked: true}
+  const cleanupError = await deleteSubmissionBranch(cli, submission)
+  return {checked: true, cleanupError, deleted: cleanupError === undefined}
+}
+
+function reconcileDetail(reconciled: SubmissionReconciliation): string | undefined {
+  if (!reconciled.checked) return 'Pull request lookup failed; branch left in place for manual recovery.'
+  if (reconciled.deleted) return 'Branch was removed; rerun the publish command.'
+  return (reconciled.cleanupError && `Branch cleanup failed: ${reconciled.cleanupError}`) || undefined
+}
+
+function submissionFailure(error: Error, submission: PullRequestSubmission, detail?: string, retryable = true): Error {
+  const lines = [error.message]
+  if (detail) lines.push(detail)
+  if (retryable) {
+    lines.push(`Branch: ${submission.target} ${submission.branch}`)
+    if (submission.commit) lines.push(`Commit: ${submission.commit}`)
+    lines.push(`Retry: gh api repos/${submission.repo}/pulls -f head=${submission.head} -f base=${submission.base} -f title=${JSON.stringify(submission.title)}`)
+  }
+  return new Error(lines.join('\n'))
+}
+
+async function createPullRequest(cli: CommandRunner, submission: PullRequestSubmission): Promise<string> {
+  try {
+    return await cli(['pr', 'create', '--repo', submission.repo, '--head', submission.headArg, '--base', submission.base, '--title', submission.title, '--body-file', '-'], {stdin: submission.body})
+  } catch (error) {
+    return recoverSubmission(cli, submission, error as CliFailure)
+  }
+}
+
+async function recoverSubmission(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
+  if (/already exists/iu.test(failure.message)) return recoverDuplicate(cli, submission, failure)
+  if (!isTransientSubmissionFailure(failure)) return reconcileOrFail(cli, submission, failure)
+  return retryWithRest(cli, submission, failure)
+}
+
+async function recoverDuplicate(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
+  let existing: string | undefined
+  try {
+    existing = await findPullRequest(cli, submission.repo, submission.head)
+  } catch {
+    throw submissionFailure(failure, submission, reconcileDetail({checked: false}))
+  }
+  if (!existing) throw submissionFailure(failure, submission)
+  return existing
+}
+
+async function reconcileOrFail(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
+  const reconciled = await reconcileSubmission(cli, submission)
+  if (reconciled.existing) return reconciled.existing
+  throw submissionFailure(failure, submission, reconcileDetail(reconciled), !reconciled.deleted)
+}
+
+async function retryWithRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure): Promise<string> {
+  let existing: string | undefined
+  try {
+    existing = await findPullRequest(cli, submission.repo, submission.head)
+  } catch {
+    throw submissionFailure(failure, submission, reconcileDetail({checked: false}))
+  }
+  if (existing) return existing
+  try {
+    return await createPullRequestWithRest(cli, submission)
+  } catch (restError) {
+    const message = (restError as Error).message
+    if (/already exists/iu.test(message)) throw submissionFailure(failure, submission, `A pull request for this branch already exists but could not be located; branch left in place.\n${message}`)
+    return failAfterRest(cli, submission, failure, restError as CliFailure)
+  }
+}
+
+async function failAfterRest(cli: CommandRunner, submission: PullRequestSubmission, failure: CliFailure, restError: CliFailure): Promise<string> {
+  const allowCleanup = !isTransientSubmissionFailure(restError)
+  const reconciled = await reconcileSubmission(cli, submission, allowCleanup)
+  if (reconciled.existing) return reconciled.existing
+  throw submissionFailure(failure, submission, [`REST fallback failed: ${restError.message}`, reconcileDetail(reconciled)].filter(Boolean).join('\n'), !reconciled.deleted)
 }
 
 // JSON files are pretty-printed; binary values (marketplace images) are sent as-is.

@@ -1,7 +1,7 @@
 //! One transactional entry point for fresh, account and guest databases.
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-const VERSION: i64 = 20;
+const VERSION: i64 = 21;
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -197,6 +197,13 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     } else if version < 20 {
         c.execute_batch("PRAGMA user_version=20;")?;
     }
+    if newest < 21 {
+        c.execute_batch(include_str!("../../migrations/0021_chapter_songs.sql"))?;
+        c.execute_batch("INSERT OR IGNORE INTO schema_migrations(version) VALUES(21);")?;
+    }
+    if version < 21 {
+        c.execute_batch("PRAGMA user_version=21;")?;
+    }
     tx.commit()
 }
 
@@ -205,13 +212,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn v20_upgrade_keeps_saved_chapters_and_reopens_song_bindings() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        c.execute_batch(
+            "DROP TABLE chapter_songs;
+             DELETE FROM schema_migrations WHERE version=21;
+             PRAGMA user_version=20;
+             INSERT INTO saved_chapters VALUES('BV1GJ411x7h7',1,'original');",
+        )
+        .unwrap();
+        migrate(&c).unwrap();
+        c.execute_batch("INSERT INTO chapter_songs VALUES('BV1GJ411x7h7',1,'binding');")
+            .unwrap();
+        migrate(&c).unwrap();
+        let rows: (String, String) = c.query_row(
+            "SELECT a.register_json,b.register_json FROM saved_chapters a JOIN chapter_songs b USING(bvid,cid)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        ).unwrap();
+        assert_eq!(rows, ("original".into(), "binding".into()));
+        assert_eq!(
+            c.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            VERSION
+        );
+    }
+
+    #[test]
     fn lyric_bias_source_upgrade_backfills_only_nonzero_offsets() {
         let c = Connection::open_in_memory().unwrap();
         migrate(&c).unwrap();
         c.execute_batch(
             "ALTER TABLE lyrics DROP COLUMN bias_source;
              ALTER TABLE sync_lyric_archive DROP COLUMN bias_source;
-             DELETE FROM schema_migrations WHERE version=20;
+             DELETE FROM schema_migrations WHERE version>=20;
              PRAGMA user_version=19;
              INSERT INTO source_items(id,provider,bvid,cid) VALUES('a','bilibili','BV1',1),('b','bilibili','BV1',2);
              INSERT INTO tracks(id,source_item_id,title) VALUES('a','a','A'),('b','b','B');

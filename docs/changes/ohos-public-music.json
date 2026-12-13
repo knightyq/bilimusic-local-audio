@@ -1,0 +1,6 @@
+{
+  "kind": "added",
+  "platforms": ["ohos"],
+  "summary": "鸿蒙下载的歌曲自动保存到文件管理的下载目录，已有歌曲也可单首或多选导出。",
+  "detail": "文件保存在 Download/app.bilimusic.harmony 下。保留应用内离线副本，重复导出相同内容时复用已有文件，同名不同内容时自动编号。"
+}

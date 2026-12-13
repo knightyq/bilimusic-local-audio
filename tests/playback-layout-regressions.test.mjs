@@ -165,15 +165,19 @@ test('QQ QRC one-millisecond boundary overlaps retain exact word timing through 
 })
 
 test('Enhanced LRC still falls back for larger overlaps, untimed words and invalid intervals', () => {
-  for (const rawText of [
-    '[00:21.762]<00:21.762>护<00:22.138><00:22.136>海<00:22.533>',
-    '[00:21.762]护<00:22.137>海<00:22.533>',
-    '[00:21.762]<00:21.761>护<00:22.138><00:22.137>海<00:22.533>',
-    '[00:21.762]<00:22.137>护<00:22.137><00:22.137>海<00:22.533>'
-  ]) {
+  for (const rawText of ['[00:21.762]<00:21.762>护<00:22.138><00:22.136>海<00:22.533>', '[00:21.762]护<00:22.137>海<00:22.533>', '[00:21.762]<00:21.761>护<00:22.138><00:22.137>海<00:22.533>', '[00:21.762]<00:22.137>护<00:22.137><00:22.137>海<00:22.533>']) {
     assert.deepEqual(parseLrc(rawText), [{timeMs: 21762, text: '护海'}])
   }
-  const persisted = [{timeMs: 21762, text: '护海', words: [{text: '护', startTimeMs: 21762, endTimeMs: 22138}, {text: '海', startTimeMs: 22136, endTimeMs: 22533}]}]
+  const persisted = [
+    {
+      timeMs: 21762,
+      text: '护海',
+      words: [
+        {text: '护', startTimeMs: 21762, endTimeMs: 22138},
+        {text: '海', startTimeMs: 22136, endTimeMs: 22533}
+      ]
+    }
+  ]
   assert.equal(storedLyricLines({rawText: '[00:21.762]护海', parsedJson: JSON.stringify(persisted)})[0].words, undefined)
 })
 test('built-in comment emotes remain available when the API uses purchase flags; custom packs still honor locks', () => {
@@ -214,4 +218,44 @@ test('LRC timestamp scanning preserves fraction forms, rejects malformed tokens 
   assert.equal(long.length, 1)
   assert.equal(long[0].timeMs, 1000)
   assert.equal(long[0].text.length, 100001)
+})
+const {availableViewport, avoidOcclusion} = await moduleAt('src/shared/viewportGeometry.ts')
+test('visible, safe and host bounds are intersected, including resized and panned keyboards', () => {
+  const layout = {left: 0, top: 0, width: 393, height: 852}
+  const safe = {top: 59, right: 0, bottom: 34, left: 0}
+  assert.deepEqual(availableViewport(layout, layout, safe), {left: 0, top: 59, width: 393, height: 759})
+  const resized = {...layout, height: 468}
+  assert.deepEqual(availableViewport(layout, resized, safe), {left: 0, top: 59, width: 393, height: 409})
+  const panned = {...resized, top: 80}
+  assert.deepEqual(availableViewport(layout, panned, safe), panned)
+  const host = {left: 20, top: 94, width: 340, height: 540}
+  assert.deepEqual(availableViewport(layout, resized, safe, host), {...host, height: 374})
+  assert.deepEqual(availableViewport(layout, layout, safe, host), host)
+})
+test('floating keyboard excludes a covered rectangle without shrinking unaffected viewports', () => {
+  const frame = {left: 0, top: 59, width: 393, height: 759}
+  const ime = {left: 22, top: 550, width: 340, height: 200}
+  assert.deepEqual(avoidOcclusion(frame, ime), {...frame, height: 491})
+  assert.deepEqual(avoidOcclusion(frame, {...ime, left: 400}), frame)
+})
+test('focus follows a remounted row within the same list, falling back to the list if removed', async () => {
+  const {focusReturn} = await moduleAt('src/shared/overlayFocus.ts')
+  const {JSDOM} = await import('jsdom')
+  const dom = new JSDOM('<main data-focus-list><button data-row-id="song">详情</button></main><button data-row-id="song">另一个列表</button>')
+  try {
+    const {document} = dom.window
+    const list = document.querySelector('main')
+    const first = list.firstElementChild
+    first.focus()
+    const restore = focusReturn(first)
+    const second = first.cloneNode(true)
+    first.replaceWith(second)
+    restore()
+    assert.equal(document.activeElement, second)
+    second.remove()
+    restore()
+    assert.equal(document.activeElement, list)
+  } finally {
+    dom.window.close()
+  }
 })

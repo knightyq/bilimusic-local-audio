@@ -2,10 +2,11 @@ use crate::{
     infrastructure::{
         database::{Database, account_session},
         diagnostics::Step,
-        plugins::{ExecutablePlugin, Grant, PluginRegistry, providers},
+        plugins::{ExecutablePlugin, Grant, PluginRegistry, blob::BlobIdentity, providers},
     },
     plugin_runtime::{
-        HostCallback, PluginCall, PluginFailure, PluginRuntime, RuntimeObserver, RuntimePhase,
+        HostCallback, PageStage, PluginCall, PluginFailure, PluginRuntime, RuntimeObserver,
+        RuntimePhase,
     },
 };
 use serde::Serialize;
@@ -59,6 +60,32 @@ impl FrontendBridge {
     ) -> Reply {
         if *call.cancelled.borrow() || !owner.is_current(app).await? {
             return Err(cancelled());
+        }
+        if (call.invocation == "extension" && call.context["context"]["queueResolution"] == true)
+            || (call.invocation == "activate" && call.context["queueResolution"] == true)
+        {
+            if call.invocation == "extension"
+                && call.context["contract"] == "bilimusic.content.browse"
+                && call.method == "http.request"
+            {
+                let scope = owner
+                    .grants
+                    .iter()
+                    .find(|grant| grant.name == "http.request")
+                    .and_then(|grant| grant.scope.as_ref())
+                    .ok_or_else(|| PluginFailure::new("permission_denied", "插件未获得联网授权"))?;
+                let input = call.args.first().ok_or_else(internal)?;
+                let result = tokio::select! {
+                    biased;
+                    _=call.cancelled.changed()=>return Err(cancelled()),
+                    result=super::plugin_io::queue_http(input,scope)=>result
+                };
+                if *call.cancelled.borrow() || !owner.is_current(app).await? {
+                    return Err(cancelled());
+                }
+                return result;
+            }
+            return super::plugin_storage::queue_read(app, owner, call).await;
         }
         if call.method == "statistics.query" {
             if !owner
@@ -202,9 +229,13 @@ impl FrontendBridge {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestView {
     manifest: Value,
+    digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon_documents: Option<Value>,
     grants: Vec<Grant>,
 }
 
@@ -216,6 +247,7 @@ pub(super) struct Owner {
     account: String,
     manifest: Value,
     grants: Vec<Grant>,
+    blob_identity: Option<BlobIdentity>,
     pub(super) active: AtomicBool,
     authority_expires_at: AtomicU64,
     authority_epoch: u64,
@@ -224,6 +256,7 @@ pub(super) struct Owner {
 pub(super) struct Instance {
     pub(super) owner: Arc<Owner>,
     pub(super) runtime: PluginRuntime,
+    pub(super) opened_pages: Mutex<std::collections::HashSet<String>>,
 }
 
 #[derive(Default)]
@@ -458,6 +491,7 @@ impl PluginHost {
         let owner = &instance.owner;
         owner.active.store(false, Ordering::Release);
         self.pages.close_instance(&owner.instance);
+        app.state::<PluginRegistry>().clear_verified_packages();
         self.bridge.cancel(&owner.instance);
         instance.runtime.begin_deactivation(reason.as_str());
         let _ = app.emit_to("main", STOPPED_EVENT, &owner.instance);
@@ -466,6 +500,7 @@ impl PluginHost {
     }
 
     async fn stop_instances(&self, app: &AppHandle, reason: StopReason) {
+        app.state::<PluginRegistry>().clear_verified_packages();
         self.invalidate();
         let stops = self
             .instances
@@ -614,6 +649,7 @@ impl PluginHost {
         let manifest = serde_json::to_value(&plugin.manifest).map_err(|_| internal())?;
         let grants = plugin.grants.clone();
         let registry = app.state::<PluginRegistry>();
+        let blob_identity = registry.blob_identity(&id);
         let authority_epoch = registry.executable_epoch_stamp();
         let authority_expires_at = registry
             .executable_catalog_expires_at()
@@ -656,6 +692,7 @@ impl PluginHost {
             account: account.to_owned(),
             manifest,
             grants,
+            blob_identity,
             active: AtomicBool::new(true),
             authority_expires_at: AtomicU64::new(authority_expires_at),
             authority_epoch,
@@ -741,7 +778,11 @@ impl PluginHost {
         });
         match ready {
             Ok(runtime) => {
-                let instance = Arc::new(Instance { owner, runtime });
+                let instance = Arc::new(Instance {
+                    owner,
+                    runtime,
+                    opened_pages: Mutex::default(),
+                });
                 instances.insert(id.clone(), instance.clone());
                 let observed = instance.clone();
                 let app = app.clone();
@@ -804,8 +845,58 @@ impl Owner {
         );
     }
 
+    pub(super) fn report_package_check(&self, app: &AppHandle, operation: &str, elapsed: Duration) {
+        diagnostic_event(
+            app,
+            operation,
+            &self.id,
+            &self.version,
+            Step::PluginPackageCheck,
+            elapsed,
+            None,
+        );
+    }
+
+    pub(super) fn report_page_stage(
+        &self,
+        app: &AppHandle,
+        operation: &str,
+        stage: PageStage,
+        elapsed: Duration,
+    ) {
+        let step = match stage {
+            PageStage::Created => Step::PluginPageCreated,
+            PageStage::Loaded => Step::PluginPageLoaded,
+            PageStage::Painted => Step::PluginPagePainted,
+            PageStage::Visible => Step::PluginPageVisible,
+            PageStage::Reopened => Step::PluginPageReopened,
+            PageStage::Presented(_, _, true) => Step::PluginPageRestored,
+            PageStage::Presented(_, _, false) => Step::PluginPagePresented,
+        };
+        diagnostic_event(app, operation, &self.id, &self.version, step, elapsed, None);
+    }
+
+    pub(super) fn allows_service_read(&self, route: &str, provider: Option<&str>) -> bool {
+        let permits = |name: &str, field: &str, value: &str| {
+            self.grants
+                .iter()
+                .find(|grant| grant.name == name)
+                .and_then(|grant| grant.scope.as_ref())
+                .and_then(|scope| scope[field].as_array())
+                .is_some_and(|entries| entries.iter().any(|entry| entry.as_str() == Some(value)))
+        };
+        permits("accounts.request", "routes", route)
+            && provider.is_none_or(|id| permits("accounts.connect", "providers", id))
+    }
+
     pub(super) fn storage_identity(&self) -> (&str, &[Grant]) {
         (&self.digest, &self.grants)
+    }
+
+    /// Publisher identity captured when this instance started. Blob data
+    /// recorded under a different publisher is not mounted.
+    pub(super) fn blob_identity(&self) -> Option<&BlobIdentity> {
+        self.blob_identity.as_ref()
     }
 
     pub(super) fn account(&self) -> &str {
@@ -857,7 +948,36 @@ fn safe_mode_path(app: &AppHandle) -> Result<std::path::PathBuf, PluginFailure> 
         .join("plugin-safe-mode"))
 }
 
+pub(crate) fn purge_page_cache(app: &AppHandle) {
+    if let Some(registry) = app.try_state::<PluginRegistry>() {
+        registry.clear_verified_packages();
+    }
+    if let Some(host) = app.try_state::<PluginHost>() {
+        host.pages.purge_positions();
+    }
+}
+
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
+pub fn extension_page_acceleration(
+    window: WebviewWindow,
+    registry: State<'_, PluginRegistry>,
+    enabled: Option<bool>,
+    purge: Option<bool>,
+) -> Result<bool, PluginFailure> {
+    main_window(&window)?;
+
+    let active = registry
+        .page_acceleration(enabled)
+        .map_err(|_| internal())?;
+    if !active || purge == Some(true) {
+        purge_page_cache(window.app_handle());
+    }
+    Ok(active)
+}
+
+#[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn extension_safe_mode(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -867,6 +987,7 @@ pub fn extension_safe_mode(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_set_safe_mode(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -901,6 +1022,7 @@ pub(super) fn current_account(app: &AppHandle) -> Result<String, PluginFailure> 
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_active(
     window: WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -919,6 +1041,8 @@ pub async fn extension_active(
         .iter()
         .map(|plugin| {
             Ok(ManifestView {
+                digest: plugin.digest.clone(),
+                icon_documents: plugin.contribution_icons(),
                 manifest: serde_json::to_value(&plugin.manifest).map_err(|_| internal())?,
                 grants: plugin.grants.clone(),
             })
@@ -927,6 +1051,7 @@ pub async fn extension_active(
 }
 
 #[derive(Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeStatus {
     running: bool,
@@ -935,6 +1060,7 @@ pub struct RuntimeStatus {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_runtime_status(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -968,6 +1094,7 @@ pub async fn extension_runtime_status(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_retry_runtime(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -990,6 +1117,7 @@ pub async fn extension_retry_runtime(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_theme(
     window: WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -1008,6 +1136,7 @@ pub async fn extension_theme(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_icon_theme(
     window: WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -1041,6 +1170,7 @@ pub async fn extension_icon_theme(
 
 #[cfg(desktop)]
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_current_icon_theme(
     window: WebviewWindow,
     registry: State<'_, PluginRegistry>,
@@ -1067,6 +1197,7 @@ pub async fn extension_current_icon_theme(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn extension_task_scope(
     window: WebviewWindow,
     database: State<'_, Database>,
@@ -1096,11 +1227,12 @@ fn scheduled_command_allowed(commands: Option<&Value>, grants: &[Grant], command
         })
 }
 
-async fn call_provider(
-    window: &WebviewWindow,
+pub(super) async fn call_provider(
+    app: &AppHandle,
     host: &PluginHost,
     plugin: &ExecutablePlugin,
     caller_request: Option<&str>,
+    queue_resolution: bool,
     account: String,
     mut payload: Value,
 ) -> Reply {
@@ -1119,6 +1251,22 @@ async fn call_provider(
         .get("version")
         .and_then(Value::as_u64)
         .ok_or_else(invalid)?;
+    if !providers::host_route(
+        &contract,
+        version,
+        &payload,
+        caller_request.is_some(),
+        &plugin.digest,
+    ) {
+        return Err(PluginFailure::new(
+            "permission_denied",
+            "内容来源未授权或已变更",
+        ));
+    }
+    payload
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .remove("digest");
     let provider = &plugin.manifest.id;
     let caller = caller_request
         .map(|request| host.provider_caller(request, provider, &contract, &account))
@@ -1149,13 +1297,15 @@ async fn call_provider(
     // A provider invocation never carries a user gesture or the caller's permissions.
     payload["context"] = match &caller {
         Some(caller) => json!({"fromExtension": caller.id}),
+        None if queue_resolution => json!({"queueResolution":true}),
         None => json!({}),
     };
-    let app = window.app_handle();
+    let mut activation = json!({"reason":"provider"});
+    if queue_resolution {
+        activation["queueResolution"] = json!(true);
+    }
     let operation = async {
-        let instance = host
-            .start(app, plugin, account.clone(), json!({"reason":"provider"}))
-            .await?;
+        let instance = host.start(app, plugin, account.clone(), activation).await?;
         let result = instance.runtime.invoke("extension", payload).await?;
         if !instance.owner.is_current(app).await? {
             return Err(cancelled());
@@ -1192,7 +1342,86 @@ async fn call_provider(
     }
 }
 
+fn instance_event_allowed(event: &Value, grants: &[Grant]) -> bool {
+    match event.as_str() {
+        Some("settings.changed") => true,
+        Some("storage.changed") => grants.iter().any(|grant| grant.name == "storage.blob"),
+        _ => false,
+    }
+}
+
+#[test]
+fn netease_account_routes_require_both_provider_and_exact_operation_grants() {
+    let routes: Value = serde_json::from_str(include_str!(
+        "../../../src/services/applicationServiceRoutes.json"
+    ))
+    .unwrap();
+    let mut owner = Owner {
+        id: "example.reader".into(),
+        blob_identity: None,
+        version: "1.0.0".into(),
+        digest: String::new(),
+        instance: "run".into(),
+        account: "current".into(),
+        manifest: json!({}),
+        grants: vec![],
+        active: AtomicBool::new(true),
+        authority_expires_at: AtomicU64::new(u64::MAX),
+        authority_epoch: 1,
+    };
+    let mut checked = 0;
+    for (name, route) in routes.as_object().unwrap() {
+        if route["provider"] != "netease" || route["kind"] != "account" {
+            continue;
+        }
+        let grant = |key: &str, scope| Grant {
+            name: key.into(),
+            scope: Some(scope),
+        };
+        let connect = grant("accounts.connect", json!({"providers":["netease"]}));
+        let request = grant("accounts.request", json!({"routes":[name]}));
+        let denied = [
+            vec![],
+            vec![connect.clone()],
+            vec![request.clone()],
+            vec![
+                connect.clone(),
+                grant(
+                    "accounts.request",
+                    json!({"routes":["netease.legacy-daily"]}),
+                ),
+            ],
+            vec![
+                request.clone(),
+                grant("accounts.connect", json!({"providers":["bilibili"]})),
+            ],
+        ];
+        for grants in denied {
+            owner.grants = grants;
+            assert!(!owner.allows_service_read(name, Some("netease")), "{name}");
+        }
+        owner.grants = vec![connect, request];
+        assert!(owner.allows_service_read(name, Some("netease")), "{name}");
+        checked += 1;
+    }
+    assert!(checked >= 17);
+}
+
+#[cfg(test)]
+#[test]
+fn blob_instance_events_require_storage_grant() {
+    let grants = [Grant {
+        name: "storage.blob".into(),
+        scope: None,
+    }];
+    assert!(instance_event_allowed(&json!("settings.changed"), &[]));
+    assert!(!instance_event_allowed(&json!("storage.changed"), &[]));
+    assert!(instance_event_allowed(&json!("storage.changed"), &grants));
+    assert!(!instance_event_allowed(&json!("tasks.changed"), &grants));
+}
+
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_dispatch(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -1208,12 +1437,14 @@ pub async fn extension_dispatch(
         return Err(PluginFailure::new("invalid_argument", "插件触发类型无效"));
     }
     let account = current_account(window.app_handle())?;
-    if let Some(expected) = expected_instance {
+    // A usage snapshot belongs to a live subscriber. Never start a new plugin for it.
+    if expected_instance.is_some() || (kind == "event" && payload["event"] == "storage.changed") {
+        let expected = expected_instance.ok_or_else(cancelled)?;
         let instance = host.page_owner(&expected).await?;
         if instance.owner.id != plugin_id
             || instance.owner.account() != account
             || kind != "event"
-            || payload["event"] != "settings.changed"
+            || !instance_event_allowed(&payload["event"], &instance.owner.grants)
             || !instance.owner.is_current(window.app_handle()).await?
         {
             return Err(cancelled());
@@ -1230,16 +1461,28 @@ pub async fn extension_dispatch(
     if task_invocation && task_account.as_ref().and_then(Value::as_str) != Some(account.as_str()) {
         return Err(PluginFailure::new("stale_context", "插件任务账号已切换"));
     }
+    let checked = Instant::now();
     let plugin = registry
         .active_executable(&plugin_id)
         .await
         .ok_or_else(|| PluginFailure::new("not_found", "插件未启用或已不可用"))?;
+    let version = plugin.manifest.version.to_string();
+    diagnostic_event(
+        window.app_handle(),
+        &uuid::Uuid::new_v4().to_string(),
+        &plugin_id,
+        &version,
+        Step::PluginPackageCheck,
+        checked.elapsed(),
+        None,
+    );
     if kind == "extension" {
         return call_provider(
-            &window,
+            window.app_handle(),
             &host,
             &plugin,
             caller_request.as_deref(),
+            false,
             account,
             payload,
         )
@@ -1292,6 +1535,7 @@ pub async fn extension_dispatch(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn extension_complete(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -1316,6 +1560,7 @@ pub fn extension_complete(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn extension_focus_main(
     window: WebviewWindow,
     host: State<'_, PluginHost>,
@@ -1347,6 +1592,7 @@ pub fn extension_focus_main(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn extension_stop_all(
     window: WebviewWindow,
     host: State<'_, PluginHost>,

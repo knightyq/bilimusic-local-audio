@@ -1,18 +1,11 @@
+import {ResourceArtwork} from './ResourceArtwork'
+import type {ArtworkSource} from './artworkQueue'
 import {Music2} from './icons'
 import {useState, type ReactNode, type Ref, type SyntheticEvent} from 'react'
 import {artworkThumbnail} from './artworkThumbnail'
 
-export function Artwork({
-  src,
-  className = '',
-  fallback = <Music2 aria-hidden="true" />,
-  adaptAspect = false,
-  variant,
-  onAspectRatio,
-  imageOverlay,
-  elementRef,
-  onError
-}: {
+type ArtworkProps = {
+  readonly resource?: ArtworkSource
   readonly src?: string
   readonly className?: string
   readonly fallback?: ReactNode
@@ -22,7 +15,12 @@ export function Artwork({
   readonly imageOverlay?: ReactNode
   readonly elementRef?: Ref<HTMLSpanElement>
   readonly onError?: () => void
-}) {
+}
+export function Artwork(props: ArtworkProps) {
+  if (props.resource) return <ResourceArtwork source={props.resource} className={props.className} fallback={props.fallback ?? <Music2 aria-hidden="true" />} onError={props.onError} />
+  return <SourceArtwork {...props} />
+}
+function SourceArtwork({src, className = '', fallback = <Music2 aria-hidden="true" />, adaptAspect = false, variant, onAspectRatio, imageOverlay, elementRef, onError}: ArtworkProps) {
   const normalized = src?.replace(/^(?:http:)?\/\//, 'https://')
   const progressive = variant === 'progressive'
   const thumbnail = variant ? artworkThumbnail(normalized) : undefined

@@ -12,6 +12,7 @@
   const pending = new Map()
   const listeners = new Set()
   const serialize = JSON.stringify
+  const nextFrame = embedded && browser.requestAnimationFrame.bind(browser)
   const clock = Date.now
   let next = 0
   let trustedUntil = 0
@@ -106,7 +107,15 @@
     if (firstReveal) animateView('prepare')
   }
   if (document.documentElement) prepareView()
-  else document.addEventListener('DOMContentLoaded', prepareView, { once: true })
+  else {
+    // WKWebView's document-start script can run before the root exists.
+    const rootObserver = new MutationObserver(() => {
+      if (!document.documentElement) return
+      rootObserver.disconnect()
+      prepareView()
+    })
+    rootObserver.observe(document, { childList: true })
+  }
 
   for (const type of ['pointerdown', 'keydown', 'click']) {
     window.addEventListener(type, event => {
@@ -133,6 +142,13 @@
   }
 
   if (embedded) {
+    const reportPainted = () => {
+      try {
+        post(serialize({type: 'painted', token}))
+      } catch {}
+    }
+    // Two frames put the report after the first paint instead of before it.
+    browser.requestAnimationFrame(() => browser.requestAnimationFrame(reportPainted))
     const afterKeydown = browser.setTimeout.bind(browser)
     window.addEventListener('keydown', event => {
       if (retiring || !event.isTrusted || event.repeat || event.isComposing ||
@@ -219,8 +235,20 @@
 
   Object.defineProperties(browser, {
     __bilimusicPluginView: { value: Object.freeze({ request, subscribe }) },
-    __bilimusicPluginViewMotion: { value: (direction, received) => {
-      if (received === token) animateView(direction)
+    __bilimusicPluginViewMotion: { value: (direction, received, revision) => {
+      if (received !== token) return
+      if (embedded && direction === 'present') {
+        nextFrame(() => nextFrame(() => {
+          if (retiring) return
+          const message = payload(null)
+          message.type = 'presented'
+          message.token = token
+          message.revision = revision
+          post(serialize(message))
+        }))
+        return
+      }
+      animateView(direction)
     } },
     __bilimusicPluginViewReceive: {
       value: message => {

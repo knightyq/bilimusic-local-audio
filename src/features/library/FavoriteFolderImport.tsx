@@ -30,9 +30,12 @@ export function FavoriteFolderImport({
   const client = useQueryClient()
   const epoch = accountEpoch()
   const account = useQuery({queryKey: accountKeyAt(epoch, 'account'), queryFn: getAccountProfile, enabled: active})
+  const userId = account.data?.userId
   const folders = useQuery({
-    queryKey: accountKeyAt(epoch, 'bili-favorites', account.data?.userId),
+    queryKey: accountKeyAt(epoch, 'bili-favorites', userId),
     queryFn: getFavoriteFolders,
+    // Folders can be created on Bilibili while this tab is closed.
+    staleTime: 0,
     enabled: active && Boolean(account.data?.loggedIn)
   })
   const [mode, setMode] = useState<FavoriteFolderImportMode>('link')
@@ -52,10 +55,40 @@ export function FavoriteFolderImport({
     }
   }, [])
 
+  // Switching to a browser on Windows can blur the WebView without hiding it.
+  // Consume one return event even when both visibility and focus change.
+  useEffect(() => {
+    if (!active || busy || !account.data?.loggedIn) return
+    let away = document.hidden
+    let generation = 0
+    const leave = () => {
+      away = true
+      generation++
+    }
+    const resume = () => {
+      if (!away || document.hidden || saving.current || epoch !== accountEpoch()) return
+      away = false
+      const current = {queryKey: accountKeyAt(epoch, 'bili-favorites', userId), exact: true, type: 'active' as const}
+      // Refetch alone can reuse the very first read started before we left.
+      const returning = generation
+      void client.cancelQueries(current).then(() => (returning === generation && !saving.current && epoch === accountEpoch() ? client.refetchQueries(current) : undefined))
+    }
+    const visibility = () => (document.hidden ? leave() : resume())
+    window.addEventListener('blur', leave)
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      leave()
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [active, busy, account.data?.loggedIn, epoch, userId, client])
+
   const rows = folders.data || []
-  const allSelected = rows.length > 0 && rows.every(folder => selected.has(folder.id))
+  const chosen = rows.filter(folder => selected.has(folder.id))
+  const allSelected = rows.length > 0 && chosen.length === rows.length
   const run = async () => {
-    const chosen = rows.filter(folder => selected.has(folder.id))
     if (saving.current || !chosen.length || epoch !== accountEpoch()) return
     const stopped = () => !alive.current || epoch !== accountEpoch()
     saving.current = true
@@ -237,7 +270,7 @@ export function FavoriteFolderImport({
         )}
       </div>
       <footer className="import-footer">
-        <small>{selected.size ? `已选 ${selected.size} 个收藏夹` : '导入到歌单'}</small>
+        <small>{chosen.length ? `已选 ${chosen.length} 个收藏夹` : '导入到歌单'}</small>
         {busy && (
           <button type="button" className="import-secondary" onClick={onStop}>
             <Square size={14} />
@@ -250,7 +283,7 @@ export function FavoriteFolderImport({
             <ArrowRight size={16} />
           </button>
         )}
-        <button type="button" className="import-primary" disabled={busy || !account.data?.loggedIn || !selected.size} onClick={() => void run()}>
+        <button type="button" className="import-primary" disabled={busy || !account.data?.loggedIn || !chosen.length} onClick={() => void run()}>
           {busy ? <LoaderCircle size={17} className="spin" /> : mode === 'copy' ? <ListPlus size={17} /> : <Link2 size={17} />}
           {busy ? '正在处理…' : results.some(result => result.error) ? '重试所选' : mode === 'copy' ? '导入歌单' : '关联收藏夹'}
         </button>

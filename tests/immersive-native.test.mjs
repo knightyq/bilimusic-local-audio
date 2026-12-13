@@ -5,7 +5,8 @@ import {readFile} from 'node:fs/promises'
 // These platforms cannot be compiled on a Windows checkout. The contract is
 // kept by the native sources themselves so a renamed action or a dropped
 // restore path fails here before it reaches a device build.
-const swift = await readFile('native/ios-player/ios/Sources/PlayerPlugin.swift', 'utf8')
+const plugin = await readFile('native/ios-player/ios/Sources/PlayerPlugin.swift', 'utf8')
+const swift = await readFile('native/ios-player/ios/Sources/PlayerWindow.swift', 'utf8')
 const harmony = await readFile('native/ohos-player/ohos/PlayerPlugin.ets', 'utf8')
 const android = await readFile('native/android-player/android/src/main/java/PlayerPlugin.kt', 'utf8')
 
@@ -29,4 +30,17 @@ test('iOS restores the status bar and home indicator it captured for immersion',
   assert.match(swift, /let hidden = fullscreenState != nil \|\| \(immersive && !immersiveKeepsStatusBar\)/)
   assert.match(swift, /if !overridden\s*\{\s*chromeBase = nil\s*\}/)
   assert.match(swift, /if !enabled\s*\{\s*fullscreenState = nil\s*\}\s*applySystemBars\(controller\)/)
+})
+
+test('iOS window commands and keyboard events follow the attached WebView', () => {
+  assert.match(plugin, /playerWindow = PlayerWindow\(webview: webview\)/)
+  assert.match(plugin, /guard playerWindow\?\.handle\(args\) == true/)
+  assert.match(swift, /private weak var webview: WKWebView\?/)
+  assert.match(swift, /deinit\s*\{[\s\S]*?removeObserver\(token\)/)
+  assert.match(swift, /keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification/)
+  assert.match(swift, /frame\.maxY >= view\.bounds\.maxY - 1/)
+  assert.match(swift, /'--native-keyboard'/)
+  assert.match(swift, /'--native-layout-height'/)
+  assert.match(swift, /'bilimusic-keyboard'/)
+  assert.match(swift, /'memorypressure'/)
 })

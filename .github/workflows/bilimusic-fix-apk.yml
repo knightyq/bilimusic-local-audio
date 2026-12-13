@@ -6,7 +6,7 @@ on:
       build_number:
         description: Android build number (1–50)
         type: number
-        default: 5
+        default: 2
 
 permissions:
   contents: read
@@ -47,7 +47,7 @@ jobs:
       - run: >-
           node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
           tests/android-player.test.mjs tests/android-bridge.test.mjs tests/ios-bridge.test.mjs
-          tests/player.test.mjs tests/architecture-boundaries.test.mjs
+          tests/player.test.mjs tests/playback-effects.test.mjs tests/architecture-boundaries.test.mjs
       - run: npm run android:init
       - run: npm run android:build
       - name: Test native playback queue

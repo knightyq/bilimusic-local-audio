@@ -309,7 +309,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.equal(picker.queryByRole('button', {name: /关联收藏夹/}), null)
   fireEvent.click(mix)
   await picker.findByText('已收藏到混合歌单')
-  fireEvent.click(picker.getByRole('button', {name: '新建歌单'}))
+  fireEvent.click(picker.getByRole('button', {name: /^新建歌单/}))
   const name = picker.getByRole('textbox', {name: '歌单名称'})
   fireEvent.change(name, {target: {value: '  本地歌单  '}})
   fireEvent.click(picker.getByRole('button', {name: '创建并添加'}))

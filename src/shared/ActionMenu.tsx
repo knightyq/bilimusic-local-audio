@@ -1,4 +1,5 @@
-import {isTopOverlay, lockAppForPortal} from './overlayStack'
+import {placeMenu, useMenuTrigger} from './uiAdapter'
+import {useModalFocus} from './useModalFocus'
 import {useOverlayDismiss} from './useOverlayDismiss'
 import {usePanelPresence} from './usePanelPresence'
 import {usePanelReveal} from './usePanelReveal'
@@ -57,6 +58,18 @@ export function ActionMenu({
   const menu = useRef<HTMLDivElement>(null)
   const portal = useRef<HTMLDivElement>(null)
   const close = () => setPosition(null)
+  const activation = useMenuTrigger(
+    trigger,
+    () => {
+      if (position) {
+        close()
+        return
+      }
+      const rect = trigger.current?.getBoundingClientRect()
+      if (rect) setPosition({left: rect.right, top: rect.bottom + 6, anchorTop: rect.top})
+    },
+    Boolean(disabled)
+  )
   usePanelReveal(menu, open && isSheet)
   useOverlayDismiss(portal, open, close, true)
   const drag = useVerticalDismiss(menu, touch && open, close)
@@ -66,48 +79,22 @@ export function ActionMenu({
   useLayoutEffect(() => {
     const element = menu.current
     if (!element || !position || isSheet || floating) return
+    let release: (() => void) | undefined
     const place = () => {
-      if (matchTriggerWidth) element.style.minWidth = trigger.current ? `${trigger.current.getBoundingClientRect().width}px` : ''
-      const {width, height} = element.getBoundingClientRect()
-      const {style} = document.documentElement
-      const clearance = (side: 'top' | 'right' | 'bottom' | 'left') => {
-        const native = Number.parseFloat(style.getPropertyValue(`--native-safe-${side}`)) || 0
-        const tweak = Number.parseFloat(style.getPropertyValue(`--safe-tweak-${side}`)) || 0
-        return Math.max(8, native + tweak)
-      }
-      const maxTop = window.innerHeight - height - clearance('bottom')
-      const above = position.anchorTop === undefined ? position.top : position.anchorTop - height - 6
-      const top = position.top <= maxTop ? position.top : above
-      const left = position.anchorTop === undefined ? position.left : position.left - width
-      element.style.left = `${Math.max(clearance('left'), Math.min(window.innerWidth - width - clearance('right'), left))}px`
-      element.style.top = `${Math.max(clearance('top'), Math.min(maxTop, top))}px`
+      release?.()
+      release = placeMenu({trigger: trigger.current, panel: element, anchor: position, matchWidth: Boolean(matchTriggerWidth)})
     }
     place()
     const observer = new ResizeObserver(place)
     observer.observe(element)
-    return () => observer.disconnect()
-  }, [position, isSheet, floating, matchTriggerWidth])
-  useEffect(() => {
-    if ((!isSheet && !floating) || !position) return
-    const unlock = lockAppForPortal()
-    const trap = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !isTopOverlay(portal.current)) {
-        return
-      }
-      const buttons = [...menu.current!.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')]
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-      if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === buttons.length - 1)) {
-        event.preventDefault()
-        buttons[event.shiftKey ? buttons.length - 1 : 0]?.focus()
-      }
-    }
-    document.addEventListener('keydown', trap)
+    window.addEventListener('bilimusic-viewport', place)
     return () => {
-      document.removeEventListener('keydown', trap)
-      unlock()
-      if (!trigger.current?.closest('[inert]')) trigger.current?.focus({preventScroll: true})
+      release?.()
+      observer.disconnect()
+      window.removeEventListener('bilimusic-viewport', place)
     }
-  }, [isSheet, floating, !!position])
+  }, [position, isSheet, floating, matchTriggerWidth])
+  useModalFocus(portal, open && (isSheet || floating))
   useEffect(() => {
     if (!position) return
     const dismiss = (event: PointerEvent) => {
@@ -138,25 +125,7 @@ export function ActionMenu({
   }, [position, touch, isSheet, floating])
   return (
     <>
-      <button
-        ref={trigger}
-        type="button"
-        disabled={disabled}
-        className={`action-menu-trigger ${triggerClassName}`.trim()}
-        aria-label={label}
-        title={label}
-        aria-haspopup={overlayRole}
-        aria-expanded={Boolean(position)}
-        onClick={event => {
-          event.stopPropagation()
-          if (position) {
-            close()
-            return
-          }
-          const rect = trigger.current!.getBoundingClientRect()
-          setPosition({left: rect.right, top: rect.bottom + 6, anchorTop: rect.top})
-        }}
-      >
+      <button ref={trigger} type="button" {...activation} className={`action-menu-trigger ${triggerClassName}`.trim()} aria-label={label} title={label} aria-haspopup={overlayRole} aria-expanded={Boolean(position)}>
         {icon ?? <MoreHorizontal size={20} />}
       </button>
       {(open || (isSheet && sheetPresent)) &&

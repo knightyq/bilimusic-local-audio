@@ -7,7 +7,7 @@ export function fitArtwork(width: number, height: number, ratio: number, compact
 }
 
 // Reserve one media stage for both modes, but fit the cover's actual frame to its image.
-export function useArtworkFit(src: string | undefined, enabled: boolean, compact: boolean) {
+export function useArtworkFit(src: string | undefined, enabled: boolean, compact: boolean, square = false) {
   const stage = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({width: 0, height: 0})
   const [image, setImage] = useState({src, ratio: 1})
@@ -23,7 +23,7 @@ export function useArtworkFit(src: string | undefined, enabled: boolean, compact
     observer.observe(element)
     return () => observer.disconnect()
   }, [enabled, src])
-  const ratio = image.src === src ? image.ratio : 1
+  const ratio = !square && image.src === src ? image.ratio : 1
   const fit = enabled ? fitArtwork(size.width, size.height, ratio, compact) : undefined
   const onRatio = useCallback((ratio: number) => setImage({src, ratio}), [src])
   return {stage, onRatio, style: fit ? ({...fit, flexShrink: 0} as CSSProperties) : undefined}

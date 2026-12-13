@@ -81,6 +81,13 @@ test('hand-drawn SVGs are theme fallbacks, profile badges or the decorative audi
       assert.doesNotMatch(text, /\b(?:onClick|tabIndex|role)=/)
       continue
     }
+    if (path === 'src/features/settings/PlaybackEffectSettings.tsx') {
+      const previews = text.match(/<svg\b[^>]*>/g) || []
+      assert.equal(previews.length, 1)
+      assert.match(previews[0], /className="playback-effect-spectrum"[^>]+aria-hidden="true"/)
+      assert.doesNotMatch(previews[0], /\b(?:onClick|tabIndex|role)=/)
+      continue
+    }
     const hasSvg = /<svg\b/i.test(text)
     if (fallbacks.has(path)) assert.ok(hasSvg && text.includes('<AppIcon name=') && text.includes(fallbacks.get(path)), path)
     else assert.ok(!hasSvg, path)

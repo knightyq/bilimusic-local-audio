@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "all"
+  ],
+  "summary": "修正 PluginBlobSettings 类型导入的格式化。",
+  "detail": "合并 #164 后 oxfmt 将多行类型导入合并为单行；仅调整格式，不改变插件 Blob 设置页行为。"
+}

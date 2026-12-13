@@ -65,6 +65,15 @@ pub async fn put_webdav(
 }
 
 #[napi_derive_ohos::napi]
+pub fn bilimusic_ohos_memory_pressure() {
+    if let Ok(guard) = APP.lock()
+        && let Some(app) = guard.as_ref()
+    {
+        crate::interface::plugin_platform::purge_page_cache(app);
+    }
+}
+
+#[napi_derive_ohos::napi]
 pub fn bilimusic_ohos_state(payload: String) {
     tauri_plugin_ohos_player::publish_state(payload);
 }

@@ -13,7 +13,7 @@ type Ports = {
   sources: () => Choice[]
   ready?: () => boolean
   isDisabled?: (plugin: string) => boolean
-  changed: (theme?: {plugin: string; id: string}) => void
+  changed: (theme?: {plugin: string; id: string}, backdrop?: 'app' | 'nowPlaying') => void
 }
 const id = (choice: {plugin: string; version: string; theme: {id: string}}) => `${choice.plugin}:${choice.version}:${choice.theme.id}`
 
@@ -21,6 +21,9 @@ export function installExtensionAppearance({sources, ready = () => true, isDisab
   const root = document.documentElement
   const theme = createExtensionTheme(root, document)
   const forcedColors = window.matchMedia('(forced-colors: active)')
+  const reducedTransparency = window.matchMedia('(prefers-reduced-transparency: reduce)')
+  const moreContrast = window.matchMedia('(prefers-contrast: more)')
+  const filters = typeof CSS !== 'undefined' && (CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'))
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   let preference = ''
   try {
@@ -46,8 +49,9 @@ export function installExtensionAppearance({sources, ready = () => true, isDisab
 
   function apply(candidate: ThemeCandidate | undefined, force: boolean) {
     applied = candidate
-    if (theme.apply(candidate, forcedColors.matches) || force) {
-      changed(candidate && {plugin: candidate.plugin, id: candidate.theme.id})
+    const material = filters && root.dataset.layout !== 'large' && !reducedTransparency.matches && !moreContrast.matches && !forcedColors.matches
+    if (theme.apply(candidate, forcedColors.matches, material) || force) {
+      changed(candidate && {plugin: candidate.plugin, id: candidate.theme.id}, theme.backdropSource)
     }
   }
 
@@ -130,8 +134,10 @@ export function installExtensionAppearance({sources, ready = () => true, isDisab
 
   const observer = new MutationObserver(() => refresh())
   observer.observe(root, {attributes: true, attributeFilter: ['data-theme']})
-  const stopForcedColors = subscribeMediaQuery(forcedColors, () => refresh())
-  const stopReducedMotion = subscribeMediaQuery(reducedMotion, () => refresh())
+  const preferences = [forcedColors, reducedTransparency, moreContrast].map(query => subscribeMediaQuery(query, () => refresh()))
+  const metricsChanged = () => changed(applied && {plugin: applied.plugin, id: applied.theme.id}, theme.backdropSource)
+  const stopReducedMotion = subscribeMediaQuery(reducedMotion, metricsChanged)
+  window.addEventListener('bilimusic-text-scale', metricsChanged)
   const choose = (event: Event) => {
     const choice = (event as CustomEvent<ExtensionThemeSelection>).detail
     if (!choice) return
@@ -146,8 +152,9 @@ export function installExtensionAppearance({sources, ready = () => true, isDisab
       disposed = true
       request = undefined
       observer.disconnect()
-      stopForcedColors()
+      for (const stop of preferences) stop()
       stopReducedMotion()
+      window.removeEventListener('bilimusic-text-scale', metricsChanged)
       window.removeEventListener(THEME_SELECTION_EVENT, choose)
       theme.clear()
     }

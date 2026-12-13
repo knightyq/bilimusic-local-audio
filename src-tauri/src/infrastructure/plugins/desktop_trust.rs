@@ -257,6 +257,7 @@ impl PluginRegistry {
     fn store_desktop_trust(&self, state: &State) -> Result<(), PluginError> {
         let bytes = state.encode()?;
         write_atomic(&self.path.join(STATE), &bytes).map_err(|_| PluginError::Storage)?;
+        self.clear_verified_packages();
         self.desktop_authority.send_replace(());
         Ok(())
     }
@@ -415,6 +416,7 @@ impl PluginRegistry {
             {
                 self.desktop_epoch_changes
                     .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                self.clear_verified_packages();
                 self.desktop_authority.send_replace(());
                 if result.is_err() {
                     *fence = Some((state.active.epoch(), state.conflicted));

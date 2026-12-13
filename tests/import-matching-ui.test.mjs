@@ -26,12 +26,13 @@ const result = await build({
           playerStore: `export const updatePlaybackFavorites=()=>{};export const playbackIntent=()=>0;export const usePlayerStore=fn=>fn({current:null});usePlayerStore.getState=()=>({});`,
           playlistImport: `export const usePlaylistImport=fn=>fn({job:globalThis.importUiJob||null});export const pausePlaylistImport=()=>{};export const retryMissingImportedPlaylist=async()=>{};export const searchReplacementVideos=async()=>({items:[],page:1,pageSize:20,total:0});export const resolveReplacementVideo=async()=>[];`,
           importedEntries: `export const loadImportedEntries=async()=>({session:'test',entries:[]});export const replaceImportedEntry=async()=>({session:'test',entries:[]});export const removeUnmatchedImportedEntry=async()=>({session:'test',entries:[]});`,
-          useCompactLayout: `export const useCompactLayout=()=>false`,
+          useCompactLayout: `export const useCompactLayout=()=>Boolean(globalThis.importUiCompact)`,
           useLocateCurrentRow: `export const useLocateCurrentRow=()=>{}`,
           sourceTitles: `export const hydrateSourceTitles=async()=>{}`,
           librarySync: `export const hydrateVisibleTracks=async()=>{}`,
           TrackMenuButton: `import {createElement} from 'react';export const TrackMenuButton=p=>createElement('button',{'data-track-menu':p.track.id,'data-can-replace':Boolean(p.actions?.replaceVideo)},'更多操作')`,
           DownloadsView: `export const DownloadsView=()=>null`,
+          LocalAudioView: `export const LocalAudioView=()=>null`,
           Contributions: `export const ExtensionCommands=()=>null`,
           useTrackSelection: `import {createElement} from 'react';export const useTrackSelection=()=>({selecting:globalThis.importUiSelecting,exit(){},enter(){},selected:[],ids:new Set()});export const BatchTrackActions=()=>createElement('div',{className:'batch-actions'})`,
           ActionMenu: `import {createElement} from 'react';export const ActionMenu=({children})=>createElement('aside',null,children(()=>{}))`,
@@ -39,7 +40,7 @@ const result = await build({
           core: `export const isTauri=()=>false;export const invoke=async()=>null;export class Channel {}`
         }
         b.onResolve({filter: /@tauri-apps\/api\/core$/}, () => ({path: 'core', namespace: 'fixture'}))
-        b.onResolve({filter: /\/(playerStore|playlistImport|importedEntries|useCompactLayout|useLocateCurrentRow|sourceTitles|librarySync|TrackMenuButton|DownloadsView|Contributions|useTrackSelection|ActionMenu|platform)$/}, a => ({path: a.path.split('/').at(-1), namespace: 'fixture'}))
+        b.onResolve({filter: /\/(playerStore|playlistImport|importedEntries|useCompactLayout|useLocateCurrentRow|sourceTitles|librarySync|TrackMenuButton|DownloadsView|LocalAudioView|Contributions|useTrackSelection|ActionMenu|platform)$/}, a => ({path: a.path.split('/').at(-1), namespace: 'fixture'}))
         b.onLoad({filter: /.*/, namespace: 'fixture'}, a => ({contents: mocks[a.path], loader: 'js'}))
       }
     }
@@ -85,6 +86,15 @@ test('playlist browsing and multiple selection keep their actions in one toolbar
     assert.match(selection, /class="playlist-sticky-toolbar"><div class="track-selection-toolbar"><div class="track-selection-normal" inert="">.*<div class="batch-actions"/)
   } finally {
     delete globalThis.importUiSelecting
+  }
+})
+test('compact song lists expose multiple selection next to playback', t => {
+  globalThis.importUiCompact = true
+  t.after(() => delete globalThis.importUiCompact)
+  for (const props of [{playlist}, {playlist: {...playlist, id: 'system:favorites', isSystem: true}}, {}]) {
+    const html = render(LibraryView, props)
+    assert.match(html, /class="playlist-sticky-toolbar".*class="collection-actions".*播放全部.*<button[^>]*aria-label="多选"[^>]*data-focus="library-multiselect"/)
+    assert.doesNotMatch(html, /多选歌曲/)
   }
 })
 test('imported, copied, regular and favorite playlists expose the same track organizer and custom order', () => {

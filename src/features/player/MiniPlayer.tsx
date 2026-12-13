@@ -1,24 +1,23 @@
-import {accountQueryKey} from '../../services/queryKeys'
-import {useEffect, useMemo, useRef, useState} from 'react'
-import {useQuery, useQueryClient} from '@tanstack/react-query'
+import {usePlayingChapter} from '../chapters/playingChapter'
+import {EntryList} from './EntryList'
+import {useEffect, useRef, useState} from 'react'
 import {getCurrentWindow} from '@tauri-apps/api/window'
 import {Captions, Heart, ListMusic, Maximize2, Pause, Play, SkipBack, SkipForward, Volume2, X} from '../../shared/icons'
-import {getStoredLyrics, inDesktopShell} from '../../services/desktopApi'
-import type {StoredLyrics} from '../../domain/lyrics'
+import {inDesktopShell} from '../../services/desktopApi'
 import {setMiniPlayerPanel} from '../../services/immersiveWindow'
-import {parseLrc} from '../../domain/lrc'
 import {lyricAt} from '../../domain/lyricTimeline'
 import {Artwork} from '../../shared/Artwork'
 import {RangeControl} from '../../shared/RangeControl'
 import {useMarquee} from '../../shared/useMarquee'
 import {formatDuration, formatTrackDuration} from '../../shared/time'
-import {useBiliSubtitles} from '../lyrics/useBiliSubtitles'
+import {useBiliSubtitles, useStoredPlaybackLyrics} from '../lyrics/useBiliSubtitles'
 import {usePlayerStore} from './playerStore'
 import {useVolumeWheel} from './useVolumeWheel'
 
 type Props = {readonly busy: boolean; readonly onRestore: (lyrics?: boolean, queue?: boolean) => void; readonly onFavorite: () => void; readonly favoritePending: boolean; readonly onError: (cause: unknown) => void}
 export function MiniPlayer({busy, onRestore, onFavorite, favoritePending, onError}: Props) {
   const current = usePlayerStore(state => state.current)
+  const chapter = usePlayingChapter()
   const status = usePlayerStore(state => state.status)
   const volume = usePlayerStore(state => state.volume)
   const volumeWheel = useVolumeWheel()
@@ -87,7 +86,7 @@ export function MiniPlayer({busy, onRestore, onFavorite, favoritePending, onErro
         <Artwork src={current?.coverUrl} adaptAspect />
       </button>
       <div className="mini-player-info" data-tauri-drag-region>
-        <MarqueeText text={current?.title || 'BiliMusic'} title />
+        <MarqueeText text={chapter?.title || current?.title || 'BiliMusic'} title />
         <MiniLyric visible={lyricsVisible} />
       </div>
       <div className="mini-player-controls">
@@ -127,6 +126,20 @@ export function MiniPlayer({busy, onRestore, onFavorite, favoritePending, onErro
   )
 }
 function MiniQueue() {
+  const entries = usePlayerStore(state => state.occurrences)
+  if (entries)
+    return (
+      <div className="mini-queue" data-virtual-scroll="" aria-label="迷你播放队列">
+        <header>
+          <span>播放队列</span>
+          <small>{entries.entries.length} 首</small>
+        </header>
+        <EntryList queue={entries} compact />
+      </div>
+    )
+  return <TrackQueue />
+}
+function TrackQueue() {
   const queue = usePlayerStore(state => state.queue)
   const current = usePlayerStore(state => state.current)
   const panel = useRef<HTMLDivElement>(null)
@@ -154,22 +167,14 @@ function MiniLyric({visible}: {readonly visible: boolean}) {
   const track = usePlayerStore(state => state.current)
   const position = usePlayerStore(state => state.progressSeconds)
   const subtitles = useBiliSubtitles()
-  const client = useQueryClient()
-  const stored = useQuery({queryKey: accountQueryKey('mini-lyrics', track?.id), queryFn: () => getStoredLyrics(track!.id), enabled: visible && !!track && inDesktopShell, networkMode: 'always', staleTime: 60000})
-  useEffect(() => {
-    const update = (event: Event) => {
-      const value = (event as CustomEvent<StoredLyrics>).detail
-      if (value?.trackId === track?.id) client.setQueryData(accountQueryKey('mini-lyrics', track?.id), value)
-    }
-    window.addEventListener('bilimusic-lyrics-updated', update)
-    return () => window.removeEventListener('bilimusic-lyrics-updated', update)
-  }, [track?.id, client])
-  const matched = useMemo(() => (stored.data ? parseLrc(stored.data.rawText) : []), [stored.data])
+  const {saved, lyrics} = useStoredPlaybackLyrics(visible ? track?.id : undefined)
   const captions = subtitles.active ? subtitles.lines : undefined
-  const lines = captions ?? matched
-  const bias = captions ? 0 : (stored.data?.biasMs ?? 0)
+  const chapter = usePlayingChapter()
+  const lines = captions ?? chapter?.lines ?? lyrics
+  const bias = captions || chapter ? 0 : (saved.data?.biasMs ?? 0)
   const line = visible ? lines[lyricAt(lines, position * 1000 - bias)]?.text : undefined
-  return <MarqueeText text={line || (track ? track.artist || '歌手未知' : '选择歌曲，开始聆听')} />
+  const artist = chapter?.artist ?? track?.artist
+  return <MarqueeText text={line || artist || (track ? '歌手未知' : '选择歌曲，开始聆听')} />
 }
 function MarqueeText({text, title = false}: {readonly text: string; readonly title?: boolean}) {
   const element = useRef<HTMLDivElement>(null),

@@ -33,7 +33,7 @@ LATEST = SITE + ':latest'
 WORK_PREFIX = 'bilimusic-website-'
 LOCAL = 'http://127.0.0.1:3180'
 PUBLIC = 'https://bilimusic.cn'
-MANIFESTS = {'/api/v1/releases': 'releases.json', '/api/v1/updater': 'updater.json'}
+MANIFESTS = {'/api/releases': 'releases.json', '/api/updater': 'updater.json'}
 ENDPOINTS = ('/', '/plugins', *MANIFESTS, '/api/v1/plugin-stats', '/plugin-registry/index-v4.json')
 REQUIRED = {'Dockerfile', 'package.json', 'package-lock.json', 'server.mjs',
             'public/index.html', 'public/plugins.html'}
@@ -305,6 +305,9 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def validate_response(path, response, expected):
+    if path == '/api/updater' and response.status == 204:
+        require(expected is not None and expected[path].get('platforms') == {}, 'Unexpected empty updater')
+        return
     require(response.status == 200, 'Expected HTTP 200')
     if path in {'/', '/plugins'}:
         require(response.headers.get_content_type() == 'text/html' and b'BiliMusic' in response.read(65536),

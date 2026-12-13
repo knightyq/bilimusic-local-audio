@@ -1,7 +1,7 @@
 import {readFile, writeFile, mkdir, copyFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {buildProject} from '../../../packages/plugin-tools/project.mjs'
+import {buildProject} from '../../../packages/plugin-tools/dist/project.mjs'
 import {PLUGIN_PLATFORMS} from '../../../packages/plugin-sdk/contract.mjs'
 
 export const artworkId = 'native-qa.artwork'

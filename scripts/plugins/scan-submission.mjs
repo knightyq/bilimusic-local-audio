@@ -5,7 +5,7 @@ import {isDeepStrictEqual, parseArgs} from 'node:util'
 import {parse as parseJavaScript} from 'acorn'
 import {parse as parseHtml} from 'parse5'
 import {EVENTS, METHODS} from '../../packages/plugin-sdk/contract.mjs'
-import {downloadReleaseAsset} from '../../packages/plugin-tools/release-asset.mjs'
+import {downloadReleaseAsset} from '../../packages/plugin-tools/dist/release-asset.js'
 import {readSourceAuthors, verifyExecutableManifest} from './catalog.mjs'
 import {assetLimit, compareVersions, executablePackageLimit, getAssetPaths, packageLimit, validatePluginEntry, sourcePluginPublisher} from './schema.mjs'
 

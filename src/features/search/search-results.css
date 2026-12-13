@@ -57,8 +57,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .search-results .video-result-card .parts-list, .search-parts-dialog .parts-list { padding: 4px 6px 8px; }
+.search-parts-dialog { --playlist-toolbar-top:46px; }
 .collection-dialog.search-parts-dialog { width: min(640px, calc(100% - 24px)); }
-.search-parts-dialog > header { position: sticky; z-index: 1; top: 0; padding: 5px 0; background: var(--panel); }
+.search-parts-dialog > header { position: sticky; z-index: var(--layer-heading); top: calc(0px - var(--list-scroll-inset, 0px)); min-height: var(--playlist-toolbar-top); padding: 5px 0; background: var(--panel); }
 .search-parts-summary { display: flex; align-items: center; gap: 12px; padding: 0 4px 12px; }
 .search-parts-summary > .artwork { width: 72px; aspect-ratio: 16 / 9; flex: none; border-radius: 6px; }
 .search-parts-summary > strong {

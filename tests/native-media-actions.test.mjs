@@ -60,6 +60,8 @@ test('stamped commands from an older native session are ignored, and commands do
   assert.equal(h.events.length, 1)
   h.receive({id: 'a', revision: 2, sequence: 6, action: 'next'})
   assert.equal(h.events.at(-1).action, 'next')
+  h.receive({id: 'a', revision: 2, sequence: 6, action: 'next'})
+  assert.equal(h.events.length, 2)
   h.receive({id: 'a', revision: 2, sequence: 6, status: 'playing', position: 10.5})
   assert.equal(h.events.at(-1).position, 10.5)
   h.receive({id: 'a', revision: 2, sequence: 4, status: 'paused', position: 0})

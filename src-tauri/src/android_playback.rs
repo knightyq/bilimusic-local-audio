@@ -21,6 +21,9 @@ pub fn initialize(app: tauri::AppHandle) {
                 });
                 return Ok(());
             }
+            let transition = request.payload["kind"]
+                .is_null()
+                .then(crate::native_playback::begin_transition);
             tauri::async_runtime::spawn(async move {
                 if request.payload["kind"] == "notification-favorite" {
                     use crate::interface::commands::library_toggle_favorite;
@@ -56,7 +59,10 @@ pub fn initialize(app: tauri::AppHandle) {
                     }
                     return;
                 }
-                let result = crate::native_playback::resolve(&app, request.payload).await;
+                let Some(current) = transition else { return };
+                let result =
+                    crate::native_playback::resolve_with_guard(&app, request.payload, current)
+                        .await;
                 let result = crate::native_playback::resolution_response(result);
                 if let Err(error) =
                     tauri_plugin_android_player::resolved(&app, request.request, &result).await

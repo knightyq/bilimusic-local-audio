@@ -1,3 +1,4 @@
+import {usePlayingChapter} from '../features/chapters/playingChapter'
 import {ThemeControlIcon} from '../shared/ThemeControlIcon'
 import {ChapterSeekRange} from '../features/chapters/ChapterSeekRange'
 import {ChapterTrigger} from '../features/chapters/ChapterTrigger'
@@ -322,7 +323,7 @@ export function LargePlayer({
     </button>
   )
   if (!current) return <header className="large-player-header">{backButton}</header>
-  const title = current.displayTitle || current.title
+  const title = chapters.song?.title || current.displayTitle || current.title
   const queueButton = (
     <button aria-label="队列" onClick={onQueue}>
       <ThemeControlIcon slot="queue" vectorSlot="list-video">
@@ -367,7 +368,7 @@ export function LargePlayer({
         {lyricsOnly ? (
           <div className="large-player-heading">
             <h1 title={title}>{title}</h1>
-            <p>{trackSubtitle(current)}</p>
+            <p>{chapters.song?.artist ?? trackSubtitle(current)}</p>
           </div>
         ) : (
           <div className="large-toolbar large-player-actions">
@@ -457,7 +458,7 @@ export function LargePlayer({
                               <ArrowLeft />
                               退出全屏
                             </button>
-                            <strong>{current.title}</strong>
+                            <strong>{chapters.song?.title ?? current.title}</strong>
                             <button aria-pressed={danmaku.visible} aria-label={danmaku.visible ? '关闭弹幕' : '显示弹幕'} onClick={danmaku.toggle}>
                               <MessageSquareText />
                               弹幕
@@ -499,7 +500,7 @@ export function LargePlayer({
             </div>
             <div className="large-player-title">
               <h1 title={wideMedia ? title : undefined}>{title}</h1>
-              <p>{trackSubtitle(current)}</p>
+              <p>{chapters.song?.artist ?? trackSubtitle(current)}</p>
             </div>
             <LargeProgress chapters={chapters.items} />
             <LargeControls />
@@ -595,7 +596,13 @@ function LargeChapterDirectory({model}: {readonly model: PlaybackChapters}) {
     <section ref={panel} className="large-lyrics large-chapter-directory" aria-label="章节">
       <header>
         <h2>章节</h2>
-        <small>{model.origin === 'official' ? 'B 站章节' : '来自评论'}</small>
+        {model.switchSource ? (
+          <button type="button" data-focus="chapter-source" onClick={model.switchSource}>
+            {model.origin === 'official' ? '切换到自定义' : '切换到 B 站章节'}
+          </button>
+        ) : (
+          <small>{model.origin === 'official' ? 'B 站章节' : '自定义'}</small>
+        )}
         <button type="button" className="large-icon" aria-label="收起章节" onClick={model.close}>
           <X />
         </button>
@@ -670,14 +677,15 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
     window.addEventListener('bilimusic-lyrics-updated', update)
     return () => window.removeEventListener('bilimusic-lyrics-updated', update)
   }, [track.id, client, epoch])
+  const chapter = usePlayingChapter()
   const captions = useBiliSubtitles(),
-    bias = captions.lines ? 0 : stored.data?.biasMs || 0
+    bias = captions.lines || chapter ? 0 : stored.data?.biasMs || 0
   const matched = useMemo(() => (stored.data ? storedLyricLines(stored.data) : []), [stored.data])
   const timedMatch = useMemo(() => hasTimedLyrics(stored.data?.rawText), [stored.data?.rawText])
-  const lines = captions.lines ?? (enriched && enriched.stored === stored.data ? enriched.lines : matched)
-  const timed = Boolean(captions.lines) || timedMatch
+  const lines = captions.lines ?? chapter?.lines ?? (enriched && enriched.stored === stored.data ? enriched.lines : matched)
+  const timed = Boolean(captions.lines) || (chapter?.timed ?? timedMatch)
   const Line = timed ? 'button' : 'p'
-  const canAdjustBias = timedMatch && !captions.lines
+  const canAdjustBias = !chapter && timedMatch && !captions.lines
   const applyBiasConflict = (latest: StoredLyrics | null) => {
     if (client.getQueryData(key) !== stored.data) return
     client.setQueryData(key, latest)
@@ -805,10 +813,12 @@ function LargeLyrics({track, toolsHost, density, fullStage}: {readonly track: Tr
           <span aria-hidden="true">{supplementMode === 'romanization' ? '音' : supplementMode === 'translation' ? '译' : '原'}</span>
         </button>
       )}
-      <button aria-label="匹配歌词" onClick={() => setChooserOpen(true)}>
-        <Search />
-        <span>匹配歌词</span>
-      </button>
+      {!chapter && (
+        <button aria-label="匹配歌词" onClick={() => setChooserOpen(true)}>
+          <Search />
+          <span>匹配歌词</span>
+        </button>
+      )}
       {canAdjustBias && (
         <button
           aria-label="歌词偏移"

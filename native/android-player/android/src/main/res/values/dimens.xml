@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Home-screen widget metrics.
+
+    These are the approved 1:1 values: a host that draws AppWidgets at nominal size must use them.
+
+    vivo's "原子组件" host does not draw at nominal size. Measured on V2618A it renders third-party
+    widgets at ~0.82 (66dp cover drawn as 54.3dp, 32dp button row as 26.3dp, 5dp padding as 4.1dp),
+    so on that host the widget binds the *_vivo layout, whose dimensions are pre-multiplied by 1.22.
+    Both sets therefore look identical to the user.
+
+    A values-vivo/ folder would be the natural place for the second set, but aapt2 rejects it
+    ("invalid configuration 'vivo'"): the platform has no per-ODM resource qualifier. Hence the
+    parallel dimens names + parallel layouts, selected at bind time by WidgetHostScale.
+    Keep widget_music_2x2_vivo.xml / widget_music_2x4_vivo.xml structurally identical to the base
+    layouts; only the @dimen/@drawable references differ.
+-->
+<resources>
+    <dimen name="widget_pad">19dp</dimen>
+    <dimen name="widget_card_radius">22dp</dimen>
+    <!-- Design width of the card at scale 1: the host draws the widget at cell width, and
+         PlaybackWidget pushes scaleX/scaleY = hostWidth / this value onto #widget_card, so every
+         internal dp and sp keeps its proportion to the card instead of drifting with the cell. -->
+    <dimen name="widget_card_width_2x2">130.2dp</dimen>
+    <dimen name="widget_card_width_2x4">276.4dp</dimen>
+    <!-- Measure hint for vivo's host, which sizes the widget from the RemoteViews measure pass;
+         the card is match_parent there, so without it the measure falls back to the declared
+         minWidth and the widget only gets 3 of the 4 columns. vivo layout = design × 1.22. -->
+    <dimen name="widget_card_width_2x4_vivo">337.2dp</dimen>
+
+    <!-- 2×4 封面与 2×2 同尺寸，卡片变宽只多给文字和进度条空间，封面不再放大。 -->
+    <dimen name="widget_cover_size">63dp</dimen>
+    <dimen name="widget_cover_size_2x2">63dp</dimen>
+    <dimen name="widget_cover_inset_2x2">5dp</dimen>
+    <dimen name="widget_cover_inset_2x4">10dp</dimen>
+    <dimen name="widget_cover_radius">14dp</dimen>
+
+    <dimen name="widget_title_2x2">15sp</dimen>
+    <dimen name="widget_title_2x4">16sp</dimen>
+    <dimen name="widget_artist">12sp</dimen>
+    <dimen name="widget_title_margin_top">7dp</dimen>
+    <dimen name="widget_title_margin_start">1dp</dimen>
+    <dimen name="widget_title_margin_end">6dp</dimen>
+    <dimen name="widget_artist_margin_top">4dp</dimen>
+    <!-- 2x4 lyric line under the artist; PlaybackWidget hides it whenever the current line is empty,
+         so an instrumental or a lyricless track keeps the old two-line column. -->
+    <dimen name="widget_lyric_2x4">12sp</dimen>
+    <dimen name="widget_lyric_margin_top_2x4">2dp</dimen>
+    <dimen name="widget_cover_text_gap">12dp</dimen>
+
+    <dimen name="widget_button_height">32dp</dimen>
+    <!-- 2×4 两侧按键（播放顺序、收藏心）比中间三个小一号，高度单独给。 -->
+    <dimen name="widget_side_button_height_2x4">22dp</dimen>
+    <dimen name="widget_button_padding">1dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x2">5dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x4">3dp</dimen>
+    <!-- 2×4 控制栏上方的播放进度条。 -->
+    <dimen name="widget_progress_height">4dp</dimen>
+    <dimen name="widget_progress_radius">2dp</dimen>
+    <dimen name="widget_progress_margin_top">6dp</dimen>
+    <dimen name="widget_progress_margin_bottom">8dp</dimen>
+    <!-- 进度条两边的时间：字号、固定宽度（数字等宽才不会让条来回跳）、与条的间距。 -->
+    <dimen name="widget_progress_time">10sp</dimen>
+    <dimen name="widget_progress_time_width">30dp</dimen>
+    <dimen name="widget_progress_time_gap">6dp</dimen>
+
+    <!-- Per-element nudge: translationX/Y, so 位置 can be tuned without re-flowing the layout.
+         Positive x moves right, positive y moves down; the view keeps its slot in the flow. -->
+    <dimen name="widget_cover_2x2_shift_x">-9dp</dimen>
+    <dimen name="widget_cover_2x2_shift_y">-9dp</dimen>
+    <dimen name="widget_title_2x2_shift_x">0.7dp</dimen>
+    <dimen name="widget_title_2x2_shift_y">-2dp</dimen>
+    <dimen name="widget_row_2x2_shift_x">0dp</dimen>
+    <dimen name="widget_row_2x2_shift_y">7dp</dimen>
+    <!-- 2x2 heart: anchored to the card's top-end corner so the gap survives every host width. -->
+    <dimen name="widget_heart_margin_top_2x2">16dp</dimen>
+    <dimen name="widget_heart_margin_end_2x2">12dp</dimen>
+    <!-- 2×4 两侧的播放顺序键与收藏心一起贴底，再整体抬高一点，免得图标压到下边。 -->
+    <dimen name="widget_side_button_2x4_lift">-3dp</dimen>
+    <dimen name="widget_cover_2x4_shift_x">-10dp</dimen>
+    <dimen name="widget_cover_2x4_shift_y">-10dp</dimen>
+    <dimen name="widget_text_2x4_shift_x">-7dp</dimen>
+    <dimen name="widget_text_2x4_shift_y">-9dp</dimen>
+    <dimen name="widget_row_2x4_shift_x">1dp</dimen>
+    <dimen name="widget_row_2x4_shift_y">8dp</dimen>
+
+    <!-- vivo/OriginOS 原子组件 host: the 1:1 values above pre-multiplied by 1.22. -->
+    <dimen name="widget_pad_vivo">6dp</dimen>
+    <dimen name="widget_card_radius_vivo">27dp</dimen>
+
+    <dimen name="widget_cover_size_vivo">96dp</dimen>
+    <dimen name="widget_cover_size_2x2_vivo">74dp</dimen>
+    <dimen name="widget_cover_inset_2x2_vivo">6dp</dimen>
+    <dimen name="widget_cover_inset_2x4_vivo">12dp</dimen>
+    <dimen name="widget_cover_radius_vivo">17dp</dimen>
+
+    <dimen name="widget_title_2x2_vivo">18sp</dimen>
+    <dimen name="widget_title_2x4_vivo">20sp</dimen>
+    <dimen name="widget_artist_vivo">15sp</dimen>
+    <dimen name="widget_title_margin_top_vivo">9dp</dimen>
+    <dimen name="widget_title_margin_start_vivo">1dp</dimen>
+    <dimen name="widget_title_margin_end_vivo">7dp</dimen>
+    <dimen name="widget_artist_margin_top_vivo">5dp</dimen>
+    <dimen name="widget_lyric_2x4_vivo">15sp</dimen>
+    <dimen name="widget_lyric_margin_top_2x4_vivo">2dp</dimen>
+    <dimen name="widget_cover_text_gap_vivo">15dp</dimen>
+
+    <dimen name="widget_button_height_vivo">39dp</dimen>
+    <!-- vivo 2x4 两侧键比中间三键矮、贴底、半透明，与 base 版式一致 -->
+    <dimen name="widget_side_button_height_2x4_vivo">27dp</dimen>
+    <dimen name="widget_side_button_2x4_lift_vivo">-3.7dp</dimen>
+    <dimen name="widget_button_padding_vivo">5dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x2_vivo">6dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x4_vivo">4dp</dimen>
+
+    <dimen name="widget_heart_margin_top_vivo">10dp</dimen>
+    <dimen name="widget_heart_margin_end_vivo">7dp</dimen>
+
+    <!-- Per-element nudge, vivo set (same names + _vivo). -->
+    <dimen name="widget_cover_2x2_shift_x_vivo">0dp</dimen>
+    <dimen name="widget_cover_2x2_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_title_2x2_shift_x_vivo">3.3dp</dimen>
+    <dimen name="widget_title_2x2_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_row_2x2_shift_x_vivo">0dp</dimen>
+    <dimen name="widget_row_2x2_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_heart_2x2_shift_x_vivo">0.9dp</dimen>
+    <dimen name="widget_heart_2x2_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_cover_2x4_shift_x_vivo">0dp</dimen>
+    <dimen name="widget_cover_2x4_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_text_2x4_shift_x_vivo">0dp</dimen>
+    <dimen name="widget_text_2x4_shift_y_vivo">0dp</dimen>
+    <dimen name="widget_row_2x4_shift_x_vivo">0dp</dimen>
+    <dimen name="widget_row_2x4_shift_y_vivo">0dp</dimen>
+
+    <!-- 舒展 (roomy) density: the 1:1 values above multiplied by 1.46. Bound when the host draws
+         our dp smaller than it asks for and the user picks the roomy widget density. -->
+
+    <!-- Standard density: the 1:1 values above multiplied by 1.2, for hosts that draw
+         widgets a little smaller than the cell they report. -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <!-- standard: 1:1 尺寸 ×1.2，由 tools/android-widget/mk-density.py 生成 -->
+    <dimen name="widget_pad_standard">22.8dp</dimen>
+    <dimen name="widget_card_radius_standard">26.4dp</dimen>
+    <dimen name="widget_card_width_2x2_standard">156.24dp</dimen>
+    <dimen name="widget_card_width_2x4_standard">331.68dp</dimen>
+    <dimen name="widget_cover_size_standard">75.6dp</dimen>
+    <dimen name="widget_cover_size_2x2_standard">75.6dp</dimen>
+    <dimen name="widget_cover_inset_2x2_standard">6dp</dimen>
+    <dimen name="widget_cover_inset_2x4_standard">12dp</dimen>
+    <dimen name="widget_cover_radius_standard">16.8dp</dimen>
+    <dimen name="widget_title_2x2_standard">18sp</dimen>
+    <dimen name="widget_title_2x4_standard">19.2sp</dimen>
+    <dimen name="widget_artist_standard">14.4sp</dimen>
+    <dimen name="widget_title_margin_top_standard">8.4dp</dimen>
+    <dimen name="widget_title_margin_start_standard">1.2dp</dimen>
+    <dimen name="widget_title_margin_end_standard">7.2dp</dimen>
+    <dimen name="widget_artist_margin_top_standard">4.8dp</dimen>
+    <dimen name="widget_lyric_2x4_standard">14.4sp</dimen>
+    <dimen name="widget_lyric_margin_top_2x4_standard">2.4dp</dimen>
+    <dimen name="widget_cover_text_gap_standard">14.4dp</dimen>
+    <dimen name="widget_button_height_standard">38.4dp</dimen>
+    <dimen name="widget_side_button_height_2x4_standard">26.4dp</dimen>
+    <dimen name="widget_button_padding_standard">1.2dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x2_standard">6dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x4_standard">3.6dp</dimen>
+    <dimen name="widget_progress_height_standard">4.8dp</dimen>
+    <dimen name="widget_progress_radius_standard">2.4dp</dimen>
+    <dimen name="widget_progress_margin_top_standard">7.2dp</dimen>
+    <dimen name="widget_progress_margin_bottom_standard">9.6dp</dimen>
+    <dimen name="widget_progress_time_standard">12sp</dimen>
+    <dimen name="widget_progress_time_width_standard">36dp</dimen>
+    <dimen name="widget_progress_time_gap_standard">7.2dp</dimen>
+    <dimen name="widget_cover_2x2_shift_x_standard">-10.8dp</dimen>
+    <dimen name="widget_cover_2x2_shift_y_standard">-10.8dp</dimen>
+    <dimen name="widget_title_2x2_shift_x_standard">0.84dp</dimen>
+    <dimen name="widget_title_2x2_shift_y_standard">-2.4dp</dimen>
+    <dimen name="widget_row_2x2_shift_x_standard">0dp</dimen>
+    <dimen name="widget_row_2x2_shift_y_standard">8.4dp</dimen>
+    <dimen name="widget_heart_margin_top_2x2_standard">19.2dp</dimen>
+    <dimen name="widget_heart_margin_end_2x2_standard">14.4dp</dimen>
+    <dimen name="widget_side_button_2x4_lift_standard">-3.6dp</dimen>
+    <dimen name="widget_cover_2x4_shift_x_standard">-12dp</dimen>
+    <dimen name="widget_cover_2x4_shift_y_standard">-12dp</dimen>
+    <dimen name="widget_text_2x4_shift_x_standard">-8.4dp</dimen>
+    <dimen name="widget_text_2x4_shift_y_standard">-10.8dp</dimen>
+    <dimen name="widget_row_2x4_shift_x_standard">1.2dp</dimen>
+    <dimen name="widget_row_2x4_shift_y_standard">9.6dp</dimen>
+
+    <!-- roomy: 1:1 尺寸 ×1.46，由 tools/android-widget/mk-density.py 生成 -->
+    <dimen name="widget_pad_roomy">27.74dp</dimen>
+    <dimen name="widget_card_radius_roomy">32.12dp</dimen>
+    <dimen name="widget_card_width_2x2_roomy">190.09dp</dimen>
+    <dimen name="widget_card_width_2x4_roomy">403.54dp</dimen>
+    <dimen name="widget_cover_size_roomy">91.98dp</dimen>
+    <dimen name="widget_cover_size_2x2_roomy">91.98dp</dimen>
+    <dimen name="widget_cover_inset_2x2_roomy">7.3dp</dimen>
+    <dimen name="widget_cover_inset_2x4_roomy">14.6dp</dimen>
+    <dimen name="widget_cover_radius_roomy">20.44dp</dimen>
+    <dimen name="widget_title_2x2_roomy">21.9sp</dimen>
+    <dimen name="widget_title_2x4_roomy">23.36sp</dimen>
+    <dimen name="widget_artist_roomy">17.52sp</dimen>
+    <dimen name="widget_title_margin_top_roomy">10.22dp</dimen>
+    <dimen name="widget_title_margin_start_roomy">1.46dp</dimen>
+    <dimen name="widget_title_margin_end_roomy">8.76dp</dimen>
+    <dimen name="widget_artist_margin_top_roomy">5.84dp</dimen>
+    <dimen name="widget_lyric_2x4_roomy">17.52sp</dimen>
+    <dimen name="widget_lyric_margin_top_2x4_roomy">2.92dp</dimen>
+    <dimen name="widget_cover_text_gap_roomy">17.52dp</dimen>
+    <dimen name="widget_button_height_roomy">46.72dp</dimen>
+    <dimen name="widget_side_button_height_2x4_roomy">32.12dp</dimen>
+    <dimen name="widget_button_padding_roomy">1.46dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x2_roomy">7.3dp</dimen>
+    <dimen name="widget_row_margin_bottom_2x4_roomy">4.38dp</dimen>
+    <dimen name="widget_progress_height_roomy">5.84dp</dimen>
+    <dimen name="widget_progress_radius_roomy">2.92dp</dimen>
+    <dimen name="widget_progress_margin_top_roomy">8.76dp</dimen>
+    <dimen name="widget_progress_margin_bottom_roomy">11.68dp</dimen>
+    <dimen name="widget_progress_time_roomy">14.6sp</dimen>
+    <dimen name="widget_progress_time_width_roomy">43.8dp</dimen>
+    <dimen name="widget_progress_time_gap_roomy">8.76dp</dimen>
+    <dimen name="widget_cover_2x2_shift_x_roomy">-13.14dp</dimen>
+    <dimen name="widget_cover_2x2_shift_y_roomy">-13.14dp</dimen>
+    <dimen name="widget_title_2x2_shift_x_roomy">1.02dp</dimen>
+    <dimen name="widget_title_2x2_shift_y_roomy">-2.92dp</dimen>
+    <dimen name="widget_row_2x2_shift_x_roomy">0dp</dimen>
+    <dimen name="widget_row_2x2_shift_y_roomy">10.22dp</dimen>
+    <dimen name="widget_heart_margin_top_2x2_roomy">23.36dp</dimen>
+    <dimen name="widget_heart_margin_end_2x2_roomy">17.52dp</dimen>
+    <dimen name="widget_side_button_2x4_lift_roomy">-4.38dp</dimen>
+    <dimen name="widget_cover_2x4_shift_x_roomy">-14.6dp</dimen>
+    <dimen name="widget_cover_2x4_shift_y_roomy">-14.6dp</dimen>
+    <dimen name="widget_text_2x4_shift_x_roomy">-10.22dp</dimen>
+    <dimen name="widget_text_2x4_shift_y_roomy">-13.14dp</dimen>
+    <dimen name="widget_row_2x4_shift_x_roomy">1.46dp</dimen>
+    <dimen name="widget_row_2x4_shift_y_roomy">11.68dp</dimen>
+</resources>

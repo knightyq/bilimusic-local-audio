@@ -1,7 +1,7 @@
 use super::{ImportMode, files::Counts};
 use crate::{
     infrastructure::repositories::{imported_entries, list_preferences, lyrics::LyricBiasSource},
-    sync::{chapters, favorite_order, model, statistics, visibility},
+    sync::{chapter_songs, chapters, favorite_order, model, statistics, visibility},
 };
 use rusqlite::{Connection, params, params_from_iter, types::ValueRef};
 use serde::{Deserialize, Serialize};
@@ -154,6 +154,8 @@ pub struct Library {
     local_sort: BTreeMap<String, String>,
     favorite_order: Vec<String>,
     chapters: Vec<chapters::BackupChapter>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    chapter_songs: BTreeMap<String, Vec<chapter_songs::ChapterSong>>,
     visibility: Vec<visibility::Rule>,
     imported_entries: BTreeMap<String, imported_entries::Value>,
     listening: Vec<statistics::Bucket>,
@@ -283,6 +285,7 @@ pub fn capture(c: &Connection, root: &Path, uid: &str) -> Result<Library, String
         local_sort,
         favorite_order,
         chapters: chapters::backup(c)?,
+        chapter_songs: chapter_songs::backup(c)?,
         visibility: visibility::rules(c)?,
         imported_entries,
         listening,
@@ -412,6 +415,7 @@ impl Library {
         }
         favorite_order::validate(&serde_json::json!(self.favorite_order))?;
         chapters::validate_backup(&self.chapters)?;
+        chapter_songs::validate_backup(&self.chapter_songs)?;
         visibility::validate_backup(&self.visibility)?;
         for (key, entry) in &self.imported_entries {
             if !playlists.contains(entry.playlist_id.as_str())
@@ -562,6 +566,7 @@ pub fn apply(
         favorite_order::save(c, root, &data.favorite_order).map_err(db_error)?;
     }
     chapters::restore_backup(c, root, data.chapters, mode == ImportMode::Overwrite)?;
+    chapter_songs::restore(c, root, data.chapter_songs, mode == ImportMode::Overwrite)?;
     visibility::restore_backup(c, root, data.visibility, mode == ImportMode::Overwrite)?;
     imported_entries::restore_backup(c, data.imported_entries, mode == ImportMode::Overwrite)?;
     restore_listening(c, root, uid, data.listening, mode)

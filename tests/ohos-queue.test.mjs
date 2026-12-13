@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {build} from 'esbuild'
@@ -62,4 +63,20 @@ test('Harmony visibility origins survive lazy resolution and an old WebView mirr
   assert.equal(q.skip('b').id, 'c')
   assert.equal(q.skip('c'), undefined)
   assert.equal(q.tracks.length, 0)
+})
+
+test('Harmony steps through repeated videos and pending occurrences after the page closes', async () => {
+  const {order, media, queueId, revision, next} = JSON.parse(await readFile('tests/fixtures/native-occurrences.json', 'utf8'))
+  const q = new NativeQueue()
+  const tracks = order.map((key, i) => track(i < 2 ? media[i] : key, {queueId, queueRevision: revision, queueEntryId: key, bindingVersion: 0, ...(i < 2 ? {} : {source: {provider: 'queue', bvid: '', cid: 0, page: 0}})}))
+  q.update(mirror({tracks, entryOrder: order, currentQueueEntryId: order[0]}))
+  assert.equal(q.tracks.length, order.length)
+  for (const [i, key] of next.entries()) {
+    const row = q.target(media[i], 1, true)
+    assert.equal(row.queueEntryId, key)
+    q.select(row)
+    q.resolved({track: {...row, ...track(media[i + 1]), bindingVersion: 1, bindingStatus: 'ready'}})
+    assert.equal(q.find(media[i + 1]).queueEntryId, key)
+  }
+  assert.equal(q.target(media.at(-1), 1, true), undefined)
 })

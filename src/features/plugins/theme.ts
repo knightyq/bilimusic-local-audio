@@ -1,3 +1,4 @@
+import {contrast, defaultShade, hexColor, legible, luminance, mix, opacity, resolveMaterial} from './themeMaterial'
 import {THEME_ASSET_SLOTS, THEME_LIMITS, validateThemeDocument, validThemeAsset, type ThemeDocument, type ThemePalette} from '../../../packages/plugin-sdk/theme.mjs'
 
 export type InstalledTheme = {id: string; document: unknown; assets: Record<string, string>}
@@ -8,7 +9,6 @@ const bootSnapshotKey = 'bilimusic-extension-theme-boot'
 const appBackdrop = '--extension-theme-app-backdrop'
 const appCanvasColor = '--extension-theme-app-color'
 const appBackground = '--extension-theme-backgrounds-app'
-const appShade = 0.82
 export const EXTENSION_THEME_PREFERENCE_KEY = 'bilimusic-extension-theme'
 export const DEFAULT_EXTENSION_THEME = 'default'
 export const THEME_SELECTION_EVENT = 'bilimusic-extension-theme-selected'
@@ -36,27 +36,7 @@ const variables: Record<keyof ThemePalette, string> = {
   success: '--extension-theme-success'
 }
 
-function rgb(color: string) {
-  return [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16))
-}
-
-function luminance(color: string) {
-  const [red, green, blue] = rgb(color)
-    .map(value => value / 255)
-    .map(channel => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4))
-  return red * 0.2126 + green * 0.7152 + blue * 0.0722
-}
-
-function opacity(color: string, alpha: number) {
-  return `rgba(${rgb(color).join(', ')}, ${alpha})`
-}
-
-function contrast(a: string, b: string) {
-  const [lighter, darker] = [luminance(a), luminance(b)].sort((left, right) => right - left)
-  return (lighter + 0.05) / (darker + 0.05)
-}
-
-export function themePalette(palette: ThemePalette = {}, mode: Mode) {
+export function themePalette(palette: ThemePalette = {}, mode: Mode, materialSurfaces: string[] = []) {
   const fallback = defaults[mode]
   const surface = (key: 'background' | 'surface' | 'surfaceRaised') => {
     const input = palette[key]
@@ -67,7 +47,10 @@ export function themePalette(palette: ThemePalette = {}, mode: Mode) {
   const raised = surface('surfaceRaised')
   const surfaces = [background, panel, raised]
   const monochrome = mode === 'dark' ? '#ffffff' : '#000000'
-  const readable = (input: string | undefined, alternative: string, ratio: number) => [input, alternative, monochrome].find(candidate => candidate && surfaces.every(color => contrast(candidate, color) >= ratio)) ?? monochrome
+  const readable = (input: string | undefined, alternative: string, ratio: number) => {
+    if (materialSurfaces.length) return legible(input ?? alternative, [...surfaces, ...materialSurfaces], monochrome, ratio)
+    return [input, alternative, monochrome].find(candidate => candidate && surfaces.every(surface => contrast(candidate, surface) >= ratio)) ?? monochrome
+  }
   const textPrimary = readable(palette.textPrimary, fallback.textPrimary, 4.5)
   const accent = readable(palette.accent, fallback.accent, 4.5)
   const accentForeground = palette.accentForeground && contrast(palette.accentForeground, accent) >= 4.5 ? palette.accentForeground : contrast('#ffffff', accent) >= 4.5 ? '#ffffff' : '#000000'
@@ -88,20 +71,24 @@ export function themePalette(palette: ThemePalette = {}, mode: Mode) {
   }
 }
 
-function paletteTokens(declaration: ThemeDocument, mode: Mode): Record<string, string> {
-  const palette = themePalette(declaration[mode], mode)
-  return {
+function paletteTokens(declaration: ThemeDocument, mode: Mode, enabled = false) {
+  const initial = themePalette(declaration[mode], mode)
+  const material = resolveMaterial(enabled ? declaration.material : undefined, mode, initial.background, initial.surface)
+  const palette = material.surfaces.length ? themePalette(declaration[mode], mode, material.surfaces) : initial
+  const appShade = material.shade
+  const tokens: Record<string, string> = {
     ...Object.fromEntries(Object.entries(palette).map(([name, value]) => [variables[name as keyof ThemePalette], value])),
-    '--extension-theme-app-shade': opacity(palette.background, appShade),
+    '--extension-theme-app-shade': appShade === 1 ? palette.background : opacity(palette.background, appShade),
     '--extension-theme-player-shade': opacity(palette.surface, 0.84),
     '--extension-theme-lyrics-shade': opacity(palette.background, 0.88)
   }
+  return {tokens, material}
 }
 
-function saveBootTheme(candidate?: ThemeCandidate, declaration?: ThemeDocument, backdrop?: string) {
+function saveBootTheme(candidate?: ThemeCandidate, declaration?: ThemeDocument, backdrop?: string, enabled = false) {
   try {
     if (candidate && declaration) {
-      localStorage.setItem(bootSnapshotKey, JSON.stringify({v: 1, plugin: candidate.plugin, themeId: candidate.theme.id, appBackdrop: backdrop, light: paletteTokens(declaration, 'light'), dark: paletteTokens(declaration, 'dark')}))
+      localStorage.setItem(bootSnapshotKey, JSON.stringify({v: 1, plugin: candidate.plugin, themeId: candidate.theme.id, appBackdrop: backdrop, light: paletteTokens(declaration, 'light', enabled).tokens, dark: paletteTokens(declaration, 'dark', enabled).tokens}))
     } else {
       localStorage.removeItem(bootSnapshotKey)
     }
@@ -136,16 +123,6 @@ function decodeAsset(raw: unknown, maximum: number) {
   }
 }
 
-function hexColor(channels: number[]) {
-  return '#' + channels.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')
-}
-
-// Keep the native chrome and bootstrap canvas in sync with public/boot.js.
-function appColor(base: string, backdrop: string) {
-  const underlay = rgb(backdrop)
-  return hexColor(rgb(base).map((channel, index) => channel * appShade + underlay[index] * (1 - appShade)))
-}
-
 function sampleAppBackground(document: Document, source: string) {
   return new Promise<{backdrop?: string} | undefined>(resolve => {
     const image = document.createElement('img')
@@ -178,7 +155,7 @@ function sampleAppBackground(document: Document, source: string) {
 }
 
 export function createExtensionTheme(root: HTMLElement, document: Document) {
-  const paletteKeys = new Set(Object.keys(paletteTokens({}, 'dark')))
+  const paletteKeys = new Set(Object.keys(paletteTokens({}, 'dark').tokens))
   const appProperties = [appBackdrop, appCanvasColor, appBackground]
   const properties = new Set<string>()
   const samples = new WeakMap<InstalledTheme, ReturnType<typeof sampleAppBackground>>()
@@ -186,6 +163,8 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
   const typefaces = new Map<FontSlot, FontFace>()
   let current = ''
   let revision = 0
+  let shade = defaultShade
+  let backdropSource: 'app' | 'nowPlaying' | undefined
 
   function set(name: string, value: string) {
     root.style.setProperty(name, value)
@@ -202,6 +181,8 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
     }
     for (const face of typefaces.values()) document.fonts.delete(face)
     typefaces.clear()
+    backdropSource = undefined
+    delete root.dataset.themeMaterial
     delete root.dataset.extensionThemeIcons
     backgroundSlots(preservePalette && hasAppBackground() ? ['app'] : [])
     delete root.dataset.extensionThemeFonts
@@ -233,7 +214,7 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
     backgroundSlots(slots)
     if (backdrop) {
       set(appBackdrop, backdrop)
-      const color = appColor(base, backdrop)
+      const color = mix(base, backdrop, shade)
       set(appCanvasColor, color)
       themeColor(color)
     } else {
@@ -245,9 +226,9 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
     }
   }
 
-  function apply(candidate: ThemeCandidate | undefined, highContrast: boolean) {
+  function apply(candidate: ThemeCandidate | undefined, highContrast: boolean, allowMaterial = false) {
     const mode = root.dataset.theme === 'light' ? 'light' : 'dark'
-    const key = candidate ? `${candidate.plugin}:${candidate.version}:${candidate.theme.id}:${mode}:${highContrast}` : ''
+    const key = candidate ? `${candidate.plugin}:${candidate.version}:${candidate.theme.id}:${mode}:${highContrast}:${allowMaterial}` : ''
     if (candidate && current === key) return false
     const hadTheme = Boolean(current || root.dataset.extensionTheme)
     if (!candidate) {
@@ -267,27 +248,30 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
     const preservePalette = !highContrast && root.dataset.extensionTheme === candidate.plugin
     clear(preservePalette)
     current = key
-    const palette = paletteTokens(declaration, mode)
+    const {tokens: palette, material} = paletteTokens(declaration, mode, allowMaterial)
+    shade = material.shade
     const base = palette['--base'] ?? defaults[mode].background
     if (!highContrast) {
       root.dataset.extensionTheme = candidate.plugin
-      for (const [name, value] of Object.entries(palette)) set(name, value)
+      backdropSource = material.source
+      if (material.zones) root.dataset.themeMaterial = material.zones
+      for (const [name, value] of Object.entries({...palette, ...material.tokens})) set(name, value)
       if (!preservePalette) themeColor(base)
       applyAssets(theme, declaration)
     }
 
-    applyAppBackground(candidate, declaration, base, highContrast)
+    applyAppBackground(candidate, declaration, base, highContrast, allowMaterial)
     return true
   }
 
-  function applyAppBackground(candidate: ThemeCandidate, declaration: ThemeDocument, base: string, highContrast: boolean) {
+  function applyAppBackground(candidate: ThemeCandidate, declaration: ThemeDocument, base: string, highContrast: boolean, allowMaterial: boolean) {
     const {theme} = candidate
     const path = declaration.backgrounds?.app
     const raw = path && theme.assets[path]
     const source = validThemeAsset('backgrounds', decodeAsset(raw, THEME_LIMITS.backgrounds)) ? `data:image/png;base64,${raw}` : undefined
     const finish = (image: string | undefined, backdrop?: string) => {
       if (!highContrast) setAppBackground(image, base, backdrop)
-      saveBootTheme(candidate, declaration, backdrop)
+      saveBootTheme(candidate, declaration, backdrop, allowMaterial)
     }
     if (!source || typeof Image === 'undefined') {
       finish(source)
@@ -345,7 +329,13 @@ export function createExtensionTheme(root: HTMLElement, document: Document) {
       }
     }
   }
-  return {apply, clear}
+  return {
+    apply,
+    clear,
+    get backdropSource() {
+      return backdropSource
+    }
+  }
 }
 
 export function extensionAppearance(root: HTMLElement) {
@@ -363,7 +353,19 @@ export function extensionAppearance(root: HTMLElement) {
     '--focus': '--extension-theme-focus',
     '--danger': '--extension-theme-danger',
     '--warning': '--extension-theme-warning',
-    '--success': '--extension-theme-success'
+    '--success': '--extension-theme-success',
+    '--font-body': '--type-body',
+    '--font-control': '--type-control',
+    '--text-scale': '--text-scale',
+    '--space-xs': '--space-xs',
+    '--space-sm': '--space-sm',
+    '--space-md': '--space-md',
+    '--space-lg': '--space-lg',
+    '--radius-control': '--radius-control',
+    '--radius-panel': '--radius-panel',
+    '--control-height': '--control-height',
+    '--motion-feedback': '--motion-feedback',
+    '--motion-panel': '--motion-panel'
   }
   return Object.fromEntries(
     Object.entries(aliases).flatMap(([key, property]) => {

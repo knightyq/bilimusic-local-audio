@@ -4,8 +4,8 @@ import test from 'node:test'
 import {runInNewContext} from 'node:vm'
 import {parse} from 'acorn'
 import {build} from 'esbuild'
-import {buildProject} from '../packages/plugin-tools/project.mjs'
-import {buildPluginArchive, readPluginArchive} from '../packages/plugin-tools/archive.mjs'
+import {buildProject} from '../packages/plugin-tools/dist/project.mjs'
+import {buildPluginArchive, readPluginArchive} from '../packages/plugin-tools/dist/archive.js'
 
 const source = await build({entryPoints: ['src/features/plugins/theme.ts'], bundle: true, platform: 'node', format: 'esm', write: false})
 const {createExtensionTheme, isPureTheme, selectExtensionTheme, themePalette} = await import('data:text/javascript;base64,' + Buffer.from(source.outputFiles[0].contents).toString('base64'))
@@ -58,6 +58,116 @@ test('theme package validation rejects arbitrary CSS, resources outside its bund
   const oversized = Buffer.from(files.get(document.icons.play))
   oversized.writeUInt32BE(8192, 16)
   assert.throws(() => pack(document, [document.icons.play, oversized]), /Missing or invalid/)
+})
+
+const material = {
+  background: {source: 'nowPlaying', shade: [0.76, 0.56, 0.68], blur: 32, saturation: 1.35},
+  chrome: {opacity: 0.74, blur: 10},
+  panel: {opacity: 0.78},
+  overlay: {opacity: 0.9, blur: 14},
+  dark: {background: {shade: 0.79}, chrome: {blur: 6}}
+}
+test('the documented theme example packages unchanged and restores its shade at boot', async () => {
+  const example = await readFile('docs/plugin-platform/examples/material.json')
+  const official = await buildProject('plugins/desktop/bilimusic-examples.cover-glass', {write: false})
+  assert.equal(official.manifest.minAppVersion, '0.6.0')
+  assert.equal(isPureTheme(official.manifest), true)
+  assert.deepEqual(official.manifest.permissions, [])
+  const entry = official.manifest.contributes.themes[0].entry
+  const shipped = await readFile('plugins/packages/bilimusic-examples.cover-glass/1.0.0.bmplugin')
+  assert.deepEqual(Buffer.from(official.bytes), shipped)
+  assert.deepEqual(JSON.parse(readPluginArchive(shipped).files.get(entry)), JSON.parse(example))
+  const fixture = bootFixture([['bilimusic-theme', 'light']])
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {value: fixture.localStorage, configurable: true})
+  try {
+    const controller = createExtensionTheme(fixture.root, fixture.document)
+    controller.apply({...candidate, theme: {...candidate.theme, document: JSON.parse(example)}}, false, true)
+    const saved = JSON.parse(fixture.storage.get(bootKey))
+    assert.doesNotMatch(JSON.stringify(saved), /nowPlaying|url\(|data:image/)
+    saved.appBackdrop = '#000000'
+    fixture.storage.set(bootKey, JSON.stringify(saved))
+    controller.clear()
+    fixture.boot()
+    assert.equal(fixture.properties.get('--extension-theme-app-color'), '#b1b3b7')
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  }
+})
+
+test('the theme package accepts bounded material layers and rejects CSS, arbitrary sources and unbounded filters', () => {
+  const pack = value => buildPluginArchive(new Map([...files, [declaration.entry, Buffer.from(JSON.stringify({...document, material: value}))]]))
+  const archive = readPluginArchive(pack(material))
+  assert.deepEqual(JSON.parse(archive.files.get(declaration.entry)).material, material)
+  for (const value of [
+    null,
+    {},
+    [],
+    {background: {source: 'url(https://example.invalid)'}},
+    {background: {shade: [0.1, 0.9]}},
+    {background: {shade: [0, 1, 1.1]}},
+    {background: {blur: 65}},
+    {background: {saturation: 2.1}},
+    {panel: {blur: 5}},
+    {chrome: {blur: 21}},
+    {overlay: {blur: 33}},
+    {panel: {opacity: -1}},
+    {dark: {overlay: {opacity: '0.4'}}},
+    {light: {css: 'body{}'}}
+  ]) {
+    assert.throws(() => pack(value), /Invalid plugin theme/)
+  }
+})
+
+test('material variables follow mode and clear on reduction, theme replacement and disable', () => {
+  const {root, properties, document: doc} = bootFixture()
+  const controller = createExtensionTheme(root, doc)
+  const themed = {...candidate, theme: {...candidate.theme, document: {material}}}
+  root.dataset.theme = 'light'
+  controller.apply(themed, false, true)
+  assert.equal(controller.backdropSource, 'nowPlaying')
+  assert.equal(root.dataset.themeMaterial, 'background chrome panel overlay')
+  assert.equal(properties.get('--material-filter'), 'blur(32px) saturate(1.35)')
+  assert.equal(properties.get('--material-chrome-filter'), 'blur(10px)')
+  assert.match(properties.get('--material-veil'), /linear-gradient\(.+0\.76.+0\.68/)
+  assert.equal(properties.has('--material-panel-filter'), false)
+  root.dataset.theme = 'dark'
+  controller.apply(themed, false, true)
+  assert.equal(properties.get('--material-filter'), 'blur(32px) saturate(1.35)')
+  assert.equal(properties.get('--material-chrome-filter'), 'blur(6px)')
+  assert.match(properties.get('--material-veil'), /0\.79/)
+  for (const [next, forced, allow] of [
+    [themed, false, false],
+    [themed, true, true],
+    [{...candidate, version: '3.0.0'}, false, true],
+    [undefined, false, true]
+  ]) {
+    controller.apply(themed, false, true)
+    controller.apply(next, forced, allow)
+    assert.equal(controller.backdropSource, undefined)
+    assert.equal(root.dataset.themeMaterial, undefined)
+    assert.ok(![...properties.keys()].some(k => k.startsWith('--material-')))
+    if (next && !forced) assert.match(properties.get('--extension-theme-app-shade'), /0\.82/)
+  }
+})
+
+test('a deliberately transparent theme preserves text contrast over the worst possible cover', async () => {
+  const output = await build({entryPoints: ['src/features/plugins/themeMaterial.ts'], bundle: true, platform: 'node', format: 'esm', write: false})
+  const {contrast, mix} = await import('data:text/javascript;base64,' + Buffer.from(output.outputFiles[0].contents).toString('base64'))
+  for (const mode of ['light', 'dark']) {
+    const {root, properties, document: doc} = bootFixture()
+    root.dataset.theme = mode
+    const controller = createExtensionTheme(root, doc)
+    const extreme = {background: {shade: 0}, chrome: {opacity: 0}, panel: {opacity: 0}, overlay: {opacity: 0}}
+    controller.apply({...candidate, theme: {...candidate.theme, document: {material: extreme}}}, false, true)
+    assert.equal(controller.backdropSource, 'app')
+    for (const key of ['--extension-theme-app-shade', '--material-chrome', '--material-panel', '--material-overlay']) {
+      const alpha = Number(properties.get(key).match(/, ([\d.]+)\)$/)[1])
+      const background = mix(properties.get(key.endsWith('shade') ? '--base' : '--panel'), mode === 'dark' ? '#ffffff' : '#000000', alpha)
+      for (const token of ['--ink', '--muted', '--cyan']) assert.ok(contrast(background, properties.get(token)) >= 4.5)
+    }
+  }
 })
 
 test('theme contrast normalizes unreadable text, accents and colors from the opposing scheme', () => {
@@ -226,6 +336,7 @@ test('theme variants load by scoped version and a superseded response cannot cha
       observe() {}
       disconnect() {}
     },
+    CSS: {supports: () => true},
     extensionThemeTestInvoke: (method, args) => new Promise(resolve => pending.push({method, args, resolve}))
   }
   const initial = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
@@ -242,9 +353,23 @@ test('theme variants load by scoped version and a superseded response cannot cha
     assert.deepEqual(pending[0].args, {pluginId: candidate.plugin, version: candidate.version, themeId: 'dusk'})
     window.dispatchEvent(new CustomEvent('bilimusic-extension-theme-selected', {detail: {plugin: candidate.plugin, themeId: 'dawn'}}))
     assert.deepEqual(pending[1].args, {pluginId: candidate.plugin, version: candidate.version, themeId: 'dawn'})
-    pending[1].resolve({...candidate.theme, id: 'dawn'})
+    pending[1].resolve({...candidate.theme, id: 'dawn', document: {...document, material}})
     await Promise.resolve()
     assert.equal(chosen.at(-1).id, 'dawn')
+    for (const preference of ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)']) {
+      const media = window.matchMedia(preference)
+      for (const reduced of [true, false]) {
+        media.matches = reduced
+        media.dispatchEvent(new Event('change'))
+        assert.equal(Boolean(body.dataset.themeMaterial), !reduced)
+      }
+    }
+    body.dataset.layout = 'large'
+    layer.refresh()
+    assert.equal(body.dataset.themeMaterial, undefined)
+    body.dataset.layout = 'desktop'
+    layer.refresh()
+    assert.ok(body.dataset.themeMaterial)
     pending[0].resolve({...candidate.theme, id: 'dusk', document: {dark: {background: '#000000'}}})
     await Promise.resolve()
     assert.equal(chosen.at(-1).id, 'dawn')
@@ -623,5 +748,7 @@ test('runtime retains the boot backdrop and decoded image until a matching repla
 test('the themed canvas and toolbars use a continuous background during startup and selection', async () => {
   const css = await readFile('src/styles/extension-theme.css', 'utf8')
   assert.match(css, /:root\[data-extension-theme\] \.app-shell\s*\{[^}]*var\(--extension-theme-app-backdrop, var\(--base\)\)/)
-  assert.match(css, /:root\[data-extension-theme\] \.playlist-sticky-toolbar\s*\{[^}]*position: static;[^}]*background: transparent;/)
+  assert.doesNotMatch(css, /\.playlist-sticky-toolbar\s*\{[^}]*position:\s*static/)
+  const toolbar = await readFile('src/styles/list-toolbar.css', 'utf8')
+  assert.match(toolbar, /\.playlist-sticky-toolbar[^{}]*\{[^}]*position:sticky;[^}]*background:var\(--playlist-toolbar-background,var\(--base\)\)/)
 })

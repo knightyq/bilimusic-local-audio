@@ -52,7 +52,12 @@ test('plugin pages submit image sources to the native resource channel without f
     const remote = handlers['views.referenceArtwork'](owner, {args: [{url}], context: {view: 'page'}, signal: owner.signal})
     assert.deepEqual(resolver(owner, call(remote)), {url, scope: httpScope})
     assert.throws(() => resolver(owner, call(remote, 'other-page')), {code: 'stale_context'})
+    const request = owner.artworkRequest(remote, {kind: 'page', id: 'page'})
+    for (const kind of ['provider', 'playback', 'slot']) assert.throws(() => owner.artworkRequest(remote, {kind, id: 'page'}), {code: 'stale_context'})
+    assert.equal(request.signal.aborted, false)
     owner.closeView('page')
+    assert.equal(request.signal.aborted, true)
+    assert.throws(() => request.check(), {code: 'stale_context'})
     assert.throws(() => resolver(owner, call(remote)), {code: 'stale_context'})
   } finally {
     owner.stop()
@@ -123,4 +128,58 @@ test('closing a page releases all its resources even if a release hook fails', (
     session.stop()
   }
   assert.deepEqual(released, ['first', 'second'])
+})
+
+test('remote artwork checks the owning page and scoped GET on issue and on read', () => {
+  const rule = {origin: 'https://images.example.com', pathPrefix: '/covers', methods: ['GET']}
+  const grants = [{name: 'http.request', scope: {allow: [rule]}}, {name: 'views.open'}]
+  const owner = new PluginSession('owner', {id: 'author.owner'}, grants)
+  const handlers = createApplicationHandlers({})
+  const create = (url, view = 'page') => handlers['views.referenceArtwork'](owner, {args: [{url}], context: {view}, signal: owner.signal})
+  const good = rule.origin + '/covers/song.jpg?size=120'
+  try {
+    assert.throws(() => create(good, null), {code: 'invalid_argument'})
+    assert.throws(() => create('bad url'), {code: 'invalid_argument'})
+    for (const url of [rule.origin + '/covers-other', rule.origin + '/covers/a%2Fb', rule.origin + '/covers/../private', good + '#more', 'https://user@images.example.com/covers/song.jpg', 'http://images.example.com/covers/song.jpg', 'https://other.example.com/covers/song.jpg']) {
+      assert.throws(() => create(url), {code: 'permission_denied'})
+    }
+    const ref = create(good)
+    const read = () => handlers.$artwork(owner, {args: [ref], context: {view: 'page'}, signal: owner.signal})
+    assert.equal(read().url, good)
+    rule.methods = ['POST']
+    assert.throws(() => create(good), {code: 'permission_denied'})
+    assert.throws(read, {code: 'permission_denied'})
+    rule.methods = ['GET']
+    grants.pop()
+    assert.throws(() => create(good), {code: 'permission_denied'})
+    assert.throws(read, {code: 'permission_denied'})
+    grants.push({name: 'views.open'})
+    grants.shift()
+    assert.throws(() => create(good), {code: 'permission_denied'})
+    assert.throws(read, {code: 'permission_denied'})
+  } finally {
+    owner.stop()
+  }
+})
+
+test('content covers keep plugin and network scopes independent of the open view', () => {
+  const permissions = [{name: 'views.open'}, {name: 'http.request', scope: {allow: [{origin: 'https://images.example.com', pathPrefix: '/covers/', methods: ['GET']}]}}]
+  const owner = new PluginSession('owner', {id: 'author.owner'}, [...permissions, {name: 'extensions.provide', scope: {contracts: ['bilimusic.content.browse']}}])
+  const other = new PluginSession('other', {id: 'author.other'}, permissions)
+  const consumer = {kind: 'provider', id: 'songs', identity: 'entry-1'}
+  const url = 'https://images.example.com/covers/1.jpg'
+  try {
+    assert.throws(() => other.providerArtwork(url, consumer), {code: 'permission_denied'})
+    assert.throws(() => owner.providerArtwork(url.replace('covers', 'other'), consumer), {code: 'permission_denied'})
+    assert.throws(() => owner.providerArtwork(url, {...consumer, kind: 'page'}), {code: 'invalid_argument'})
+    const source = owner.providerArtwork(url, consumer)
+    owner.closeView('songs')
+    source.check()
+    owner.stop()
+    assert.equal(source.signal.aborted, true)
+    assert.throws(source.check, {code: 'cancelled'})
+  } finally {
+    other.stop()
+    owner.stop()
+  }
 })

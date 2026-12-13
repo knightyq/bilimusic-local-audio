@@ -1,0 +1,75 @@
+.ui-inset-probe {
+  padding:var(--safe-area-top,var(--native-safe-top,0px)) var(--safe-area-right,var(--native-safe-right,0px)) var(--safe-area-bottom,var(--native-safe-bottom,0px)) var(--safe-area-left,var(--native-safe-left,0px));
+}
+/* The scrim covers the window. Its single grid cell is the usable rectangle.
+   Inside the cell, content padding must not count the insets again. */
+:root[data-layout] .dialog-backdrop[data-ui-layer],
+:root[data-layout] .extension-dialog-backdrop[data-ui-layer],
+:root[data-layout] .lyric-chooser-backdrop[data-ui-layer] {
+  --frame-gap:12px;
+  top:0;
+  bottom:auto;
+  left:0;
+  width:var(--ui-layout-width,100%);
+  height:var(--ui-layout-height,100%);
+  box-sizing:border-box;
+  transition-property:opacity;
+  display:grid;
+  grid-template-columns:100%;
+  grid-template-rows:100%;
+  padding:calc(var(--ui-overlay-y,0px) + var(--frame-gap))
+    calc(var(--ui-overlay-right,0px) + var(--frame-gap))
+    calc(var(--ui-overlay-bottom,0px) + var(--frame-gap))
+    calc(var(--ui-overlay-x,0px) + var(--frame-gap));
+}
+:root[data-layout] .dialog-backdrop[data-ui-layer="sheet"] {
+  --frame-gap:0px;
+  --safe-area-bottom:var(--ui-sheet-tail,0px);
+  --ohos-sheet-bottom:var(--ui-sheet-tail,0px);
+  padding-bottom:calc(var(--ui-overlay-bottom,0px) - var(--ui-sheet-tail,0px));
+}
+.ui-frame-layer {
+  --safe-area-top:0px;
+  --safe-area-bottom:0px;
+  --safe-area-right:0px;
+  --safe-area-left:0px;
+  --ohos-left:0px;
+  --ohos-right:0px;
+  --ohos-sheet-bottom:0px;
+  --ohos-visible-top:0px;
+}
+:root[data-layout] .mobile-page[data-ui-page] {
+  top:0;
+  left:0;
+  width:var(--ui-layout-width,100%);
+  height:var(--ui-layout-height,100%);
+  padding:var(--ui-frame-y,0px) calc(var(--ui-layout-width,100%) - var(--ui-frame-width,100%) - var(--ui-frame-x,0px))
+    calc(var(--ui-layout-height,100%) - var(--ui-frame-height,100%) - var(--ui-frame-y,0px)) var(--ui-frame-x,0px);
+  --safe-area-bottom:0px;
+  --ohos-sheet-bottom:0px;
+}
+:root[data-layout] .comments-sheet-overlay[data-ui-layer],
+:root[data-layout] .playlist-import-backdrop[data-ui-layer] {
+  top:var(--ui-overlay-y,0px);
+  left:var(--ui-overlay-x,0px);
+  right:auto;
+  bottom:auto;
+  width:var(--ui-overlay-width,100%);
+  height:var(--ui-overlay-height,100%);
+}
+.ui-frame-layer > [aria-modal="true"] {
+  min-height:0;
+  max-width:100%;
+}
+.ui-frame-layer > .metadata-dialog,
+.ui-frame-layer > .account-dialog,
+.ui-frame-layer > .playlist-create-dialog,
+.ui-frame-layer > .lyric-chooser {
+  max-height:100%;
+  overflow-y:auto;
+}
+.ui-frame-layer > .collection-dialog {
+  max-height:var(--ui-dialog-limit,100%);
+}
+.ui-frame-layer > .collection-dialog[data-ui-panel="sheet"] {max-height:100%}
+.ui-frame-layer > .dialog-scroll-panel {overflow:hidden}

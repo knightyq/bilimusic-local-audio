@@ -1,0 +1,1 @@
+{"kind":"changed","platforms":["mac-intel"],"summary":"Intel Mac 安装包改用 Apple Silicon 构建机交叉编译，保留 x86_64 架构、应用签名和更新包校验。"}

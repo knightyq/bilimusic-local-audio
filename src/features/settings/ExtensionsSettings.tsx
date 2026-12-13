@@ -9,6 +9,8 @@ import {ChevronRight, Puzzle, RefreshCw, Search, X} from '../../shared/icons'
 import {diagnosticsRecent, type DiagnosticRecord} from '../../services/diagnostics'
 import {
   applicablePluginPermissions,
+  markPluginUpdatesSeen,
+  unreadPluginUpdates,
   isPluginActive,
   marketPlugins,
   pluginMarketCategories,
@@ -44,6 +46,7 @@ const marketMessages = {
 }
 
 export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) {
+  const unread = usePluginStore(unreadPluginUpdates)
   return (
     <button type="button" className="settings-card settings-navigation extension-settings-entry" data-focus="settings-extensions" onClick={onOpen}>
       <span className="settings-icon">
@@ -51,20 +54,31 @@ export function ExtensionSettingsEntry({onOpen}: {readonly onOpen: () => void}) 
       </span>
       <span>
         <strong>插件</strong>
-        <small>发现与管理插件</small>
+        <small>{unread ? `${unread} 个插件可更新` : '发现与管理插件'}</small>
       </span>
       <ChevronRight size={18} aria-hidden="true" />
     </button>
   )
 }
 
-export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void}>) {
+export function ExtensionsSettings({pluginId, onOpenPlugin, visible = true}: Readonly<{visible?: boolean; pluginId?: string; onOpenPlugin: (id: string, origin: HTMLButtonElement) => void}>) {
   const snapshot = usePluginStore(state => state.snapshot)
   const stats = usePluginStore(state => state.stats)
   const displayIndex = usePluginStore(state => state.display)
   const busy = usePluginStore(state => state.busy)
   const error = usePluginStore(state => state.error)
-  const [tab, setTab] = useState<'market' | 'installed'>('market')
+  const updates = usePluginStore(state => state.updates)
+  const unread = usePluginStore(unreadPluginUpdates)
+  const [tab, setTab] = useState<'market' | 'installed'>(() => (unread ? 'installed' : 'market'))
+  useEffect(() => {
+    if (!visible || !unread || (!pluginId && tab !== 'installed')) return
+    const acknowledge = () => {
+      if (document.visibilityState === 'visible') markPluginUpdatesSeen(updates, pluginId)
+    }
+    acknowledge()
+    document.addEventListener('visibilitychange', acknowledge)
+    return () => document.removeEventListener('visibilitychange', acknowledge)
+  }, [visible, updates, tab, pluginId, unread])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<PluginCategory | 'all'>('all')
   const [sort, setSort] = useState<PluginSort>('recommended')
@@ -90,7 +104,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
 
   const row = (entry: PluginEntry, installed?: InstalledPlugin) => (
     <li className="plugin-entry" key={entry.id}>
-      <button type="button" className="plugin-entry-main" id={pluginRowId(entry.id)} data-focus={pluginRowId(entry.id)} aria-label={`${entry.name}，插件详情`} onClick={event => openPlugin(entry.id, event.currentTarget)}>
+      <button type="button" className="plugin-entry-main" id={pluginRowId(entry.id)} data-focus={pluginRowId(entry.id)} aria-label={`${entry.name}，插件详情${updates.has(entry.id) ? '，可更新' : ''}`} onClick={event => openPlugin(entry.id, event.currentTarget)}>
         <PluginIcon entry={entry} />
         <span className="plugin-card-copy">
           <strong>{entry.name}</strong>
@@ -103,7 +117,7 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
         </span>
         {installed && (
           <span className="plugin-status" data-active={isPluginActive(installed)}>
-            {installedStatus(installed)}
+            {updates.has(entry.id) ? '更新至 ' + updates.get(entry.id) : installedStatus(installed)}
           </span>
         )}
         <ChevronRight aria-hidden="true" className="plugin-entry-chevron" size={18} />
@@ -130,14 +144,13 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
             插件市场
           </button>
           <button type="button" id="plugin-tab-installed" data-focus="plugin-tab-installed" aria-pressed={tab === 'installed'} onClick={() => selectTab('installed')}>
-            已安装
+            已安装{unread ? ` (${unread})` : ''}
           </button>
         </div>
         <button type="button" className="plugin-refresh" data-focus="plugin-refresh" aria-label="刷新插件目录" title="刷新插件目录" disabled={Boolean(busy)} onClick={() => void refresh()}>
           <RefreshCw size={17} className={busy === 'initial' || busy === 'refresh' ? 'spin' : undefined} aria-hidden="true" />
         </button>
       </div>
-      {tab === 'installed' && hasExtensionHost && <PluginSafeMode />}
       {tab === 'market' && (
         <div className="plugin-market-tools">
           <div className="plugin-search">
@@ -207,7 +220,12 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
           ) : null}
         </>
       ) : hasInstalled ? (
-        <ul className="plugin-list">{snapshot?.installed.map(plugin => row(plugin.entry, plugin))}</ul>
+        <ul className="plugin-list">
+          {snapshot?.installed
+            .slice()
+            .sort((a, b) => Number(updates.has(b.package.id)) - Number(updates.has(a.package.id)))
+            .map(plugin => row(plugin.entry, plugin))}
+        </ul>
       ) : !busy ? (
         <PluginEmpty
           action={
@@ -220,59 +238,6 @@ export function ExtensionsSettings({pluginId, onOpenPlugin}: Readonly<{pluginId?
         </PluginEmpty>
       ) : null}
     </section>
-  )
-}
-
-function PluginSafeMode() {
-  const [enabled, setEnabled] = useState<boolean>()
-  const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    void invoke<boolean>('extension_safe_mode').then(
-      value => {
-        if (active) setEnabled(value)
-      },
-      () => {
-        if (active) setFailed(true)
-      }
-    )
-    return () => {
-      active = false
-    }
-  }, [])
-  const toggle = async () => {
-    if (enabled === undefined || saving) return
-    setSaving(true)
-    setFailed(false)
-    try {
-      await invoke('extension_set_safe_mode', {enabled: !enabled})
-      setEnabled(!enabled)
-      window.dispatchEvent(new Event('bilimusic-plugin-safe-mode-changed'))
-    } catch {
-      setFailed(true)
-    } finally {
-      setSaving(false)
-    }
-  }
-  return (
-    <>
-      {enabled !== undefined && (
-        <button className="plugin-secondary" type="button" aria-pressed={enabled} disabled={saving} onClick={() => void toggle()}>
-          {enabled ? '退出插件安全模式' : '开启插件安全模式'}
-        </button>
-      )}
-      {enabled && (
-        <p className="plugin-message" role="status">
-          插件安全模式已开启，可执行插件已暂停。
-        </p>
-      )}
-      {failed && (
-        <p className="plugin-message plugin-error" role="alert">
-          暂时无法读取或切换插件安全模式。
-        </p>
-      )}
-    </>
   )
 }
 

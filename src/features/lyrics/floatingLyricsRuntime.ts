@@ -1,3 +1,4 @@
+import {playingChapter, subscribePlayingChapter} from '../chapters/playingChapter'
 import {invoke} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
 import {lyricDisplayText} from '../../domain/lyricDisplay'
@@ -93,7 +94,8 @@ export function startFloatingLyrics() {
       current = state.current,
       style = useFloatingPreferences.getState()
     const captions = useSubtitleState.getState()
-    const sourceTimeline = floatingTimeline(lines, stored?.biasMs || 0, subtitleScope(current?.source), captions)
+    const chapter = playingChapter()
+    const sourceTimeline = floatingTimeline(chapter?.lines ?? lines, chapter ? 0 : stored?.biasMs || 0, subtitleScope(current?.source), captions)
     const windowed = isMobile && sourceTimeline.lines.length > NATIVE_WINDOW_THRESHOLD
     if (sourceTimeline.lines !== displaySource) {
       displaySource = sourceTimeline.lines
@@ -104,8 +106,8 @@ export function startFloatingLyrics() {
     const timeline = {...sourceTimeline, lines: displayLines}
     const frame: FloatingFrame = {
       id: current?.id || '',
-      title: current?.title || 'BiliMusic',
-      artist: current?.artist || '',
+      title: chapter?.title || current?.title || 'BiliMusic',
+      artist: chapter?.artist ?? current?.artist ?? '',
       position: playbackClock(),
       rate: state.rate,
       playing: state.status === 'playing',
@@ -268,6 +270,11 @@ export function startFloatingLyrics() {
   )
   stop.push(
     useSubtitleState.subscribe(() => {
+      void publish()
+    })
+  )
+  stop.push(
+    subscribePlayingChapter(() => {
       void publish()
     })
   )

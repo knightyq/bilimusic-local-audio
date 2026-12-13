@@ -9,7 +9,7 @@ import {accountEpoch} from '../../services/accountScope'
 import {useOfflinePlayback} from '../player/offlinePlayback'
 import {useDownloadDirectories, type DownloadMode} from './useDownloadDirectories'
 import {directoryRows, downloadQueueSource, downloadCount, downloadTitle, matchesDirectoryName, matchesDownload, matchesDownloadDirectory, matchesDownloadTrack, type DirectoryRow} from '../../domain/downloadDirectories'
-import {isIOS, isAndroid} from '../../services/platform'
+import {isIOS, isAndroid, isOHOS, isMobile} from '../../services/platform'
 import {cancelDownload, pauseActiveDownload, removeQueuedTrack, resumeDownload, useDownloadBatch, visibleDownloadQueue} from './downloadBatch'
 import {focusSearch} from '../../shared/focusSearch'
 import {FloatingListAction} from '../../shared/FloatingListActions'
@@ -207,6 +207,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
     setExporting(true)
     try {
       await exportDownloads(items.map(item => item.id))
+      if (current() && isOHOS) setNotice('已保存到文件管理 → 下载 → app.bilimusic.harmony')
       if (current() && isAndroid) setNotice('已保存到下载目录，可在系统文件管理器中查看')
     } catch (cause) {
       if (current()) setError(commandErrorMessage(cause))
@@ -337,7 +338,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
       {showBulkActions && (
         <DownloadSelectionBar removal={removal} onMatched={() => void refetchDownloads({cancelRefetch: false})}>
           {selectedRetries.length > 0 && <FloatingListAction label="重试所选" short="重试" icon={<RotateCcw />} disabled={removal.removing || offline.offline} onClick={retrySelected} />}
-          {(isAndroid || isIOS) && selectedExports.length > 0 && <FloatingListAction label="导出" short="导出" icon={isIOS ? <Share /> : <FolderOutput />} disabled={exporting || removal.removing} onClick={() => void exportFiles(selectedExports)} />}
+          {isMobile && selectedExports.length > 0 && <FloatingListAction label="导出" short="导出" icon={isIOS ? <Share /> : <FolderOutput />} disabled={exporting || removal.removing} onClick={() => void exportFiles(selectedExports)} />}
         </DownloadSelectionBar>
       )}
       {notice && (
@@ -425,7 +426,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
               const track = item.track
               const title = downloadTitle(item)
               const completed = item.status === 'completed'
-              const exportable = completed && (isIOS || isAndroid)
+              const exportable = completed && isMobile
               const canRemove = canRemoveDownload(item)
               const retryable = canRetryDownload(item)
               const status = retryable ? commandErrorMessage(item.errorMessage, statusName[item.status]) : statusName[item.status]
@@ -472,8 +473,8 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
                           </button>
                         )}
                         {exportable && (
-                          <button type="button" className="icon-action" disabled={exporting} aria-label={isAndroid ? '导出到下载目录' : '分享或导出歌曲'} onClick={() => void exportFiles([item])}>
-                            {isAndroid ? <FolderOutput size={17} /> : <Share size={17} />}
+                          <button type="button" className="icon-action" disabled={exporting} aria-label={isIOS ? '分享或导出歌曲' : '导出到下载目录'} onClick={() => void exportFiles([item])}>
+                            {isIOS ? <Share size={17} /> : <FolderOutput size={17} />}
                           </button>
                         )}
                         {completed && track && <TrackMenuButton track={track} tracks={playableTracks} actions={menu} label="更多下载操作" />}
@@ -550,7 +551,7 @@ export function DownloadsView({active = true}: {active?: boolean} = {}) {
               )}
             </div>
           )}
-          <DownloadRemovalDetails removal={removal} keepsExportedFiles={isAndroid} />
+          <DownloadRemovalDetails removal={removal} keepsExportedFiles={isAndroid || isOHOS} />
           <footer>
             <button type="button" className="collection-flat-button" disabled={removal.removing} onClick={removal.cancel}>
               取消

@@ -101,6 +101,7 @@ fn restore(window: &WebviewWindow, normal: &NormalWindow) -> tauri::Result<()> {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn desktop_mini_state(
     window: WebviewWindow,
     state: tauri::State<'_, MiniPlayerState>,
@@ -123,6 +124,7 @@ pub fn desktop_mini_state(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn desktop_mini_set(
     window: WebviewWindow,
     state: tauri::State<'_, MiniPlayerState>,
@@ -179,6 +181,7 @@ pub fn desktop_mini_set(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn desktop_mini_panel(
     window: WebviewWindow,
     state: tauri::State<'_, MiniPlayerState>,

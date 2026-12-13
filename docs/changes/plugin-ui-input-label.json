@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "all"
+  ],
+  "summary": "标准页 Input 支持可见标签。",
+  "detail": "InputProps 新增可选 labelPosition: 'hidden' | 'above'，默认 hidden 保持现有行为；above 时宿主在输入框上方渲染可见 label，并与输入框关联。manifest 组件契约不变。"
+}

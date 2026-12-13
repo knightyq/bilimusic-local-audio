@@ -49,11 +49,12 @@ test('website recognizes titles from the static catalog and reloads published ca
   })
   t.after(() => processHandle.kill())
   const base = `http://127.0.0.1:${port}`
-  const recognize = title => fetch(base + '/api/v1/lexicon/recognize', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({title})
-  })
+  const recognize = title =>
+    fetch(base + '/api/v1/lexicon/recognize', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title})
+    })
 
   let response
   for (let attempt = 0; attempt < 30 && !response; attempt++) {

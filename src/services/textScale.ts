@@ -5,7 +5,10 @@ export const useTextScaleStore = create<{percent: number}>(() => ({percent: TEXT
 
 function applyTextScale(percent: number) {
   document.documentElement.style.setProperty('--text-scale', String(percent / 100))
-  useTextScaleStore.setState({percent})
+  if (useTextScaleStore.getState().percent !== percent) {
+    useTextScaleStore.setState({percent})
+    window.dispatchEvent(new Event('bilimusic-text-scale'))
+  }
 }
 
 function readTextScale() {

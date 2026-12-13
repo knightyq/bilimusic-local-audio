@@ -710,7 +710,11 @@ html[data-layout="large"],html[data-layout="large"] body,html[data-layout="large
 [data-layout="large"] .large-player-header .chapter-trigger[aria-expanded="true"] { color:var(--cyan); }
 .large-chapters-dialog .chapter-rows { max-height:100%; }
 
-.large-playlist-heading { position:sticky;top:0;z-index:2;background:var(--base); }
+.large-sticky-list-toolbar { position:sticky;top:0;z-index:var(--layer-toolbar);display:flow-root;background:var(--base); }
+.large-sticky-list-toolbar > .large-search { margin:8px 0; }
+.large-sticky-list-toolbar > .large-creator-toolbar { margin-bottom:0; }
+[data-layout="large"][data-keyboard-open] .large-sticky-list-toolbar { top:62px; }
+[data-layout="large"][data-keyboard-open] .large-sticky-list-toolbar > .large-toolbar { display:none; }
 .large-queue-tools { position:sticky;top:0;z-index:2;background:var(--panel); }
 .large-queue-tools > span { margin-right:auto; }
 .large-queue-tools > button { margin-left:8px; }

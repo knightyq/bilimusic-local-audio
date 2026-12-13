@@ -1,3 +1,5 @@
+import {PageFrame} from './Frames'
+import {trapTab, focusReturn} from './overlayFocus'
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal, flushSync} from 'react-dom'
 import {ChevronLeft} from './icons'
@@ -42,9 +44,11 @@ export function MobilePage({title, onBack, actions, children, scrollContent = tr
   }
   useOverlayDismiss(layer, true, close, true)
   useLayoutEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
+    const restore = focusReturn(document.activeElement as HTMLElement | null)
     const page = layer.current!
     const unlock = lockAppForPortal()
+    const onTab = (event: KeyboardEvent) => trapTab(event, page)
+    document.addEventListener('keydown', onTab, true)
     pages.push(page)
     updatePageStack()
     animatePage(page, 'forward', true)
@@ -52,11 +56,12 @@ export function MobilePage({title, onBack, actions, children, scrollContent = tr
     backButton?.focus({preventScroll: true})
     return () => {
       stopPageMotion(page)
+      document.removeEventListener('keydown', onTab, true)
       unlock()
       const index = pages.indexOf(page)
       if (index >= 0) pages.splice(index, 1)
       updatePageStack()
-      if (previous?.isConnected && !previous.closest('[inert]')) previous.focus({preventScroll: true})
+      restore()
     }
   }, [])
   const header = (
@@ -71,12 +76,12 @@ export function MobilePage({title, onBack, actions, children, scrollContent = tr
   return createPortal(
     <>
       <div className="mobile-page-scrim" aria-hidden="true" onClick={() => close()} />
-      <section ref={layer} className={`mobile-page ${className}`} data-mobile-page data-edge-back role="dialog" aria-modal="true" aria-label={title}>
+      <PageFrame ref={layer} className={`mobile-page ${className}`} data-mobile-page data-edge-back role="dialog" aria-modal="true" aria-label={title}>
         {header}
         <div className={scrollContent ? 'mobile-page-content' : 'mobile-page-content mobile-page-content-expanded'}>
           <ListActivity.Provider value={!closing}>{children}</ListActivity.Provider>
         </div>
-      </section>
+      </PageFrame>
     </>,
     document.body
   )

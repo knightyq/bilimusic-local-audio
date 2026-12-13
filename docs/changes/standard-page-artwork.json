@@ -1,0 +1,5 @@
+{
+  "kind": "fixed",
+  "platforms": ["all"],
+  "summary": "修复部分 WebView 阻止插件标准页面显示封面和头像的问题，展开歌曲时按行展示插件提供的补充信息。"
+}

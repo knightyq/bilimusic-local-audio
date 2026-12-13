@@ -14,10 +14,22 @@ import {searchPluginLyrics, useLyricProviders} from '../plugins/lyricProviders'
 import {LyricsChooser} from './LyricsChooser'
 import {saveTrackLyrics} from './saveTrackLyrics'
 
-export function TrackLyricsDialog({track, stored: currentSelection, onClose, onSaved}: {readonly track: Track; readonly stored?: StoredLyrics | null; readonly onClose: () => void; readonly onSaved?: (lyrics: StoredLyrics) => void}) {
+export function TrackLyricsDialog({
+  track,
+  stored: currentSelection,
+  onClose,
+  onSaved,
+  onPick
+}: {
+  readonly onPick?: (candidate: LyricCandidate, updateMetadata: boolean) => void
+  readonly track: Track
+  readonly stored?: StoredLyrics | null
+  readonly onClose: () => void
+  readonly onSaved?: (lyrics: StoredLyrics) => void
+}) {
   const client = useQueryClient(),
     epoch = useRef(accountEpoch()).current
-  const [query, setQuery] = useState(() => lyricSearchQuery(track, epoch))
+  const [query, setQuery] = useState(() => (onPick ? {title: track.title, artist: track.artist ?? ''} : lyricSearchQuery(track, epoch)))
   const {title, artist} = query
   const [manualOpen, setManualOpen] = useState(false),
     [manualText, setManualText] = useState('')
@@ -36,12 +48,13 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
     queryKey: accountQueryKey('lyric-editor', track.id),
     queryFn: () => getStoredLyrics(track.id),
     networkMode: 'always',
-    enabled: currentSelection === undefined,
+    enabled: !onPick && currentSelection === undefined,
     staleTime: 0,
     retry: false
   })
   const stored = currentSelection !== undefined ? currentSelection : (snapshot.data ?? null)
-  const warning = searchWarning || (stored && !stored.rawText && !lyricsWereCleared(stored) ? (stored.provider === 'local' ? '请在本机重新导入歌词正文。' : '暂未获取到歌词正文，可重新匹配。') : '')
+  const missingLyrics = stored?.provider === 'local' ? '请在本机重新导入歌词正文。' : '暂未获取到歌词正文，可重新匹配。'
+  const warning = searchWarning || (stored && !stored.rawText && !lyricsWereCleared(stored) ? missingLyrics : '')
   const valid = () => alive.current && epoch === accountEpoch()
   const search = async () => {
     const operation = ++request.current
@@ -110,7 +123,16 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
       if (valid()) setSaving(false)
     }
   }
-  const choose = (candidate: LyricCandidate, updateMetadata: boolean) => save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid), candidate.provider === 'local' ? undefined : query)
+  const choose = async (candidate: LyricCandidate, updateMetadata: boolean) => {
+    if (!onPick) return save(() => saveTrackLyrics(track, candidate, updateMetadata, client, valid), candidate.provider === 'local' ? undefined : query)
+    if (!valid()) return
+    try {
+      onPick(candidate, updateMetadata)
+      onClose()
+    } catch (cause) {
+      setError(commandErrorMessage(cause))
+    }
+  }
   const importLyrics = () => {
     const text = manualText.trim()
     if (!text) return Promise.resolve()
@@ -158,7 +180,7 @@ export function TrackLyricsDialog({track, stored: currentSelection, onClose, onS
         if (!pending.current) onClose()
       }}
       onClear={() => {
-        if (stored) void save(() => clearStoredLyrics(stored))
+        if (!onPick && stored) void save(() => clearStoredLyrics(stored))
       }}
       manualOpen={manualOpen}
       onManualOpen={setManualOpen}

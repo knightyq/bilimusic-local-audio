@@ -4,7 +4,7 @@
 // Usage: node scripts/plugins/generate-permissions.mjs [--check] [--target-version x.y.z]
 //   --check                 Report stale artifacts instead of writing them (CI).
 //   --target-version x.y.z  Newest app version an entry may claim in introducedIn.
-//                           Defaults to the version in the root package.json.
+//                           Defaults to the newer of the app and the SDK protocol target.
 //
 // permissions.json is the only source for names, introducedIn, risk, platform
 // rules and labels. METHODS and the scope predicates stay hand-written in
@@ -13,7 +13,7 @@
 import {readFile, writeFile} from 'node:fs/promises'
 import {join, resolve} from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {METHODS, PERMISSIONS as CONTRACT_PERMISSIONS} from '../../packages/plugin-sdk/contract.mjs'
+import {PROTOCOL_MIN_APP, METHODS, PARAMETER_LEVEL_PERMISSIONS, PERMISSIONS as CONTRACT_PERMISSIONS} from '../../packages/plugin-sdk/contract.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const SOURCE = 'packages/plugin-sdk/permissions.json'
@@ -112,6 +112,15 @@ function validateEntry(entry, index, names, {targetVersion, platforms}) {
   return problems
 }
 
+function validateParameterRules(methods, names) {
+  const problems = []
+  for (const [method, rules] of Object.entries(PARAMETER_LEVEL_PERMISSIONS)) {
+    if (!own(methods, method)) problems.push('Unknown parameter-level method ' + method)
+    for (const {permission} of rules) if (!names.includes(permission)) problems.push('Unknown parameter-level permission ' + permission)
+  }
+  return problems
+}
+
 function validateMethods(entries, names, methods) {
   const problems = []
   const methodPermissions = new Set(
@@ -119,6 +128,7 @@ function validateMethods(entries, names, methods) {
       .map(method => method.permission)
       .filter(Boolean)
   )
+  problems.push(...validateParameterRules(methods, names))
   for (const name of methodPermissions) if (!names.includes(name)) problems.push(`METHODS references ${name}, which is not registered in ${SOURCE}`)
   for (const entry of entries) {
     if (!isObject(entry) || typeof entry.name !== 'string') continue
@@ -151,6 +161,10 @@ export function validateEntries(entries, {targetVersion, methods = METHODS, plat
 
 export function renderModule(entries) {
   const permissions = entries.map(entry => `  ${quote(entry.name)}`).join(',\n')
+  const standalone = entries
+    .filter(entry => entry.standalone)
+    .map(entry => quote(entry.name))
+    .join(', ')
   const introduced = entries.map(entry => `  ${quote(entry.name)}: ${quote(entry.introducedIn)}`).join(',\n')
   const rules = entries
     .map(entry => {
@@ -167,6 +181,8 @@ export const SCOPE_MAX_BYTES = ${SCOPE_MAX_BYTES}
 export const PERMISSIONS = Object.freeze([
 ${permissions}
 ])
+
+export const STANDALONE_PERMISSIONS = Object.freeze([${standalone}])
 
 export const INTRODUCED_IN = Object.freeze({
 ${introduced}
@@ -194,6 +210,7 @@ export type PlatformRule = {include: readonly PermissionPlatform[]} | {exclude: 
 export declare const NAME_MAX_BYTES: ${NAME_MAX_BYTES}
 export declare const SCOPE_MAX_BYTES: ${SCOPE_MAX_BYTES}
 export declare const PERMISSIONS: readonly PermissionName[]
+export declare const STANDALONE_PERMISSIONS: readonly PermissionName[]
 export declare const INTRODUCED_IN: Readonly<Record<PermissionName, string>>
 export declare const platformRules: Readonly<Record<PermissionName, PlatformRule>>
 `
@@ -263,7 +280,8 @@ export async function loadSource(root = ROOT) {
 
 export async function generate({check = false, targetVersion, root = ROOT} = {}) {
   const entries = await loadSource(root)
-  const version = targetVersion ?? JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version
+  const app = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version
+  const version = targetVersion ?? (SEMVER.test(app) && compareVersions(app, PROTOCOL_MIN_APP) < 0 ? PROTOCOL_MIN_APP : app)
   const problems = validateEntries(entries, {targetVersion: version})
   if (problems.length) throw new Error(`Invalid ${SOURCE}:\n- ${problems.join('\n- ')}`)
   const artifacts = renderArtifacts(entries)

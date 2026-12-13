@@ -5,6 +5,7 @@ use crate::{
 use rusqlite::OptionalExtension;
 use tauri::State;
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn content_visibility(database: State<'_, Database>) -> Result<serde_json::Value, String> {
     let c = database.0.lock().map_err(|_| "数据库正忙")?;
     Ok(
@@ -12,6 +13,7 @@ pub fn content_visibility(database: State<'_, Database>) -> Result<serde_json::V
     )
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn content_visibility_save(
     database: State<'_, Database>,
     expected_session: String,

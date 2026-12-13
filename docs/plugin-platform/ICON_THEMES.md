@@ -39,7 +39,7 @@
 1. 选择允许再分发的图标库，保存其许可证与归属信息。
 2. 取出 `viewBox` 与各 `path` 的 `d`。将几何变换预先应用到路径，必要时把线段和其他形状转换为路径。将指数写法展开为普通十进制，沿用素材的描边和填充规则。
 3. 按语义槽位保存 JSON。相同视口的图标共用 `defaults`。给高频切换的图标提供 `filled` 可在详情页预览实心效果。
-4. 使用仓库的 `node packages/plugin-tools/cli.mjs build <插件目录>` 构建，并使用 `node scripts/plugins/catalog.mjs validate` 校验目录。源码检出中先运行 `npm run build:plugin-tools`。
+4. 使用仓库的 `node packages/plugin-tools/dist/cli.mjs build <插件目录>` 构建，并使用 `node scripts/plugins/catalog.mjs validate` 校验目录。源码检出中先运行 `npm run build:plugin-tools`。
 
 [L0 自动技术审查](PACKAGE.md)适用于仅贡献图标主题的包。清单入口须为 `null`，权限与依赖为空。包内仅包含清单、声明引用的 JSON 和图标目录下的 `LICENSE.txt` 或 `NOTICE.txt`。目录投稿仍通过现有作者归属、版本、摘要和托管资源校验。官方示例的目录归属采用既有 `bilimusic-examples` 发布命名空间，源元数据将 BiliMusic 标为作者。
 
@@ -85,8 +85,8 @@
 | `sun` | `theme-system` | `timer` | `trash` |
 | `triangle-alert` | `tv` | `tv-minimal-play` | `type` |
 | `unlink2` | `unlock` | `user` | `user-minus` |
-| `user-plus` | `volume` | `wand-sparkles` | `waves` |
-| `move` | `x` | `zap` |  |
+| `user-plus` | `volume` | `volume-x` | `wand-sparkles` |
+| `waves` | `move` | `x` | `zap` |
 
 ## 一键导入开源图标
 
@@ -95,8 +95,8 @@
 源码检出中先运行 `npm run build:plugin-tools`，下面两条命令依赖 `packages/plugin-tools/dist` 构建产物。
 
 ```sh
-node packages/plugin-tools/cli.mjs import-icons --from svg-dir ./heroicons/24/outline --map ./svg-map.json --output ./themes/outline.json
-node packages/plugin-tools/cli.mjs import-icons --from iconify ./node_modules/@iconify-json/tabler/icons.json --map ./tabler-map.json --output ./themes/tabler.json
+node packages/plugin-tools/dist/cli.mjs import-icons --from svg-dir ./heroicons/24/outline --map ./svg-map.json --output ./themes/outline.json
+node packages/plugin-tools/dist/cli.mjs import-icons --from iconify ./node_modules/@iconify-json/tabler/icons.json --map ./tabler-map.json --output ./themes/tabler.json
 ```
 
 映射文件以 BiliMusic 语义槽位为键，值为来源图标名，或者按顺序给出默认和实心图标名。例如 Tabler 可使用 `{"heart":["heart","heart-filled"],"search":"search","settings":"settings"}`。两个状态须共用视框，实心状态可使用带填充的彩色图形。文件夹徽章使用 `folder-pattern-1` 至 `folder-pattern-8`，跟随系统主题使用 `theme-system`，可以同样按槽位映射。定位当前播放使用 `locate-fixed`，例如 Lucide 映射 `{"locate-fixed":"lucide:locate-fixed"}`。

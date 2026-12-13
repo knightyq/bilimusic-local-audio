@@ -1,3 +1,6 @@
+import {useControlFocus} from './uiAdapter'
+import {Popover} from './Frames'
+import {viewportBounds} from './viewportRuntime'
 import {useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {Check, ChevronDown} from './icons'
@@ -41,6 +44,7 @@ export function Select({
   const open = !disabled && active !== null && enabled.length > 0
   const activeIndex = active !== null && enabled.includes(active) ? active : enabled[0]
   const close = () => setActive(null)
+  const focusProps = useControlFocus(close)
   const dismissFromOverlay = () => {
     close()
     if (isLargeLayout() && document.activeElement !== trigger.current) trigger.current?.focus({preventScroll: true})
@@ -53,19 +57,11 @@ export function Select({
     anchor.current = rect
     const list = panel.current
     const gap = 6
-    const inset = (side: 'top' | 'right' | 'bottom' | 'left') => {
-      const {style} = document.documentElement
-      return Math.max(8, (parseFloat(style.getPropertyValue(`--native-safe-${side}`)) || 0) + (parseFloat(style.getPropertyValue(`--safe-tweak-${side}`)) || 0))
-    }
-    const viewport = window.visualViewport
-    const top = viewport?.offsetTop ?? 0
-    const left = viewport?.offsetLeft ?? 0
-    const bottom = top + (viewport?.height ?? window.innerHeight)
-    const right = left + (viewport?.width ?? window.innerWidth) - inset('right')
-    list.style.width = `${Math.min(Math.max(rect.width, 160), right - left - inset('left'))}px`
-    list.style.left = `${Math.max(left + inset('left'), Math.min(rect.left, right - list.offsetWidth))}px`
-    const below = Math.max(0, bottom - inset('bottom') - rect.bottom - gap)
-    const above = Math.max(0, rect.top - top - inset('top') - gap)
+    const {left, right, top, bottom} = viewportBounds(8)
+    list.style.width = String(Math.max(0, Math.min(Math.max(rect.width, 160), right - left))) + 'px'
+    list.style.left = String(Math.max(left, Math.min(rect.left, right - list.offsetWidth))) + 'px'
+    const below = Math.max(0, bottom - rect.bottom - gap)
+    const above = Math.max(0, rect.top - top - gap)
     const placeAbove = list.offsetHeight > below && above > below
     list.style.maxHeight = `${Math.min(320, placeAbove ? above : below)}px`
     list.style.top = `${placeAbove ? rect.top - gap - list.offsetHeight : rect.bottom + gap}px`
@@ -100,12 +96,14 @@ export function Select({
     document.addEventListener('pointerdown', outside)
     window.addEventListener('scroll', scroll, true)
     window.addEventListener('resize', close)
+    window.addEventListener('bilimusic-viewport', close)
     viewport?.addEventListener('resize', close)
     viewport?.addEventListener('scroll', close)
     return () => {
       document.removeEventListener('pointerdown', outside)
       window.removeEventListener('scroll', scroll, true)
       window.removeEventListener('resize', close)
+      window.removeEventListener('bilimusic-viewport', close)
       viewport?.removeEventListener('resize', close)
       viewport?.removeEventListener('scroll', close)
     }
@@ -148,7 +146,7 @@ export function Select({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? `${listId}-${activeIndex}` : undefined}
-        onBlur={close}
+        {...focusProps}
         onClick={() => {
           if (open) close()
           else {
@@ -163,7 +161,7 @@ export function Select({
       </button>
       {open &&
         createPortal(
-          <div id={listId} ref={panel} className="ui-select-list" data-wrap-labels={wrapLabels || undefined} role="listbox" aria-label={label} data-overflow-panel>
+          <Popover id={listId} ref={panel} className="ui-select-list" data-wrap-labels={wrapLabels || undefined} role="listbox" aria-label={label} data-overflow-panel>
             {options.map((option, index) => (
               <button
                 type="button"
@@ -182,7 +180,7 @@ export function Select({
                 {index === selected && <Check size={16} aria-hidden="true" />}
               </button>
             ))}
-          </div>,
+          </Popover>,
           document.body
         )}
     </>

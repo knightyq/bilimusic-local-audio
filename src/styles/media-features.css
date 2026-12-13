@@ -44,7 +44,7 @@
 .action-menu-sheet .danmaku-settings input { height:32px; }
 .action-menu-sheet .playback-quality-settings select { font-size:var(--text-16); }
 
-.settings-card > .auto-resume-switch,.floating-enable-setting > .auto-resume-switch,.shortcut-global-setting > .auto-resume-switch {
+.settings-card > .auto-resume-switch,.floating-enable-setting > .auto-resume-switch,.shortcut-global-setting > .auto-resume-switch,.plugin-config-row > .auto-resume-switch {
   display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 44px;
   padding: 0; border: 0; border-radius: 12px; background: transparent;
 }

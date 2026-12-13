@@ -177,3 +177,14 @@ test('scope descriptions explain known operations and keep exact third-party ran
     {label: '最长时长', value: '0.75 秒'}
   ])
 })
+
+test('each built-in account operation has a distinct user-facing permission label', () => {
+  const routes = [...applicationRoutes].filter(([, route]) => route.provider === 'netease' && route.kind === 'account')
+  const names = routes.map(([, route]) => route.label)
+  assert.equal(new Set(names).size, routes.length)
+  for (const [id, operation] of routes) {
+    assert.match(operation.label, /^网易云音乐./u)
+    assert.deepEqual(describePluginPermissionScope({routes: [id]}), [{label: '服务功能', value: operation.label}])
+  }
+  assert.deepEqual(describePluginPermissionScope({routes: ['netease.cloud-songs', 'netease.user-playlists', 'netease.song-detail']}), [{label: '服务功能', value: '网易云音乐云盘曲目、网易云音乐个人歌单列表、网易云音乐歌曲详情'}])
+})

@@ -16,6 +16,7 @@ pub(super) const MAX_SONGS: usize = 5000;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalPlaylist {
     pub(super) name: String,
@@ -582,11 +583,13 @@ async fn read_playlist(input: &str) -> Result<ExternalPlaylist, CommandError> {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn external_playlist_read(input: String) -> Result<ExternalPlaylist, CommandError> {
     read_playlist(&input).await
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ImportEntry {
     track: TrackInput,
@@ -607,6 +610,7 @@ pub(crate) fn scope(connection: &Connection) -> String {
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playlist_import_scope(database: State<'_, Database>) -> Result<String, CommandError> {
     let connection = database.0.lock().map_err(CommandError::database)?;
     Ok(scope(&connection))
@@ -831,6 +835,7 @@ fn connection_archive_rows(c: &Connection, id: &str) -> Vec<(usize, String)> {
     .unwrap_or_default()
 }
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playlist_import_archive(
     database: State<'_, Database>,
     expected_scope: String,
@@ -878,6 +883,7 @@ pub fn playlist_import_archive(
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playlist_import_commit(
     database: State<'_, Database>,
     expected_scope: String,

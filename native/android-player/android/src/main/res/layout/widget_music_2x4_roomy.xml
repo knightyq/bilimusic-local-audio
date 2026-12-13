@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 由 tools/android-widget/mk-density.py 生成（scale=1.46、后缀 _roomy）。
+     尺寸改 values/dimens.xml、布局改 widget_music_2x4.xml，然后重新生成，别直接改这个文件。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- 0dp 高的占位：只给 launcher 一个「内容宽 276.4dp」的量宽信号，
+         否则卡片 match_parent 时 vivo 退回 minWidth=250dp 只给 3 列。 -->
+    <LinearLayout
+        android:layout_width="@dimen/widget_card_width_2x4_roomy"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:id="@+id/widget_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_card"
+        android:padding="@dimen/widget_pad_roomy"
+        android:clipToPadding="false"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/widget_cover"
+                android:layout_width="@dimen/widget_cover_size_roomy"
+                android:layout_height="@dimen/widget_cover_size_roomy"
+                android:layout_marginStart="@dimen/widget_cover_inset_2x4_roomy"
+                android:layout_marginTop="@dimen/widget_cover_inset_2x4_roomy"
+                android:background="@drawable/widget_cover"
+                android:translationX="@dimen/widget_cover_2x4_shift_x_roomy"
+                android:translationY="@dimen/widget_cover_2x4_shift_y_roomy"
+                android:clipToOutline="true"
+                android:contentDescription="@string/widget_cover"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_widget_cover_placeholder" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="@dimen/widget_cover_text_gap_roomy"
+                android:layout_marginTop="@dimen/widget_cover_inset_2x4_roomy"
+                android:translationX="@dimen/widget_text_2x4_shift_x_roomy"
+                android:translationY="@dimen/widget_text_2x4_shift_y_roomy"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_idle_title"
+                    android:textColor="@color/widget_text"
+                    android:textSize="@dimen/widget_title_2x4_roomy"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/widget_artist_margin_top_roomy"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_idle_subtitle"
+                    android:textColor="@color/widget_subtitle"
+                    android:textSize="@dimen/widget_artist_roomy" />
+
+                <TextView
+                    android:id="@+id/widget_lyric"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/widget_lyric_margin_top_2x4_roomy"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_subtitle"
+                    android:textSize="@dimen/widget_lyric_2x4_roomy" />
+            </LinearLayout>
+        </LinearLayout>
+
+
+        <!-- C 方案：封面行贴顶、按键行贴底，多出来的高度全给这一段 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/widget_progress_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/widget_progress_margin_top_roomy"
+            android:layout_marginBottom="@dimen/widget_progress_margin_bottom_roomy"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_elapsed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:minWidth="@dimen/widget_progress_time_width_roomy"
+                android:text="0:00"
+                android:textColor="@color/widget_subtitle"
+                android:textSize="@dimen/widget_progress_time_roomy" />
+
+            <ProgressBar
+                android:id="@+id/widget_progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_progress_height_roomy"
+                android:layout_marginStart="@dimen/widget_progress_time_gap_roomy"
+                android:layout_marginEnd="@dimen/widget_progress_time_gap_roomy"
+                android:layout_weight="1"
+                android:max="1000"
+                android:progress="0"
+                android:progressDrawable="@drawable/widget_progress_bar" />
+
+            <TextView
+                android:id="@+id/widget_duration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:minWidth="@dimen/widget_progress_time_width_roomy"
+                android:text="0:00"
+                android:textColor="@color/widget_subtitle"
+                android:textSize="@dimen/widget_progress_time_roomy" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/widget_button_height_roomy"
+            android:layout_marginBottom="@dimen/widget_row_margin_bottom_2x4_roomy"
+            android:orientation="horizontal"
+            android:translationX="@dimen/widget_row_2x4_shift_x_roomy"
+            android:translationY="@dimen/widget_row_2x4_shift_y_roomy">
+
+            <ImageView
+                android:id="@+id/widget_mode"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_side_button_height_2x4_roomy"
+                android:layout_gravity="bottom"
+                android:layout_weight="1"
+                android:alpha="0.6"
+                android:contentDescription="@string/widget_mode"
+                android:translationY="@dimen/widget_side_button_2x4_lift_roomy"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_repeat" />
+
+            <ImageView
+                android:id="@+id/widget_previous"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_previous"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_previous" />
+
+            <ImageView
+                android:id="@+id/widget_toggle"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_play"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_play" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_button_height_roomy"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_next"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_next" />
+
+            <ImageView
+                android:id="@+id/widget_heart"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/widget_side_button_height_2x4_roomy"
+                android:layout_gravity="bottom"
+                android:layout_weight="1"
+                android:alpha="0.6"
+                android:contentDescription="@string/widget_favorite"
+                android:translationY="@dimen/widget_side_button_2x4_lift_roomy"
+                android:padding="@dimen/widget_button_padding_roomy"
+                android:src="@drawable/ic_widget_heart" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

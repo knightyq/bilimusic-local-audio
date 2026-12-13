@@ -34,5 +34,6 @@ export const permissionLabels: Record<string, string> = {
   'accounts.request': '向已连接的音乐服务发起请求',
   'tasks.background': '安排定时任务',
   'extensions.provide': '提供插件接口',
-  'extensions.call': '调用其他插件'
+  'extensions.call': '调用其他插件',
+  'storage.blob': '读写插件私有 Blob 存储'
 }

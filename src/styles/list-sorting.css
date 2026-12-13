@@ -29,4 +29,9 @@
   .list-sort-menu>button[role="menuitemradio"] { min-height:48px;padding:12px;font-size:var(--text-14); }
 }
 .list-sort-control .sort-current-label,.list-sort-control .sort-trigger-chevron { display:none; }
-@media(max-width:960px) { .library-list-toolbar-compact .list-sort-control>.action-menu-trigger.action-menu-trigger { width:40px;min-width:40px;height:40px;min-height:40px; } }
+
+@media(max-width:960px) {
+  .playlist-sticky-toolbar .list-sort-control > .action-menu-trigger {
+    width:var(--control-touch);min-width:var(--control-touch);height:var(--control-touch);min-height:var(--control-touch);
+  }
+}

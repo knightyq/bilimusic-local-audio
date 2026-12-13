@@ -1,3 +1,5 @@
+mod declarations;
+use super::limits_generated;
 use super::permissions_generated::{PERMISSIONS, static_platform_permission};
 use super::schema::{self, Author, Platform, Revocation};
 use super::service::ServiceDescriptor;
@@ -11,9 +13,6 @@ use std::{
     sync::Arc,
 };
 
-pub(super) const ARCHIVE_LIMIT: usize = 16 * 1024 * 1024;
-const CONTENT_LIMIT: usize = 64 * 1024 * 1024;
-const FILE_LIMIT: usize = 2048;
 const BMPLUGIN: &str = "bmplugin/1";
 const DECLARATION: &str = "declaration/1";
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
@@ -37,6 +36,7 @@ pub(super) fn platform_permission(name: &str, platform: Platform) -> bool {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Grant {
     pub name: String,
@@ -45,6 +45,7 @@ pub struct Grant {
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PermissionRequest {
     pub name: String,
@@ -62,7 +63,24 @@ fn default_required() -> bool {
 
 impl PermissionRequest {
     pub(super) fn supported(&self, platform: Platform) -> bool {
+        if self.standard_page() {
+            return static_platform_permission(&self.name, platform);
+        }
         platform_permission(&self.name, platform)
+    }
+
+    fn standard_page(&self) -> bool {
+        self.name == "views.open"
+            && self
+                .scope
+                .as_ref()
+                .and_then(|value| value.get("renderers"))
+                .and_then(Value::as_array)
+                .is_some_and(|names| names.iter().any(|item| item == "standard"))
+    }
+
+    pub(super) fn accepts_webview(&self, available: bool) -> bool {
+        self.name != "views.open" || self.standard_page() || available
     }
 
     pub(super) fn applies(&self, current: Platform) -> bool {
@@ -101,6 +119,7 @@ fn valid_permissions(requests: &[PermissionRequest], targets: &[Platform]) -> bo
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Dependency {
     pub id: String,
@@ -139,6 +158,7 @@ fn valid_dependencies(dependencies: &[Dependency], supported: &[Platform]) -> bo
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ExecutableManifest {
     format: String,
@@ -178,6 +198,21 @@ pub struct ExecutablePlugin {
 }
 
 impl ExecutablePlugin {
+    pub(super) fn resource_bytes(&self) -> usize {
+        self.resources.values().map(Vec::len).sum()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shares_assets(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.resources, &other.resources)
+    }
+
+    /// Only declared shapes are exposed to the main UI. Loading the snapshot
+    /// neither instantiates the plugin nor requires a network connection.
+    pub fn contribution_icons(&self) -> Option<Value> {
+        declarations::icon_documents(&self.manifest, &self.resources)
+    }
+
     pub fn icon_theme(&self, id: &str) -> Option<Value> {
         let path = super::icon_themes::resource(self.manifest.contributes.get("iconThemes")?, id)?;
         super::icon_themes::parse(self.asset(path)?)
@@ -189,6 +224,7 @@ impl ExecutablePlugin {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopCatalog {
     schema_version: u8,
@@ -210,6 +246,7 @@ pub struct DesktopCatalog {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(deny_unknown_fields)]
 pub struct DesktopEntry {
     pub id: String,
@@ -226,6 +263,7 @@ pub struct DesktopEntry {
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopRelease {
     pub format: String,
@@ -268,8 +306,11 @@ impl DesktopRelease {
                         .filter(|permission| permission.required && permission.applies(platform))
                         .all(|permission| {
                             permission.supported(platform)
-                                && (permission.name != "views.open"
-                                    || supports_page(&self.min_web_view, platform, web_view))
+                                && permission.accepts_webview(supports_page(
+                                    &self.min_web_view,
+                                    platform,
+                                    web_view,
+                                ))
                         })
                 },
             )
@@ -293,7 +334,7 @@ impl DesktopRelease {
             && (self.dependencies.is_empty() || self.host_api_version == 2 && self.executable())
             && valid_dependencies(&self.dependencies, &self.platforms)
             && schema::lower_hex(&self.sha256, 64)
-            && (1..=ARCHIVE_LIMIT).contains(&self.size);
+            && (1..=limits_generated::ARCHIVE_BYTES).contains(&self.size);
         common
             && match (self.format.as_str(), self.host_api_version) {
                 (BMPLUGIN, 1 | 2) => {
@@ -353,6 +394,14 @@ impl DesktopCatalog {
 
     pub(super) fn issued_at(&self) -> Option<u64> {
         self.issued_at
+    }
+
+    /// Identifier of the trust key that signed this catalog. It is shared by
+    /// every plugin in the catalog and rotates with the trust epoch, so it is
+    /// recorded with Blob objects for diagnostics but never compared when
+    /// mounting retained data.
+    pub(super) fn signing_key_id(&self) -> Option<&str> {
+        self.key_id.as_deref()
     }
 
     pub(super) fn revoked(&self, id: &str, version: &Version) -> bool {
@@ -508,7 +557,7 @@ pub(super) fn verify_executable(
     }
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
     if archive.is_empty()
-        || archive.len() > FILE_LIMIT
+        || archive.len() > limits_generated::FILE_COUNT
         || archive.has_duplicate_names()
         || archive.has_overlapping_entries().ok()?
     {
@@ -516,7 +565,7 @@ pub(super) fn verify_executable(
     }
     let mut resources = BTreeMap::new();
     let mut paths = BTreeSet::new();
-    let mut remaining = CONTENT_LIMIT;
+    let mut remaining = limits_generated::EXPANDED_BYTES;
     for index in 0..archive.len() {
         let mut item = archive.by_index(index).ok()?;
         let path = std::str::from_utf8(item.name_raw()).ok()?.to_owned();
@@ -535,7 +584,7 @@ pub(super) fn verify_executable(
             return None;
         }
         let limit = if path == "manifest.json" {
-            remaining.min(schema::PACKAGE_LIMIT)
+            remaining.min(limits_generated::MANIFEST_BYTES)
         } else {
             remaining
         };
@@ -588,9 +637,11 @@ pub(super) fn verify_executable(
         || !manifest.entry.as_ref().is_none_or(|path| {
             path.starts_with("code/")
                 && path.ends_with(".js")
-                && resources
-                    .get(path)
-                    .is_some_and(|code| std::str::from_utf8(code).is_ok())
+                && resources.get(path).is_some_and(|code| {
+                    !code.is_empty()
+                        && code.len() <= limits_generated::ENTRY_SOURCE_BYTES
+                        && std::str::from_utf8(code).is_ok()
+                })
         })
         || !manifest.contributes.keys().all(|kind| {
             matches!(
@@ -601,6 +652,7 @@ pub(super) fn verify_executable(
                     | "settings"
                     | "configuration"
                     | "themes"
+                    | "icons"
                     | "iconThemes"
                     | "activationEvents"
                     | "providers"
@@ -643,22 +695,21 @@ pub(super) fn verify_executable(
     {
         return None;
     }
-    for (kind, extension) in [("views", ".html"), ("themes", ".json")] {
-        if let Some(entries) = manifest.contributes.get(kind)
-            && !entries.as_array()?.iter().all(|entry| {
-                entry
-                    .get("entry")
-                    .and_then(Value::as_str)
-                    .is_some_and(|path| {
-                        path.ends_with(extension)
-                            && resources
-                                .get(path)
-                                .is_some_and(|content| std::str::from_utf8(content).is_ok())
-                    })
-            })
-        {
-            return None;
-        }
+    declarations::validate(&manifest, &resources)?;
+    if let Some(entries) = manifest.contributes.get("themes")
+        && !entries.as_array()?.iter().all(|entry| {
+            entry
+                .get("entry")
+                .and_then(Value::as_str)
+                .is_some_and(|path| {
+                    path.ends_with(".json")
+                        && resources
+                            .get(path)
+                            .is_some_and(|content| std::str::from_utf8(content).is_ok())
+                })
+        })
+    {
+        return None;
     }
     Some(ExecutablePlugin {
         manifest,
@@ -690,6 +741,8 @@ struct SlotDeclaration {
     title: String,
     placement: SlotPlacement,
     template: SlotTemplate,
+    #[serde(default, rename = "icon")]
+    _icon: Option<Value>,
     #[serde(default, deserialize_with = "optional_text")]
     command: Option<String>,
     #[serde(default, rename = "tabLabel", deserialize_with = "optional_text")]
@@ -958,6 +1011,51 @@ mod tests {
         assert!(!valid_device_layout(
             &json!({"safeArea": {"title": "有效", "extra": true}})
         ));
+    }
+
+    #[test]
+    fn installation_rejects_empty_and_oversized_entry_sources() {
+        use std::io::{Cursor, Write};
+
+        let id = "fixture.entry-source";
+        let metadata = json!({
+            "format": "bmplugin/1", "hostApiVersion": 2, "version": "1.0.0",
+            "minAppVersion": "0.4.8", "platforms": ["windows"], "permissions": []
+        });
+        let mut manifest = metadata.clone();
+        manifest["id"] = json!(id);
+        manifest["entry"] = json!("code/main.js");
+        let archive = |code: &[u8]| {
+            let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            writer
+                .start_file("manifest.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer
+                .write_all(&serde_json::to_vec(&manifest).unwrap())
+                .unwrap();
+            writer
+                .start_file("code/main.js", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(code).unwrap();
+            writer.finish().unwrap().into_inner()
+        };
+        let release = |archive: &[u8]| {
+            let mut fields = metadata.clone();
+            fields["changelog"] = json!(["Test release"]);
+            fields["sha256"] = json!(schema::sha256(archive));
+            fields["size"] = json!(archive.len());
+            serde_json::from_value::<DesktopRelease>(fields).unwrap()
+        };
+
+        let code = b"export function activate() {}\n";
+        let valid = archive(code);
+        assert!(verify_executable(&valid, id, &release(&valid)).is_some());
+        let empty = archive(b"");
+        assert!(verify_executable(&empty, id, &release(&empty)).is_none());
+        let oversized = archive(&vec![b' '; super::limits_generated::ENTRY_SOURCE_BYTES + 1]);
+        assert!(verify_executable(&oversized, id, &release(&oversized)).is_none());
+        let limit = archive(&vec![b' '; super::limits_generated::ENTRY_SOURCE_BYTES]);
+        assert!(verify_executable(&limit, id, &release(&limit)).is_some());
     }
 
     #[test]

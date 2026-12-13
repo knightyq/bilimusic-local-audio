@@ -42,7 +42,7 @@ internal object ApkUpdateInstaller {
             version == expectedVersion && candidateVersion > currentVersion &&
                 (expectedVersionCode == null || candidateVersion == expectedVersionCode),
         ) { "安装包版本不正确，请重新检查更新" }
-        require(currentSigners.isNotEmpty() && candidateSigners.isNotEmpty()) { "无法读取应用签名，请从官网下载并手动安装" }
+        require(currentSigners.isNotEmpty() && candidateSigners.isNotEmpty()) { "无法读取应用签名，请从发布页下载并手动安装" }
         require(currentSigners == candidateSigners) { "安装包签名与当前应用不一致" }
     }
 

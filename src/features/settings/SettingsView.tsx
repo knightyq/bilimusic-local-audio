@@ -1,10 +1,12 @@
 import {SongRecognitionSettings} from './SongRecognitionSettings'
 import {ThemeSettings} from './ThemeSettings'
 import {TextSizeSettings} from './TextSizeSettings'
+import {WidgetSettings} from './WidgetSettings'
 import {PluginThemeSetting} from './PluginThemeSetting'
 import {PluginIconThemeSetting} from './PluginIconThemeSetting'
 import {LocalDataSettings} from './LocalDataSettings'
 import {LocalAudioSettings} from './LocalAudioSettings'
+import {PluginBlobSettings} from './PluginBlobSettings'
 import {AutoMatchLinkedSetting} from './AutoMatchLinkedSetting'
 import {PluginSettingsEntry} from './PluginSettings'
 import {ExtensionSettingsEntry} from './ExtensionsSettings'
@@ -22,8 +24,9 @@ import {FeedbackSettings} from './FeedbackSettings'
 import {UpdateSettings} from './UpdateSettings'
 import {PlaybackCacheSettings} from './PlaybackCacheSettings'
 import {ResumeSettings} from './ResumeSettings'
+import {PlaybackEffectSettings} from './PlaybackEffectSettings'
 import {SyncSettings} from '../sync/SyncSettings'
-import {isMobile, isIOS, isOHOS, isAndroid} from '../../services/platform'
+import {isMobile, isIOS, isOHOS, isAndroid, hasPlaybackEffects} from '../../services/platform'
 import {AndroidDownloadDestinationField} from '../downloads/AndroidDownloadDestination'
 import {Cloud, Download, FolderOpen, HardDrive, LoaderCircle} from '../../shared/icons'
 import {SettingsDisclosure} from './SettingsDisclosure'
@@ -77,6 +80,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <div className="settings-group-body">
           <ThemeSettings />
           <TextSizeSettings />
+          {isAndroid && <WidgetSettings />}
           <PluginThemeSetting />
           <PluginIconThemeSetting />
         </div>
@@ -86,6 +90,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <div className="settings-group-body">
           <ExtensionSettingsEntry onOpen={onOpenExtensions} />
           <PluginSettingsEntry onOpen={onOpenPluginSettings} />
+          <PluginBlobSettings />
           {isAndroid && <LocalAudioSettings onDirectoryChanged={onLocalDirectoryChanged} onReturnToLocalRoot={onReturnToLocalRoot} />}
         </div>
       </section>
@@ -93,6 +98,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <h3 id="settings-playback">播放与歌词</h3>
         <div className="settings-group-body">
           <WindowCloseSettings />
+          {hasPlaybackEffects && <PlaybackEffectSettings />}
           <ResumeSettings />
           <LoudnessSettings />
           {isMobile && !isIOS && <AudioFocusSettings />}
@@ -118,6 +124,17 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
           <SettingsDisclosure icon={<HardDrive />} title="播放缓存" description="管理缓存容量，清理已听片段">
             <PlaybackCacheSettings embedded />
           </SettingsDisclosure>
+          {isOHOS && (
+            <div className="settings-card">
+              <div className="settings-icon">
+                <Download />
+              </div>
+              <div>
+                <strong>下载目录</strong>
+                <small>文件管理 → 下载 → app.bilimusic.harmony</small>
+              </div>
+            </div>
+          )}
           {isAndroid ? (
             <SettingsDisclosure icon={<Download />} title="下载目录" description="管理下载音乐的保存文件夹">
               <AndroidDownloadDestinationField />

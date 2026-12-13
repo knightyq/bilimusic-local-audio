@@ -25,6 +25,12 @@ export function ListSearch({query, onChange, count, label = '搜索列表中的�
     onChange('')
     requestAnimationFrame(() => trigger.current?.focus({preventScroll: true}))
   }
+  useLayoutEffect(() => {
+    if (!open) return
+    const toolbar = holder.current?.closest('.library-list-toolbar')
+    toolbar?.setAttribute('data-search-open', '')
+    return () => toolbar?.removeAttribute('data-search-open')
+  }, [open])
   const previous = useRef('')
   const origin = useRef<{element: HTMLElement; top: number} | undefined>(undefined)
   const change = (value: string) => {

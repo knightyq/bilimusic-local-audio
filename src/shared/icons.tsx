@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- The shared module exports the icon slot list and the components created from it. */
-import {forwardRef, useSyncExternalStore, type ComponentType, type Ref} from 'react'
+import {forwardRef, useSyncExternalStore, type ComponentType, type ReactNode, type Ref} from 'react'
 import {
   Activity as LucideActivity,
   Album as LucideAlbum,
@@ -141,6 +141,7 @@ import {
   UserRoundMinus as LucideUserRoundMinus,
   UserRoundPlus as LucideUserRoundPlus,
   Volume2 as LucideVolume2,
+  VolumeX as LucideVolumeX,
   WandSparkles as LucideWandSparkles,
   Waves as LucideWaves,
   X as LucideX,
@@ -148,6 +149,7 @@ import {
   type LucideIcon,
   type LucideProps
 } from 'lucide-react'
+import type {IconDeclaration, IconReference} from '../../packages/plugin-sdk/sdk.mjs'
 import type {IconSlot, IconThemeDocument, IconThemeOptions, IconThemePaint, IconThemePath, IconThemeShape} from '../../packages/plugin-sdk/theme.mjs'
 import {useExtensionIconTheme} from '../services/extensionIconTheme'
 
@@ -213,7 +215,8 @@ function VectorIcon({
   originalName,
   ref,
   ...props
-}: Omit<AppIconProps, 'fallback' | 'theme'> & {
+}: Omit<AppIconProps, 'fallback' | 'theme' | 'name'> & {
+  name: string
   shape: IconThemeShape
   defaults?: IconThemeOptions
   originalName?: string
@@ -273,7 +276,30 @@ function VectorIcon({
   )
 }
 
+const hostIcons = new Map<string, {slot: IconSlot; fallback: LucideIcon}>()
+export type IconOwner = {
+  manifest: {id: string; contributes?: {icons?: IconDeclaration[]}}
+  digest?: string
+  iconDocuments?: Record<string, IconThemeDocument>
+}
+
+// Documents belong to the verified installation snapshot. Never look up a
+// package name globally or substitute a remote URL for a missing shape.
+export function ResourceIcon({owner, icon, active, size = 18, fallback = null}: {readonly owner: IconOwner; readonly icon: IconReference; readonly active?: boolean; readonly size?: number; readonly fallback?: ReactNode}) {
+  const missing = <>{fallback}</>
+  if (icon.kind === 'host') {
+    const entry = hostIcons.get(icon.id)
+    return entry ? <AppIcon name={entry.slot} fallback={entry.fallback} active={active} size={size} /> : missing
+  }
+  const resource = owner.manifest.contributes?.icons?.find(candidate => candidate.id === icon.id)
+  if (!resource || !owner.digest) return missing
+  const document = owner.iconDocuments?.[resource.entry]
+  if (!document || !Object.hasOwn(document.icons, resource.name)) return missing
+  return <VectorIcon key={JSON.stringify([owner.manifest.id, owner.digest, icon.id])} name={icon.id} shape={document.icons[resource.name]} defaults={document.defaults} active={active} size={size} />
+}
+
 function themed(slot: IconSlot, fallback: LucideIcon) {
+  hostIcons.set(slot, {slot, fallback})
   const Icon = forwardRef<SVGSVGElement, LucideProps & {active?: boolean; theme?: IconThemeDocument | null}>((props, ref) => <AppIcon {...props} ref={ref} name={slot} fallback={fallback} />)
   Icon.displayName = fallback.displayName
   return Icon
@@ -419,6 +445,7 @@ export const UserRound = themed('user', LucideUserRound)
 export const UserRoundMinus = themed('user-minus', LucideUserRoundMinus)
 export const UserRoundPlus = themed('user-plus', LucideUserRoundPlus)
 export const Volume2 = themed('volume', LucideVolume2)
+export const VolumeX = themed('volume-x', LucideVolumeX)
 export const WandSparkles = themed('wand-sparkles', LucideWandSparkles)
 export const Waves = themed('waves', LucideWaves)
 export const X = themed('x', LucideX)

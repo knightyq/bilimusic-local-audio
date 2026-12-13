@@ -1,0 +1,23 @@
+.ui-frame-layer > .unified-playlist-picker {
+  align-self:center;
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+  border-radius:18px;
+}
+.unified-playlist-picker > header { flex:none }
+.unified-playlist-picker > p {
+  flex:none;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.unified-playlist-picker > .playlist-destinations {
+  min-height:0;
+  max-height:calc(var(--ui-layout-height,80vh) * .5);
+}
+[data-layout="mobile"] .unified-playlist-picker .playlist-create-inline > input,
+[data-layout="mobile"] .unified-playlist-picker .playlist-create-inline > button,
+[data-layout="mobile"] .unified-playlist-picker .playlist-create-inline > label,
+[data-layout="mobile"] .unified-playlist-picker > header button { min-height:44px }
+[data-layout="mobile"] .unified-playlist-picker > header button {min-width:44px}

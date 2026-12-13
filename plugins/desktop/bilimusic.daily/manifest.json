@@ -1,9 +1,9 @@
 {
   "format": "bmplugin/1",
   "id": "bilimusic.daily",
-  "version": "2.0.3",
-  "hostApiVersion": 1,
-  "minAppVersion": "0.4.8",
+  "version": "2.1.0",
+  "hostApiVersion": 2,
+  "minAppVersion": "0.6.0",
   "platforms": [
     "macos",
     "windows",
@@ -16,7 +16,13 @@
   "entry": "code/main.js",
   "permissions": [
     {
-      "name": "views.open"
+      "name": "views.open",
+      "scope": {
+        "renderers": [
+          "standard",
+          "webview"
+        ]
+      }
     },
     {
       "name": "accounts.connect",
@@ -117,6 +123,14 @@
     {
       "name": "lyrics.write",
       "required": false
+    },
+    {
+      "name": "extensions.provide",
+      "scope": {
+        "contracts": [
+          "bilimusic.content.browse"
+        ]
+      }
     }
   ],
   "contributes": {
@@ -126,7 +140,11 @@
         "title": "每日推荐",
         "placements": [
           "plugin.tools"
-        ]
+        ],
+        "icon": {
+          "kind": "plugin",
+          "id": "entry"
+        }
       }
     ],
     "views": [
@@ -135,6 +153,26 @@
         "title": "每日推荐",
         "entry": "views/index.html",
         "presentation": "page"
+      },
+      {
+        "id": "recommendations",
+        "title": "每日推荐",
+        "renderer": "standard",
+        "presentation": "page",
+        "registration": "recommendations",
+        "uiEntry": "code/recommendations.js",
+        "components": [
+          "Stack",
+          "Text",
+          "Button",
+          "TrackList"
+        ],
+        "skeleton": "list",
+        "fallback": "daily",
+        "icon": {
+          "kind": "plugin",
+          "id": "entry"
+        }
       }
     ],
     "slots": [
@@ -143,7 +181,26 @@
         "title": "每日推荐",
         "placement": "explore.cards",
         "template": "card",
-        "command": "open"
+        "command": "open",
+        "icon": {
+          "kind": "plugin",
+          "id": "entry"
+        }
+      }
+    ],
+    "icons": [
+      {
+        "id": "entry",
+        "entry": "icons/entry.json",
+        "name": "main"
+      }
+    ],
+    "providers": [
+      {
+        "id": "songs",
+        "contract": "bilimusic.content.browse",
+        "version": 1,
+        "title": "每日推荐"
       }
     ]
   }

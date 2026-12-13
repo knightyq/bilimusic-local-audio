@@ -1,0 +1,238 @@
+{
+  "minimumApp": "0.6.0",
+  "protocols": {
+    "bilimusic.content.browse": 1,
+    "bilimusic.content.resolve": 1,
+    "standard-ui": 1,
+    "standard-navigation": 1,
+    "player.queue-entries": 1
+  },
+  "limits": {
+    "pageEntries": 200,
+    "batchBytes": 65536,
+    "unacknowledged": 4,
+    "nodes": 4096,
+    "depth": 32,
+    "icons": 64,
+    "navigationDepth": 8,
+    "navigationBytes": 131072
+  },
+  "components": {
+    "Stack": {
+      "events": [],
+      "children": true
+    },
+    "Grid": {
+      "events": [],
+      "children": true
+    },
+    "Text": {
+      "events": [],
+      "children": false
+    },
+    "Button": {
+      "events": [
+        "press"
+      ],
+      "children": false
+    },
+    "Input": {
+      "events": [
+        "input",
+        "submit"
+      ],
+      "children": false
+    },
+    "Tabs": {
+      "events": [
+        "change"
+      ],
+      "children": false
+    },
+    "Skeleton": {
+      "events": [],
+      "children": false
+    },
+    "Artwork": {
+      "events": [],
+      "children": false
+    },
+    "TrackRow": {
+      "events": [
+        "press",
+        "menu",
+        "selectVideo"
+      ],
+      "children": false,
+      "capability": "bilimusic.content.browse"
+    },
+    "TrackList": {
+      "events": [
+        "range",
+        "press",
+        "menu",
+        "selectVideo"
+      ],
+      "children": false,
+      "capability": "bilimusic.content.browse"
+    },
+    "VideoPicker": {
+      "events": [
+        "select",
+        "cancel"
+      ],
+      "children": false,
+      "capability": "catalog.search"
+    },
+    "Menu": {
+      "events": [
+        "select"
+      ],
+      "children": false
+    },
+    "Status": {
+      "events": [
+        "retry",
+        "refresh"
+      ],
+      "children": false
+    }
+  },
+  "examples": {
+    "BrowseRequest": {
+      "directory": "songs",
+      "sort": "rank",
+      "limit": 50
+    },
+    "BrowseResult": {
+      "directory": "songs",
+      "listRevision": "v1",
+      "items": [
+        {
+          "sourceEntryId": "row-7",
+          "title": "Song",
+          "rank": 7,
+          "artistCredit": "A / B",
+          "artworkUrls": [
+            "https://images.example.com/7.jpg"
+          ],
+          "playback": {
+            "kind": "resolve",
+            "resolver": "music"
+          }
+        }
+      ],
+      "reread": true,
+      "total": 1
+    },
+    "ResolveRequest": {
+      "directory": "songs",
+      "listRevision": "v1",
+      "sourceEntryId": "row-7",
+      "purpose": "play"
+    },
+    "ResolveResult": {
+      "kind": "source",
+      "source": {
+        "provider": "bilibili",
+        "videoId": "BV1234567890",
+        "part": 1
+      }
+    },
+    "PlayListRequest": {
+      "snapshot": "snapshot-1",
+      "sourceEntryId": "row-7"
+    },
+    "QueuePosition": {
+      "queueId": "q",
+      "revision": "r1",
+      "current": "item-1"
+    },
+    "QueueEntries": {
+      "queueId": "q",
+      "revision": "r1",
+      "items": [
+        {
+          "queueEntryId": "item-1",
+          "sourceEntryId": "row-7",
+          "title": "Song",
+          "bindingVersion": 0,
+          "status": "pending"
+        }
+      ]
+    },
+    "QueueEntryEdit": {
+      "kind": "addList",
+      "snapshot": "snapshot-1",
+      "where": "next"
+    },
+    "StandardBatch": {
+      "page": "page-1",
+      "sequence": 1,
+      "baseRevision": "v0",
+      "revision": "v1",
+      "changes": [
+        {
+          "kind": "create",
+          "node": 1,
+          "value": {
+            "component": "Button",
+            "props": {
+              "label": "Play"
+            }
+          }
+        },
+        {
+          "kind": "insert",
+          "parent": 0,
+          "node": 1,
+          "index": 0
+        }
+      ]
+    },
+    "StandardReply": {
+      "kind": "ack",
+      "page": "page-1",
+      "sequence": 1,
+      "revision": "v1"
+    }
+  },
+  "resources": {
+    "code/main.js": "export function activate() {}",
+    "code/ui.js": "export function render() {}",
+    "views/home.html": "<main></main>",
+    "icons/list.json": "{\"format\":\"vector-v1\",\"icons\":{\"bars\":[\"M0 0L5 5\"]}}"
+  },
+  "manifestCases": [
+    {"id":"legacy","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.5.2","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open"}],"contributes":{"views":[{"id":"classic","title":"Simple","presentation":"page","entry":"views/home.html"}]}},"error":null},
+    {"id":"standard","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":null},
+    {"id":"mixed","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard","webview"]}}],"minWebView":{"ios":"616.1"},"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list","fallback":"classic"},{"id":"classic","title":"Simple","presentation":"page","entry":"views/home.html"}]}},"error":null},
+    {"id":"content","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"},{"name":"extensions.provide","scope":{"contracts":["bilimusic.content.browse"]}}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"providers":[{"id":"songs","contract":"bilimusic.content.browse","title":"Songs","version":1}]}},"error":null},
+    {"id":"direct-content","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"},{"name":"extensions.provide","scope":{"contracts":["bilimusic.content.browse"]}}],"contributes":{"views":[],"providers":[{"id":"songs","contract":"bilimusic.content.browse","title":"Songs","version":1}]}},"error":null},
+    {"id":"direct-missing-provider","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[]}},"error":"invalid_argument"},
+    {"id":"content-no-grant","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"providers":[{"id":"songs","contract":"bilimusic.content.browse","title":"Songs","version":1}]}},"error":"invalid_argument"},
+    {"id":"icon-and-slot","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list","icon":{"kind":"host","id":"play"}}],"icons":[{"id":"chart","entry":"icons/list.json","name":"bars"}],"slots":[{"id":"chart","title":"Charts","placement":"explore.cards","template":"card","icon":{"kind":"plugin","id":"chart"}}]}},"error":null},
+    {"id":"unknown-field","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list","style":"position:fixed"}]}},"error":"invalid_argument"},
+    {"id":"duplicate-id","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"},{"id":"songs","title":"Simple","presentation":"page","entry":"views/home.html"}]}},"error":"invalid_argument"},
+    {"id":"duplicate-registration","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"},{"id":"second","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"incompatible-app","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.5.4","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"incompatible-host","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":1,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"bad-path","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/../ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"missing-renderers","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"inconsistent-renderers","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list","fallback":"classic"},{"id":"classic","title":"Simple","presentation":"page","entry":"views/home.html"}]}},"error":"invalid_argument"},
+    {"id":"missing-permission","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"missing-fallback","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list","fallback":"classic"}]}},"error":"invalid_argument"},
+    {"id":"duplicate-component","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["Text","Text"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"unknown-component","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["Script"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"wrong-renderer","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"classic","title":"Simple","presentation":"page","entry":"views/home.html","renderer":"standard"}]}},"error":"invalid_argument"},
+    {"id":"no-webview","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"minWebView":{"ios":"616"},"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"command-icon","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"icons":[{"id":"chart","entry":"icons/list.json","name":"bars"}],"commands":[{"id":"open","title":"Open","icon":{"kind":"plugin","id":"chart"}}]}},"error":null},
+    {"id":"missing-command-icon","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"commands":[{"id":"open","title":"Open","icon":{"kind":"plugin","id":"chart"}}]}},"error":"invalid_argument"},
+    {"id":"missing-icon","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"slots":[{"id":"chart","title":"Charts","placement":"explore.cards","template":"card","icon":{"kind":"plugin","id":"chart"}}]}},"error":"invalid_argument"},
+    {"id":"foreign-icon","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"icons":[{"id":"chart","entry":"icons/list.json","name":"bars"}],"slots":[{"id":"chart","title":"Charts","placement":"explore.cards","template":"card","icon":{"kind":"plugin","id":"chart","plugin":"other.plugin"}}]}},"error":"invalid_argument"},
+    {"id":"duplicate-icon","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"icons":[{"id":"chart","entry":"icons/list.json","name":"bars"},{"id":"chart","entry":"icons/list.json","name":"bars"}]}},"error":"invalid_argument"},
+    {"id":"oversized-components","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid","Grid"],"skeleton":"list"}]}},"error":"invalid_argument"},
+    {"id":"missing-ui-entry","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/missing.js","components":["TrackList","Button"],"skeleton":"list"}]}},"error":"missing_resource"},
+    {"id":"missing-vector","manifest":{"format":"bmplugin/1","id":"fixture.music","version":"1.0.0","hostApiVersion":2,"minAppVersion":"0.6.0","entry":"code/main.js","platforms":["ios"],"permissions":[{"name":"views.open","scope":{"renderers":["standard"]}},{"name":"views.contribute"}],"contributes":{"views":[{"id":"songs","title":"Songs","presentation":"page","renderer":"standard","registration":"home","uiEntry":"code/ui.js","components":["TrackList","Button"],"skeleton":"list"}],"icons":[{"id":"chart","entry":"icons/list.json","name":"absent"}]}},"error":"missing_resource"}
+  ]
+}

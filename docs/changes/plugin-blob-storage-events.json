@@ -1,0 +1,8 @@
+{
+  "kind": "internal",
+  "platforms": [
+    "all"
+  ],
+  "summary": "插件 SDK 新增 Blob 用量变化订阅。",
+  "detail": "@bilimusic/plugin-sdk 升至 1.5.0，新增 storage.changed 事件与 sdk.blob.onChanged。写入成功或实际删除后，仅向订阅实例推送用量快照。连续变更合并查询，避免旧结果覆盖新用量。关联 #158。"
+}

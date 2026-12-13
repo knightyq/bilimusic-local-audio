@@ -174,6 +174,7 @@ pub async fn run<T>(
 }
 
 #[derive(Default, serde::Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     library: Option<Outcome>,
@@ -183,6 +184,7 @@ pub struct Report {
 }
 
 #[derive(serde::Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Diagnostic {
     domain: String,
@@ -195,6 +197,7 @@ pub struct Diagnostic {
 
 /// Rolling 30-day payload estimates, including unsuccessful exchanges.
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn sync_diagnostics(database: State<'_, Database>) -> Result<Vec<Diagnostic>, String> {
     let c = database.0.lock().map_err(|_| "数据库正忙")?;
     let scope = context_key(&database, &c)?;
@@ -215,6 +218,7 @@ pub fn sync_diagnostics(database: State<'_, Database>) -> Result<Vec<Diagnostic>
 }
 
 #[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub async fn sync_background(
     app: AppHandle,
     database: State<'_, Database>,

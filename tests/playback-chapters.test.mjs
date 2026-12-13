@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 
 const bundle = await build({entryPoints: ['src/domain/playbackChapters.ts'], bundle: true, write: false, format: 'esm'})
-const {chapterIndexAt, chaptersWithinDuration} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
+const {chapterIndexAt, chaptersWithinDuration, resolveChapters} = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`)
 
 test('the current chapter honors official ends, gaps and the next exact start', () => {
   const chapters = [
@@ -27,4 +27,16 @@ test('nearby chapters remain distinct in previews and in the directory', () => {
   assert.equal(chapters[chapterIndexAt(chapters, 5100)].title, '插曲')
   assert.deepEqual(chaptersWithinDuration(chapters, 20), chapters.slice(0, 3))
   assert.deepEqual(chaptersWithinDuration(chapters, 0), chapters)
+})
+
+test('custom chapters take precedence while the original stays available for comparison', () => {
+  const native = [{startMs: 0, endMs: 12000, title: '串烧'}]
+  const custom = [
+    {startMs: 0, title: '甲'},
+    {startMs: 6000, title: '乙'}
+  ]
+  assert.deepEqual(resolveChapters(native, custom, 12, false), {items: custom, origin: 'comment', canSwitch: true})
+  assert.deepEqual(resolveChapters(native, custom, 12, true), {items: native, origin: 'official', canSwitch: true})
+  assert.deepEqual(resolveChapters([], custom, 12, true).items, custom)
+  assert.deepEqual(resolveChapters(native, custom.slice(1), 5, false), {items: native, origin: 'official', canSwitch: false})
 })

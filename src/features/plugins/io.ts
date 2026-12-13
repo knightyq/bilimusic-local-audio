@@ -11,7 +11,7 @@ import {FILE_CHUNK_BYTES} from '../../../packages/plugin-sdk/contract.mjs'
 import {checkCall, confirm, failure, integer, list, PluginCallError, record, requireAction, string, type Call, type PluginSession} from './context'
 import type {Handler} from './music'
 import {rememberExternalSongs} from './externalEvidence'
-import {applicationRoutes, dataAt, localReadArguments, projectReadOnlyData} from './serviceRoutes'
+import {applicationRoutes, dataAt, localReadArguments, projectReadOnlyData, validateRemoteRead} from './serviceRoutes'
 import {requestNeteaseLogin, requestPluginFiles, requestServiceSecret, showAudioSampling} from './workspace'
 import {fileExtensions, matchesExtension} from './fileTypes'
 
@@ -388,6 +388,22 @@ async function partitionKey(session: PluginSession, value: unknown) {
 
 type StorageOperation = {kind: 'get'; keys: unknown} | {kind: 'scan'; prefix: unknown; cursor: unknown} | {kind: 'commit'; patch: Record<string, unknown>}
 
+const blobWriteLimit = 1024 * 1024
+
+async function blobOperation(session: PluginSession, call: Call, operation: Record<string, unknown>) {
+  session.check()
+  checkCall(call)
+  const result = await invoke('plugin_blob', {request: call.request, operation})
+  session.check()
+  checkCall(call)
+  return result
+}
+
+function blobExpected(value: unknown) {
+  if (value === undefined) return undefined
+  return value === null ? null : string(value, 512)
+}
+
 async function storageOperation(session: PluginSession, call: Call, rawPartition: unknown, operation: StorageOperation) {
   const partition = await partitionKey(session, rawPartition)
   session.check()
@@ -526,13 +542,16 @@ export const ioHandlers: Record<string, Handler> = {
     }
     if ((connection && connection.provider !== operation.provider) || (operation.kind !== 'public' && !connection)) failure('auth_required', '请先连接对应服务账号')
 
-    const query = input.query ? record(input.query) : {}
+    const query = input.query === undefined ? {} : record(input.query)
+    const params = input.params === undefined ? {} : record(input.params)
+    if (input.body !== undefined) failure('permission_denied', '内置只读服务不接受请求体')
     const check = () => {
       session.check()
       checkCall(call)
       if (connectionRef) session.read('connection', connectionRef)
     }
-    if (operation.kind === 'local' && connection && connectionRef) {
+    if (operation.kind === 'local') {
+      if (!connection || !connectionRef || Object.keys(params).length) failure('permission_denied', '本地数据不支持该参数')
       const args = localReadArguments(operation, query, connection.uid)
       check()
       if (query.selectionOnly === true) return {status: 200, data: {selected: localStorage.getItem(operation.selectionKey) === connection.uid}}
@@ -544,8 +563,17 @@ export const ioHandlers: Record<string, Handler> = {
       return {status: 200, data}
     }
 
-    const result = await invoke<{status: number; data: unknown}>('extension_service', {route, page: query.page, session: connection?.session, sourceId: connection?.uid, credential: connection?.credential})
+    validateRemoteRead(operation, params, query)
     check()
+    const result = await invoke<{status: number; data: unknown}>('extension_service', {
+      request: call.request,
+      route,
+      params,
+      page: query.page,
+      session: connection?.session,
+      sourceId: connection?.uid,
+      credential: connection?.credential
+    }).finally(check)
     if (connectionRef && operation.musicRecords) rememberExternalSongs(session, connectionRef, operation.provider, result.data, operation.musicRecords)
     return result
   },
@@ -561,5 +589,75 @@ export const ioHandlers: Record<string, Handler> = {
   'storage.commit'(session, call) {
     const {partition, ...patch} = record(call.args[0])
     return storageOperation(session, call, partition, {kind: 'commit', patch})
+  },
+  'blob.put'(session, call) {
+    const input = record(call.args[0])
+    const bytes = fromBytes(input.bytes)
+    if (bytes.length > blobWriteLimit) failure('storage_too_large', '单次写入不能超过 1 MiB')
+    const operation: Record<string, unknown> = {kind: 'put', key: string(input.key, 256), bytes: toBytes(bytes).$bytes}
+    if (input.contentType !== undefined) operation.contentType = string(input.contentType, 255)
+    if (input.cache !== undefined) operation.cache = input.cache === true
+    const expected = blobExpected(input.expected)
+    if (expected !== undefined) operation.expected = expected
+    return blobOperation(session, call, operation)
+  },
+  'blob.createUpload'(session, call) {
+    const input = record(call.args[0])
+    const operation: Record<string, unknown> = {kind: 'createUpload', key: string(input.key, 256)}
+    if (input.sizeHint !== undefined) operation.sizeHint = integer(input.sizeHint, 0)
+    if (input.contentType !== undefined) operation.contentType = string(input.contentType, 255)
+    if (input.cache !== undefined) operation.cache = input.cache === true
+    const expected = blobExpected(input.expected)
+    if (expected !== undefined) operation.expected = expected
+    return blobOperation(session, call, operation)
+  },
+  'blob.write'(session, call) {
+    const input = record(call.args[0])
+    const bytes = fromBytes(input.bytes)
+    if (bytes.length > blobWriteLimit) failure('storage_too_large', '单次写入不能超过 1 MiB')
+    return blobOperation(session, call, {kind: 'writeUpload', uploadId: string(input.uploadId, 512), offset: integer(input.offset), bytes: toBytes(bytes).$bytes})
+  },
+  'blob.finish'(session, call) {
+    return blobOperation(session, call, {kind: 'finishUpload', uploadId: string(record(call.args[0]).uploadId, 512)})
+  },
+  'blob.get'(session, call) {
+    const input = record(call.args[0])
+    const operation: Record<string, unknown> = {kind: 'get', key: string(input.key, 256)}
+    if (input.offset !== undefined) operation.offset = integer(input.offset)
+    if (input.length !== undefined) operation.length = integer(input.length, 1)
+    return blobOperation(session, call, operation)
+  },
+  'blob.openRead'(session, call) {
+    return blobOperation(session, call, {kind: 'openRead', key: string(record(call.args[0]).key, 256)})
+  },
+  'blob.read'(session, call) {
+    const input = record(call.args[0])
+    const operation: Record<string, unknown> = {kind: 'read', readId: string(input.readId, 512), offset: integer(input.offset)}
+    if (input.length !== undefined) operation.length = integer(input.length, 1, blobWriteLimit)
+    return blobOperation(session, call, operation)
+  },
+  'blob.closeRead'(session, call) {
+    return blobOperation(session, call, {kind: 'closeRead', readId: string(record(call.args[0]).readId, 512)})
+  },
+  'blob.stat'(session, call) {
+    return blobOperation(session, call, {kind: 'stat', key: string(record(call.args[0]).key, 256)})
+  },
+  'blob.list'(session, call) {
+    const input = call.args[0] ? record(call.args[0]) : {}
+    const operation: Record<string, unknown> = {kind: 'list'}
+    if (input.prefix !== undefined) operation.prefix = input.prefix === '' ? '' : string(input.prefix, 256)
+    if (input.cursor !== undefined) operation.cursor = string(input.cursor, 512)
+    if (input.limit !== undefined) operation.limit = integer(input.limit, 1, 1_000)
+    return blobOperation(session, call, operation)
+  },
+  'blob.delete'(session, call) {
+    const input = record(call.args[0])
+    const operation: Record<string, unknown> = {kind: 'delete', key: string(input.key, 256)}
+    const expected = blobExpected(input.expected)
+    if (expected !== undefined) operation.expected = expected
+    return blobOperation(session, call, operation)
+  },
+  'blob.usage'(session, call) {
+    return blobOperation(session, call, {kind: 'usage'})
   }
 }

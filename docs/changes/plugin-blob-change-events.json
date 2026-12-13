@@ -1,0 +1,6 @@
+{
+  "kind": "internal",
+  "platforms": ["all"],
+  "summary": "插件存储会在后台回收与位置迁移后主动通知订阅的插件。",
+  "detail": "GC 回收数据块或存储位置迁移完成后，宿主向受影响插件补发 storage.changed，kind 分别为 gc 与 migration，事件携带最新用量快照。关联 #126。"
+}

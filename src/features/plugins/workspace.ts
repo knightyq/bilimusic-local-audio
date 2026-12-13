@@ -8,12 +8,14 @@ import type {RecommendationSource} from '../../domain/recommendation'
 import {artworkThumbnail} from '../../shared/artworkThumbnail'
 import {dispatchBack} from '../../shared/overlayStack'
 import {requireRandomUuid} from '../../shared/randomUuid'
-import {checkCall, failure, confirm, integer, list, page, record, requireAction, string, type Call, type Data, type Grant, type PluginManifest, type PluginSession} from './context'
+import {MUSIC_LIMITS} from '../../../packages/plugin-sdk/contract.mjs'
+import {artworkScope, checkCall, failure, confirm, integer, list, page, record, requireAction, string, type Call, type Data, type Grant, type PluginManifest, type PluginSession} from './context'
 import {musicHandlers, queueNextFromWorkspace, type Handler} from './music'
 import {libraryHandlers, playlistInfo, pluginPlaylistTracks} from './library'
 import {extensionAppearance} from './theme'
 import {createTaskScheduler} from './tasks'
-import {beginEmbeddedView, closeNativeView, forgetEmbeddedView, useEmbeddedExtensionView} from './embeddedView'
+import {openStandard, findStandard, discardStandard} from './standardPages'
+import {beginEmbeddedView, closeNativeView, forgetEmbeddedView, markEmbeddedViewShown, useEmbeddedExtensionView} from './embeddedView'
 
 type Prompt = {token: string; plugin: string; kind: string; title: string; detail: string; options?: Data; finish: (value: unknown) => void}
 type Progress = {token: string; plugin: string; title: string; detail: string; completed?: number; total?: number}
@@ -36,6 +38,7 @@ type Ports = {
   send: (session: PluginSession, event: string, payload: unknown) => void
   broadcast: (event: string, payload: (session: PluginSession) => unknown) => void
   run: (id: string, kind: string, payload: Data, callerRequest?: string) => Promise<unknown>
+  contentProviders: typeof import('./host').contentProviders
   installed: () => {manifest: PluginManifest; grants: Grant[]}[]
   isInstalled: (id: string) => boolean
 }
@@ -56,6 +59,7 @@ export function appearance() {
 }
 
 export function disposeHostedState(session: PluginSession, ports: Ports) {
+  discardStandard(session)
   const plugin = session.manifest.id
   const removed = providers.get(session)
   providers.delete(session)
@@ -149,8 +153,13 @@ function accessList(session: PluginSession, permission: string, key: string, val
   if (restriction && !list(restriction).includes(value)) failure('permission_denied', '超出授权的范围')
 }
 
+function hostContent(contract: string) {
+  return contract === 'bilimusic.content.browse' || contract === 'bilimusic.content.resolve'
+}
+
 function visibleProviders(session: PluginSession, contract: string, ports: Ports): Provider[] {
   accessList(session, 'extensions.call', 'contracts', contract)
+  if (hostContent(contract)) return []
   const declaration = session.grant('extensions.call').scope
   const allowed = declaration && record(declaration).providers
   const allowedProvider = (provider: string) => provider !== session.manifest.id && (!allowed || list(allowed).includes(provider))
@@ -186,6 +195,14 @@ function bytesData(value: unknown) {
   return `data:${mime};base64,${bytes}`
 }
 
+function openContent(session: PluginSession, id: string, initial: unknown, ports: Ports) {
+  const provider = session.manifest.contributes?.providers?.find(item => item.id === id && item.contract === 'bilimusic.content.browse')
+  if (!provider) failure('not_found', '插件未声明该页面')
+  const data = initial == null ? {} : record(initial)
+  if (Object.keys(data).some(key => key !== 'directory' && key !== 'ranked') || (data.ranked !== undefined && typeof data.ranked !== 'boolean')) failure('invalid_argument', '目录参数无效')
+  const directory = data.directory === undefined ? id : string(data.directory)
+  return openStandard(session, {id, title: provider.title, directory, ranked: data.ranked === true}, {manifest: session.manifest}, ports.contentProviders, undefined)
+}
 export function createApplicationHandlers(ports: Ports): Record<string, Handler> {
   const handlers: Record<string, Handler> = {
     'workspace.getAppearance': appearance,
@@ -207,10 +224,10 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
           : await prompt(session, call, {
               kind: 'select',
               title: '选择要下载的分 P',
-              options: {items: [...(choices.length <= 100 ? [{value: all, label: '全部分 P'}] : []), ...choices]}
+              options: {items: [...(choices.length <= MUSIC_LIMITS.downloads ? [{value: all, label: '全部分 P'}] : []), ...choices]}
             })
       if (!selected) failure('user_cancelled', '已取消下载')
-      const tracks = selected === all && choices.length <= 100 ? choices.map(item => item.value) : choices.filter(item => item.value === selected).map(item => item.value)
+      const tracks = selected === all && choices.length <= MUSIC_LIMITS.downloads ? choices.map(item => item.value) : choices.filter(item => item.value === selected).map(item => item.value)
       if (!tracks.length) failure('invalid_argument', '请选择该视频中的分 P')
       return libraryHandlers['downloads.request'](session, {...call, args: [{target: {tracks}}]})
     },
@@ -417,29 +434,63 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
       requireAction(call)
       const id = string(call.args[0], 64)
       const declaration = session.manifest.contributes?.views?.find(view => view.id === id)
-      if (!declaration) failure('not_found', '插件未声明该页面')
-      const attach = declaration.presentation === 'page' || isMobile || isLargeScreen ? beginEmbeddedView() : undefined
-      const instance = session.instance
-      const view = await invoke<string>('extension_open_view', {instance, id, initialState: call.args[1], appearance: appearance()})
-      try {
-        session.check()
-        checkCall(call)
-      } catch (error) {
-        void closeNativeView({instance, view})
-        throw error
+      if (!declaration) return openContent(session, id, call.args[1], ports)
+      if (declaration.renderer === 'standard') {
+        const owner = ports.installed().find(extension => extension.manifest.id === session.manifest.id)
+        if (!owner) failure('stale_context', '插件已停用')
+        return openStandard(session, declaration, owner, ports.contentProviders, call.args[1])
       }
-      if (attach && !attach({instance, view, title: declaration.title})) failure('cancelled', '页面已切换')
-      return view
+      const decoration = declaration.icon ? {plugin: session.manifest.id, icon: declaration.icon} : undefined
+      const embedded = declaration.presentation === 'page' || isMobile || isLargeScreen
+      const instance = session.instance
+      const initialState = call.args[1]
+      const open = async (retrying: boolean): Promise<string> => {
+        session.check()
+        const retry = async () => {
+          await open(true)
+        }
+        const attach = embedded ? beginEmbeddedView({instance, title: declaration.title, decoration, skeleton: declaration.skeleton, retry}) : undefined
+        let view: string
+        try {
+          view = await invoke<string>('extension_open_view', {instance, id, initialState, appearance: appearance()})
+        } catch (error) {
+          attach?.cancel()
+          throw error
+        }
+        try {
+          session.check()
+          if (!retrying) checkCall(call)
+        } catch (error) {
+          attach?.cancel()
+          closeNativeView({instance, view})
+          throw error
+        }
+        if (attach && !attach({instance, view, title: declaration.title})) failure('cancelled', '页面已切换')
+        return view
+      }
+      return open(false)
     },
-    'views.close': (session, call) => invoke('extension_close_view', {instance: session.instance, view: call.args[0]}),
-    'views.post': (session, call) => invoke('extension_post_view', {instance: session.instance, view: call.args[0], event: call.args[1], payload: call.args[2]}),
+    'views.close': (session, call) => {
+      const standard = findStandard(session, call.args[0])
+      if (standard) return standard.destroy()
+      return invoke('extension_close_view', {instance: session.instance, view: call.args[0]})
+    },
+    'views.post': (session, call) => {
+      const standard = findStandard(session, call.args[0])
+      if (standard) {
+        if ('directory' in standard.declaration) failure('unsupported', '内容目录不接收状态消息')
+        void standard.runtime.update(call.args[2]).catch(() => standard.status.setState({error: true}))
+        return
+      }
+      return invoke('extension_post_view', {instance: session.instance, view: call.args[0], event: call.args[1], payload: call.args[2]})
+    },
     'views.createArtwork'(session, call) {
       return session.viewHandle(call, 'artwork', bytesData(call.args[0]))
     },
     'views.referenceArtwork'(session, call) {
-      session.grant('views.open')
-      if (typeof call.context.view !== 'string') failure('invalid_argument', '图片引用需要属于已打开的插件页面')
+      if (typeof call.context.view !== 'string' || !call.context.view) failure('invalid_argument', '图片引用需要属于已打开的插件页面')
       const url = string(record(call.args[0]).url, 2048)
+      artworkScope(session, url)
       return session.viewHandle(call, 'remoteArtwork', url)
     },
     '$artwork'(session, call) {
@@ -455,6 +506,10 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
     },
     '$viewOpened'(session, call) {
       ports.send(session, 'views.opened', call.args[0])
+    },
+    '$viewShown'(session, call) {
+      const event = record(call.args[0])
+      markEmbeddedViewShown(string(event.instance), integer(event.revision, 1), session.instance)
     },
     '$viewBack'(session, call) {
       const view = useEmbeddedExtensionView.getState().current
@@ -488,6 +543,7 @@ export function createApplicationHandlers(ports: Ports): Record<string, Handler>
       const contract = string(input.contract, 128)
       const version = integer(input.version, 1, 65535)
       const id = input.id === undefined ? undefined : string(input.id, 64)
+      if (hostContent(contract)) failure('permission_denied', '此内容接口仅供宿主使用')
       accessList(session, 'extensions.call', 'contracts', contract)
       accessList(session, 'extensions.call', 'providers', provider)
       if (provider === session.manifest.id || call.context.fromExtension) failure('conflict', '插件不能递归调用扩展接口')

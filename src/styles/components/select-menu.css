@@ -27,7 +27,8 @@ button.ui-select > span, .ui-select-list button[role="option"] > span {
   word-break: break-word;
 }
 button.ui-select > svg, .ui-select-list svg { flex: none; }
-button.ui-select > svg { margin-left: 8px; color: var(--muted); transition: transform 140ms ease; }
+button.ui-select[data-focus-visible] { outline: 2px solid var(--cyan); outline-offset: 2px; }
+button.ui-select > svg { margin-left: 8px; color: var(--muted); transition: transform var(--motion-feedback) ease; }
 button.ui-select[aria-expanded="true"] > svg { transform: rotate(180deg); color: var(--cyan); }
 button.ui-select[aria-expanded="true"] { background: var(--panel-raised); border-color: var(--cyan); }
 @media (hover: hover) { button.ui-select:hover:not(:disabled) { background: var(--panel-raised); border-color: var(--cyan); } }

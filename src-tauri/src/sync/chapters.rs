@@ -22,6 +22,7 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SavedChapter {
     pub start_ms: u64,
@@ -29,13 +30,14 @@ pub struct SavedChapter {
 }
 
 #[derive(Debug, Serialize)]
+#[cfg_attr(all(test, desktop), derive(specta::Type))]
 pub struct SavedChapters {
     pub session: String,
     pub revision: String,
     pub chapters: Option<Vec<SavedChapter>>,
 }
 
-fn valid_key(bvid: &str, cid: i64) -> bool {
+pub(super) fn valid_key(bvid: &str, cid: i64) -> bool {
     cid > 0
         && bvid.len() == 12
         && bvid.starts_with("BV")
@@ -61,7 +63,7 @@ fn validate_list(chapters: &[SavedChapter]) -> Result<(), String> {
     Ok(())
 }
 
-fn read_register(c: &Connection, bvid: &str, cid: i64) -> Result<Register, String> {
+pub(super) fn read_register(c: &Connection, bvid: &str, cid: i64) -> Result<Register, String> {
     let raw: Option<String> = c
         .query_row(
             "SELECT register_json FROM saved_chapters WHERE bvid=?1 AND cid=?2",
@@ -85,7 +87,7 @@ fn write_register(c: &Connection, bvid: &str, cid: i64, value: &Register) -> Res
     Ok(())
 }
 
-fn selected(register: &Register) -> Option<&Cell> {
+pub(super) fn selected(register: &Register) -> Option<&Cell> {
     // Causal merging removes superseded operations. Concurrent deletion wins over
     // edits, and concurrent edits select a whole list by the register's stable order.
     register
@@ -96,7 +98,7 @@ fn selected(register: &Register) -> Option<&Cell> {
         .map(|candidate| &candidate.cell)
 }
 
-fn revision(register: &Register) -> Result<String, String> {
+pub(super) fn revision(register: &Register) -> Result<String, String> {
     Ok(causal::hash(&serde_json::to_vec(register).map_err(err)?))
 }
 
@@ -160,6 +162,16 @@ pub fn save(
 
     register_extension::edit_register(&tx, &db.1, &EXTENSION, &mut register, cell)?;
     write_register(&tx, bvid, cid, &register)?;
+    super::chapter_songs::update_anchors(
+        &tx,
+        &db.1,
+        bvid,
+        cid,
+        snapshot(String::new(), &register)?
+            .chapters
+            .as_deref()
+            .unwrap_or_default(),
+    )?;
     let result = snapshot(session, &register)?;
     tx.commit().map_err(err)?;
     Ok(result)
@@ -245,7 +257,7 @@ pub(super) fn restore_backup(
     Ok(())
 }
 
-fn packet_keys(key: &str) -> Result<(&str, i64), String> {
+pub(super) fn packet_keys(key: &str) -> Result<(&str, i64), String> {
     let (bvid, cid) = key.split_once(':').ok_or("章节同步键无效")?;
     let number = cid.parse::<i64>().map_err(err)?;
     if !valid_key(bvid, number) || number.to_string() != cid {
@@ -254,7 +266,7 @@ fn packet_keys(key: &str) -> Result<(&str, i64), String> {
     Ok((bvid, number))
 }
 
-fn scope(library: &Snapshot) -> BTreeSet<String> {
+pub(super) fn scope(library: &Snapshot) -> BTreeSet<String> {
     // The core snapshot already excludes local files, unreferenced tracks, and
     // recent plays outside the device's history sync setting and limit.
     library
@@ -395,6 +407,131 @@ mod tests {
     ) -> Result<bool, String> {
         let library = super::super::storage::export(&db.0.lock().unwrap(), &cfg.uid, cfg.history)?;
         exchange(db, cfg, secret, owner, session, &library).await
+    }
+
+    #[tokio::test]
+    async fn chapter_song_register_roundtrip_and_stale_writes() {
+        use super::super::{chapter_songs as songs, test_dav};
+        let (cfg, secret, _store, _server) = test_dav::server().await;
+        let a = database(&cfg, &secret);
+        let b = database(&cfg, &secret);
+        let g = Genesis::for_config(&cfg).unwrap();
+        let net = Client::new(&cfg, &secret).unwrap();
+        net.parents().await.unwrap();
+        net.mkdir(&format!("sync-v2/{}/control/", g.vault))
+            .await
+            .unwrap();
+        for db in [&a, &b] {
+            let c = db.0.lock().unwrap();
+            c.execute("INSERT INTO favorites(track_id) VALUES(?1)", [track(&c, 1)])
+                .unwrap();
+        }
+        let original = songs::get(&a, BV, 1).unwrap();
+        let song = songs::ChapterSong {
+            official: true,
+            start_ms: 32000,
+            chapter_title: "开场".into(),
+            title: "夏日".into(),
+            artist: "歌手".into(),
+            lyrics: "[00:01]歌词".into(),
+            translation: String::new(),
+            romanization: String::new(),
+            bias_ms: 250,
+        };
+        let save = |base: &songs::SongSnapshot, list| {
+            songs::save(
+                &a,
+                BV,
+                1,
+                &base.session,
+                &base.revision,
+                &base.chapter_revision,
+                list,
+            )
+        };
+        assert!(save(&original, vec![song.clone(), song.clone()]).is_err());
+        let saved = save(&original, vec![song.clone()]).unwrap();
+        assert!(save(&original, vec![]).is_err());
+        assert!(songs::get(&a, BV, 2).unwrap().songs.is_empty());
+        let backup = songs::backup(&a.0.lock().unwrap()).unwrap();
+        songs::validate_backup(&backup).unwrap();
+        let owner = uuid::Uuid::new_v4().to_string();
+        let peer = uuid::Uuid::new_v4().to_string();
+        let other = songs::get(&b, BV, 1).unwrap();
+        let library =
+            super::super::storage::export(&a.0.lock().unwrap(), &cfg.uid, cfg.history).unwrap();
+        songs::exchange(&a, &cfg, &secret, &owner, &saved.session, &library)
+            .await
+            .unwrap();
+        songs::exchange(&b, &cfg, &secret, &peer, &other.session, &library)
+            .await
+            .unwrap();
+        assert_eq!(songs::get(&b, BV, 1).unwrap().songs, vec![song.clone()]);
+        edit_part(&a, 1, Some(list("变更")));
+        assert!(save(&saved, vec![]).is_err());
+        let latest = songs::get(&a, BV, 1).unwrap();
+        save(&latest, vec![]).unwrap();
+        songs::exchange(&a, &cfg, &secret, &owner, &saved.session, &library)
+            .await
+            .unwrap();
+        songs::exchange(&b, &cfg, &secret, &peer, &other.session, &library)
+            .await
+            .unwrap();
+        assert!(songs::get(&b, BV, 1).unwrap().songs.is_empty());
+        songs::restore(&b.0.lock().unwrap(), &b.1, backup, true).unwrap();
+        assert_eq!(songs::get(&b, BV, 1).unwrap().songs, vec![song.clone()]);
+        let stale = songs::get(&a, BV, 1).unwrap();
+        a.0.lock()
+            .unwrap()
+            .execute_batch("DROP TABLE temp.account_session")
+            .unwrap();
+        assert!(save(&stale, vec![song]).is_err());
+    }
+
+    #[test]
+    fn retiming_preserves_unique_songs_without_attaching_to_a_replacement() {
+        use super::super::chapter_songs as songs;
+        let cfg = Config {
+            uid: "42".into(),
+            ..Config::default()
+        };
+        let db = database(
+            &cfg,
+            &Secret {
+                username: "test".into(),
+                password: "test".into(),
+            },
+        );
+        let mut chapters = list("原曲");
+        edit(&db, Some(chapters.clone()));
+        let base = songs::get(&db, BV, 1).unwrap();
+        let song = songs::ChapterSong {
+            official: false,
+            start_ms: 0,
+            chapter_title: "原曲".into(),
+            title: "歌曲".into(),
+            artist: String::new(),
+            lyrics: String::new(),
+            translation: String::new(),
+            romanization: String::new(),
+            bias_ms: 0,
+        };
+        songs::save(
+            &db,
+            BV,
+            1,
+            &base.session,
+            &base.revision,
+            &base.chapter_revision,
+            vec![song],
+        )
+        .unwrap();
+        chapters[0].start_ms = 2000;
+        edit(&db, Some(chapters.clone()));
+        assert_eq!(songs::get(&db, BV, 1).unwrap().songs[0].start_ms, 2000);
+        chapters[0].title = "别的歌".into();
+        edit(&db, Some(chapters));
+        assert!(songs::get(&db, BV, 1).unwrap().songs.is_empty());
     }
 
     #[test]

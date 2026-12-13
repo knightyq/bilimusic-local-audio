@@ -16,6 +16,42 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
 class NativeQueueTest {
+    @Test
+    fun consecutiveEntriesWithSameMediaAndNoWebView() {
+        val name = "tests/fixtures/native-occurrences.json"
+        val root = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.first { java.io.File(it, name).exists() }
+        val fixture = JSONObject(java.io.File(root, name).readText())
+        val order = fixture.getJSONArray("order")
+        val media = fixture.getJSONArray("media")
+        val tracks = JSONArray()
+        for (index in 0 until order.length()) {
+            val key = order.getString(index)
+            val row = track(if (index < 2) media.getString(index) else key)
+            tracks.put(row.put("queueEntryId", key).put("queueId", fixture.getString("queueId")).put("bindingVersion", 0))
+        }
+        val q = NativeQueue()
+        q.update(
+            JSONObject()
+                .put(
+                    "tracks",
+                    tracks,
+                ).put("repeatMode", "off")
+                .put("currentQueueEntryId", order.getString(0))
+                .put("entryOrder", order),
+        )
+        assertEquals(order.length(), q.tracks.size)
+        val expected = fixture.getJSONArray("next")
+        for (index in 0 until expected.length()) {
+            val row = q.target(media.getString(index), 1, true)!!
+            assertEquals(expected.getString(index), row.queueKey())
+            q.select(row)
+            val result = JSONObject(row.toString()).put("id", media.getString(index + 1)).put("bindingVersion", 1)
+            q.resolved(JSONObject().put("track", result))
+            assertEquals(expected.getString(index), q.find(media.getString(index + 1))?.queueKey())
+        }
+        assertNull(q.target(media.getString(order.length() - 1), 1, true))
+    }
+
     private fun track(
         id: String,
         bvid: String = "BV$id",
@@ -51,23 +87,36 @@ class NativeQueueTest {
     @Test fun notificationModeCyclesAndDoesNotLoseToAStaleQueueMirror() {
         val q = queue()
         q.cycleNotificationMode(1)
-        assertEquals("all", q.repeatMode)
+        assertEquals("all", q.repeat)
         q.cycleNotificationMode(2)
-        assertEquals("one", q.repeatMode)
+        assertEquals("one", q.repeat)
         q.cycleNotificationMode(3)
-        assertTrue(q.shuffled)
+        assertTrue(q.isShuffled)
         q.cycleNotificationMode(4)
-        assertEquals("off", q.repeatMode)
-        assertFalse(q.shuffled)
+        assertEquals("off", q.repeat)
+        assertFalse(q.isShuffled)
 
         fun mirror(version: Long, revision: Long) = q.update(
             JSONObject().put("version", version).put("notificationModeRevision", revision)
                 .put("tracks", JSONArray(listOf(track("1")))).put("repeatMode", "all"),
         )
         mirror(2, 0)
-        assertEquals("off", q.repeatMode)
+        assertEquals("off", q.repeat)
         mirror(3, 4)
-        assertEquals("all", q.repeatMode)
+        assertEquals("all", q.repeat)
+    }
+
+    @Test fun widgetShowsDistinctIconsAndLabelsForTheFourAppModes() {
+        val modes =
+            listOf(
+                queue("off") to R.drawable.ic_widget_sequential,
+                queue("all") to R.drawable.ic_widget_repeat,
+                queue("one") to R.drawable.ic_widget_repeat_one,
+                queue("all", shuffled = true) to R.drawable.ic_widget_shuffle,
+            )
+        val actual = modes.map { (queue, _) -> WidgetPlayback.Mode.fromQueue(queue) }
+        assertEquals(modes.map { (_, icon) -> icon }, actual.map { it.icon })
+        assertEquals(4, actual.map { it.description }.distinct().size)
     }
 
     @Test fun playNextSurvivesQueueMirrorsWithoutReplayingConsumedRequests() {

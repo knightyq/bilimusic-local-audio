@@ -1,0 +1,6 @@
+{
+  "kind": "fixed",
+  "platforms": ["android", "android-large", "android-large-armv7"],
+  "summary": "修复安卓播放失败时附带 ExoPlayer 诊断记录可能无法提交反馈的问题。",
+  "detail": "官网按客户端既有规则接受 ExoPlayer 引擎名及四位非零开头的错误码，保留对未知引擎和异常字段的拒绝。"
+}

@@ -17,7 +17,7 @@
   background-color: var(--base);
   color: var(--extension-accent-foreground, #07131b);
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 110ms ease;
+  transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, box-shadow var(--motion-feedback) ease, transform var(--motion-feedback) ease;
 }
 :root:not([data-layout="large"]) input[type="checkbox"].track-select {
   --checkbox-accent: var(--coral);
@@ -54,7 +54,8 @@
 }
 
 @media (forced-colors: active) {
-  :root:not([data-layout="large"]) input[type="checkbox"]:not([data-native]):is(:checked, :indeterminate) {
+  :root:not([data-layout="large"]) input[type="checkbox"]:not([data-native]):checked,
+  :root:not([data-layout="large"]) input[type="checkbox"]:not([data-native]):indeterminate {
     forced-color-adjust: none;
     background-color: Highlight;
     border-color: Highlight;
@@ -78,7 +79,7 @@
   border-radius: 50%;
   background: var(--base);
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition: border-color var(--motion-feedback) ease, background-color var(--motion-feedback) ease;
 }
 :root:not([data-layout="large"]) input[type="radio"]:not([data-native])::before {
   content: '';
@@ -87,7 +88,7 @@
   border-radius: 50%;
   background: var(--cyan);
   transform: scale(0);
-  transition: transform 150ms cubic-bezier(.22, 1, .36, 1);
+  transition: transform var(--motion-feedback) cubic-bezier(.22, 1, .36, 1);
 }
 :root:not([data-layout="large"]) input[type="radio"]:not([data-native]):hover:not(:disabled) {
   border-color: var(--cyan);
@@ -169,7 +170,7 @@
   font-size: var(--text-11);
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease;
+  transition: background var(--motion-feedback) ease, border-color var(--motion-feedback) ease;
 }
 .playback-rate-reset:hover {
   background: color-mix(in srgb, var(--cyan) 18%, transparent);
@@ -198,7 +199,7 @@
   font-weight: 550;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: background var(--motion-feedback) ease, color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, box-shadow var(--motion-feedback) ease;
 }
 .playback-rate-pills > button:hover {
   color: var(--ink);
@@ -298,7 +299,7 @@
   border-radius: 8px;
   font-size: var(--text-12-5);
   gap: 9px;
-  transition: background 140ms ease;
+  transition: background var(--motion-feedback) ease;
 }
 .action-menu-panel:not(.action-menu-sheet) .touch-option-trigger:hover:not(:disabled) {
   background: var(--line);
@@ -312,7 +313,7 @@
   font-variant-numeric: tabular-nums;
 }
 .action-menu-panel:not(.action-menu-sheet) .touch-option-chevron {
-  transition: transform 160ms ease;
+  transition: transform var(--motion-feedback) ease;
 }
 .action-menu-panel:not(.action-menu-sheet) .touch-option-list {
   display: grid;
@@ -336,7 +337,7 @@
   color: var(--muted);
   font-size: var(--text-12);
   font-weight: 550;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: background var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease, box-shadow var(--motion-feedback) ease;
 }
 .action-menu-panel:not(.action-menu-sheet) .touch-option-list[data-option-layout="grid"] button {
   min-height: 32px;
@@ -395,7 +396,7 @@
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--muted);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--motion-feedback) ease, color var(--motion-feedback) ease;
 }
 .account-dialog-close:hover {
   background: var(--line);
@@ -497,7 +498,7 @@
   font-size: var(--text-13);
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, transform 120ms ease, filter 140ms ease;
+  transition: background var(--motion-feedback) ease, border-color var(--motion-feedback) ease, transform 120ms ease, filter var(--motion-feedback) ease;
 }
 .qr-action-button:hover {
   background: color-mix(in srgb, var(--ink) 8%, var(--panel-raised));
@@ -597,7 +598,7 @@
   text-align: left;
   font: inherit;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  transition: border-color var(--motion-feedback) ease, background var(--motion-feedback) ease, color var(--motion-feedback) ease;
 }
 .download-format-options > button strong {
   font-size: var(--text-13);
@@ -653,7 +654,7 @@
   background: var(--base);
   color: var(--muted);
   font-weight: 550;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease;
 }
 .sleep-timer-presets > button:hover {
   color: var(--ink);
@@ -902,7 +903,7 @@
   border-radius: 10px;
   font-size: var(--text-12-5);
   font-weight: 550;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease;
 }
 @media (hover: hover) {
   .settings-card > button:not(.auto-resume-switch):hover:not(:disabled) {

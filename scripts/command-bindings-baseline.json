@@ -1,0 +1,10 @@
+{
+  "uncovered": [
+    "download_track",
+    "local_audio_browse",
+    "local_audio_exclusion",
+    "local_audio_record_play",
+    "local_audio_register",
+    "local_audio_thumbnail"
+  ]
+}

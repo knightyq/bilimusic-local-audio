@@ -122,3 +122,31 @@ test('a mismatched detail response or invalid part identity cannot become an imp
     assert.deepEqual(await a.findImportCandidates(song, new AbortController().signal), [])
   }
 })
+
+test('a clear verified winner needs one detail and can be reused for a repeat selection', async () => {
+  const a = setup(async () => [{...item(valid), playCount: 2000000, commentCount: 3500}, item(other), item('BV0000000123')])
+  for (let i = 0; i < 2; i++) {
+    const choices = await a.findImportCandidates(song, new AbortController().signal)
+    assert.equal(choices[0].track.source.bvid, valid)
+  }
+  assert.deepEqual(a.requests, [valid])
+})
+
+test('similar candidates or misleading durations still compare the shortlist', async () => {
+  for (const conflict of [true, false]) {
+    const a = setup(
+      async () => [
+        {...item(valid), playCount: 2000000},
+        {...item(other), playCount: conflict ? 100 : 1900000}
+      ],
+      async bvid => {
+        const data = detail(bvid)
+        if (conflict && bvid === valid) data.parts[0].durationSeconds = 130
+        return data
+      }
+    )
+    const choices = await a.findImportCandidates(song, new AbortController().signal)
+    assert.equal(choices[0].track.source.bvid, conflict ? other : valid)
+    assert.deepEqual(a.requests, [valid, other])
+  }
+})

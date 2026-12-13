@@ -8,6 +8,27 @@ export type {ImportSong} from '../domain/importedEntry'
 export type ImportPlaylist = {name: string; source: 'netease' | 'qq' | 'kugou' | 'kuwo' | 'migu' | 'spotify' | 'text'; songs: ImportSong[]; reportedCount: number; unavailableCount: number}
 export type ImportChoice = {track: Track; evidence: SongCandidate}
 
+// Search metadata can prioritize inspection, but only verified parts can win.
+// Keep the full comparison for close races, ambiguous credits and alternate edits.
+export function importShortlist(song: ExternalSong, candidates: SongCandidate[], options?: ImportRankingOptions) {
+  const ranked = rankImportSongCandidates(song, candidates, options)
+    .ranked.filter(hit => !hit.versionConflict)
+    .slice(0, 5)
+  return ranked.map((hit, index) => {
+    const margin = hit.score - (ranked[1]?.score ?? 0)
+    const decisive = index === 0 && hit.titleEvidence === 'exact' && hit.artistScore === 24 && !hit.identityConflict && !hit.capturePenalty && (hit.candidate.playCount ?? 0) >= 10000 && margin >= (song.durationSeconds ? 3 : 5)
+    return {...hit.candidate, decisive}
+  })
+}
+
+export function confirmedImportLeader(song: ImportSong, choice: ImportChoice, options?: ImportRankingOptions) {
+  const candidate = choice.evidence
+  if (candidate.partCount !== 1 || !candidate.detailsVerified || (candidate.playCount ?? 0) < 10000) return false
+  if (song.durationSeconds && (!candidate.durationSeconds || Math.abs(song.durationSeconds - candidate.durationSeconds) > Math.max(3, song.durationSeconds * 0.02))) return false
+  const [hit] = rankImportSongCandidates(song, [candidate], options).ranked
+  return hit?.automaticEligible && hit.artistScore === 24 && !hit.capturePenalty && chooseImportMatch(song, [choice], options) === choice
+}
+
 const trailingPunctuation = new Set([')', ',', '，', '。', '】'])
 function stripTrailingPunctuation(value: string) {
   let end = value.length

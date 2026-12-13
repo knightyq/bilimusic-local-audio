@@ -251,6 +251,7 @@ function StandardCollectionDetail({
         </button>
       )}
       <VideoPartsList
+        stickyToolbar
         key={item.bvid}
         loading={loadingTracks}
         managementTracks={detail?.tracks}
@@ -342,24 +343,27 @@ function StandardCollectionDetail({
             </>
           )
         }}
+        toolbarSearch={
+          searchQuery === undefined &&
+          searchOpen && (
+            <label className="collections-search detail-search">
+              <Search size={16} />
+              <input ref={filterInput} aria-label="搜索列表" placeholder="搜索此合集中的内容" value={filter} onChange={e => setFilter(e.target.value)} />
+              <button
+                aria-label="关闭搜索"
+                onClick={() => {
+                  setSearchOpen(false)
+                  setFilter('')
+                }}
+              >
+                <X size={16} />
+              </button>
+            </label>
+          )
+        }
         listHeader={
           <>
             <SeasonSections sections={sections} selected={selectedSection} onChange={setSelectedSection} />
-            {searchQuery === undefined && searchOpen && (
-              <label className="collections-search detail-search">
-                <Search size={16} />
-                <input ref={filterInput} aria-label="搜索列表" placeholder="搜索此合集中的内容" value={filter} onChange={e => setFilter(e.target.value)} />
-                <button
-                  aria-label="关闭搜索"
-                  onClick={() => {
-                    setSearchOpen(false)
-                    setFilter('')
-                  }}
-                >
-                  <X size={16} />
-                </button>
-              </label>
-            )}
             {copying && (
               <p className="batch-message" role="status">
                 正在复制到我的歌单…
@@ -391,7 +395,7 @@ function StandardCollectionDetail({
               ) : !video ? (
                 <p className="batch-message">正在读取选集…</p>
               ) : parts.length > 1 ? (
-                <VideoPartsList locateCurrent tracks={parts} playbackTracks={queue} queueSource={queueSource} />
+                <VideoPartsList stickyToolbar locateCurrent tracks={parts} playbackTracks={queue} queueSource={queueSource} />
               ) : (
                 <p className="batch-message">这个视频可以直接播放。</p>
               )}

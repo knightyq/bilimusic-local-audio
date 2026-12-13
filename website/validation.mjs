@@ -93,7 +93,7 @@ const diagnosticSteps = new Set([
 ])
 const diagnosticOutcomes = new Set(['started', 'succeeded', 'failed', 'skipped', 'cancelled'])
 const diagnosticSources = new Set(['online', 'local-download', 'cache', 'linked-favorite', 'collection', 'playlist', 'imported', 'cloud', 'webdav'])
-const diagnosticEngines = new Set(['web-audio', 'web-video', 'android-media-player', 'av-player', 'ohos-avplayer', 'webview2', 'wk-webview'])
+const diagnosticEngines = new Set(['web-audio', 'web-video', 'android-media-player', 'android-exoplayer', 'av-player', 'ohos-avplayer', 'webview2', 'wk-webview'])
 const diagnosticDomains = new Set(['library', 'statistics'])
 // Keep these shareable values aligned with infrastructure/diagnostics.rs.
 const diagnosticCodes = new Set([
@@ -173,6 +173,7 @@ function diagnosticCode(value) {
   const number = part => matchesText(part, /^[+-]?\d+$/, 16)
   if (extra !== undefined) return false
   if (kind === 'android_media') return number(first) && number(second)
+  if (kind === 'android_exo') return second === undefined && matchesText(first, /^[1-9]\d{3}$/, 4)
   if (kind === 'ios_media') {
     return ['NSURLErrorDomain', 'NSOSStatusErrorDomain', 'NSPOSIXErrorDomain', 'AVFoundationErrorDomain', 'CoreMediaErrorDomain', 'other'].includes(first) && number(second)
   }

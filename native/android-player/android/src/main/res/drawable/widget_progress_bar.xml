@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×4 播放进度条：背景轨道 + 进度填充，圆角由 widget_progress_radius 控制。 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_progress_radius" />
+            <solid android:color="@color/widget_progress_track" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <clip>
+            <shape android:shape="rectangle">
+                <corners android:radius="@dimen/widget_progress_radius" />
+                <solid android:color="@color/widget_progress" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>
