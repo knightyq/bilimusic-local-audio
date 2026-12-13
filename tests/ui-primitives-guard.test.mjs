@@ -68,13 +68,19 @@ test('application glyphs import Lucide only through the shared icon layer', asyn
   }
 })
 
-test('hand-drawn UI glyphs are theme fallbacks except for Bilibili profile badges', async () => {
+test('hand-drawn SVGs are theme fallbacks, profile badges or the decorative audio spectrum', async () => {
   const fallbacks = new Map([
     ['src/features/collections/CreatorFolderArtwork.tsx', 'folderPatterns[index].slot'],
     ['src/shared/ThemeSystemIcon.tsx', '"theme-system"']
   ])
   for (const [path, text] of await sources('src', /\.tsx?$/)) {
     if (path === 'src/shared/icons.tsx' || path === 'src/features/account/ProfileBadges.tsx') continue
+    if (path === 'src/features/lyrics/PlaybackCoverWave.tsx') {
+      assert.match(text, /<svg className="playback-cover-wave"[^>]+aria-hidden="true"/)
+      assert.match(text, /<path ref=\{path\} d=\{baseline\}/)
+      assert.doesNotMatch(text, /\b(?:onClick|tabIndex|role)=/)
+      continue
+    }
     const hasSvg = /<svg\b/i.test(text)
     if (fallbacks.has(path)) assert.ok(hasSvg && text.includes('<AppIcon name=') && text.includes(fallbacks.get(path)), path)
     else assert.ok(!hasSvg, path)

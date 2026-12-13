@@ -1,0 +1,8 @@
+{
+    "platforms":  [
+                      "android"
+                  ],
+    "detail":  "0.5.4.05 构建来自 f7a6ba11，APK 为 12.11 MiB，签名证书与 0.5.4.04 一致。将仅用于展示音频信号的 SVG 与操作图标区分。",
+    "summary":  "核对 Android ARM64 安装包大小与签名，补充播放页频谱的界面检查。",
+    "kind":  "internal"
+}
