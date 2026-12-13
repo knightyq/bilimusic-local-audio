@@ -11,6 +11,8 @@ pub mod linked_folders;
 pub mod local_playlist;
 #[cfg(target_os = "android")]
 pub mod local_audio;
+#[cfg(target_os = "android")]
+pub mod local_cover;
 pub mod media;
 pub mod playback;
 pub mod playback_cache;

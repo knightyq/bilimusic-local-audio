@@ -18,6 +18,7 @@ import android.media.AudioManager
 import android.media.session.MediaController
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -29,6 +30,8 @@ import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import app.tauri.plugin.JSObject
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -112,6 +115,11 @@ class PlaybackService : MediaSessionService() {
     private var pendingUpgradeUrl: String? = null
     private var upgradeAfterPosition = 0.0
     private var session: MediaSession? = null
+    private val fixNotificationControls get() = packageName == "app.bilimusic.fix"
+    private var sessionControls: NotificationControls? = null
+    private data class FavoriteRequest(val revision: Long, val trackId: String, val profile: String, val account: String)
+    private var favoriteRequest: FavoriteRequest? = null
+    private var favoriteChange: JSONObject? = null
     private var controller: MediaController? = null
     private val sessionPlayer =
         SystemSessionPlayer({ action ->
@@ -256,10 +264,13 @@ class PlaybackService : MediaSessionService() {
         val account = queue.accountSession
         val version = queue.version
         val couldSkip = hasOtherTracks()
+        val oldControls = notificationControls()
         queue.update(JSONObject(data))
         if (owner == queue.owner && version == queue.version) return
         if (resolvingNative && (owner != queue.owner || account != queue.accountSession || queue.find(id) == null)) control("pause")
         if (account != queue.accountSession) {
+            favoriteRequest = null
+            favoriteChange = null
             if (account.isNotEmpty() && focusResume.pending) control("pause")
             mediaButtons.cancel()
             systemQueue.resetAccount()
@@ -274,7 +285,7 @@ class PlaybackService : MediaSessionService() {
         queue.find(id)?.let { nativeTrack = it }
         if (id.isNotEmpty()) {
             updateMetadata()
-            if (couldSkip != hasOtherTracks()) updateSystemPlayback() else updateSessionPlaybackState()
+            if (couldSkip != hasOtherTracks() || oldControls != notificationControls()) updateSystemPlayback() else updateSessionPlaybackState()
         }
     }
 
@@ -396,8 +407,41 @@ class PlaybackService : MediaSessionService() {
             "previous" -> if (hasOtherTracks()) advance(-1)
             "next" -> if (hasOtherTracks()) advance(1)
             "resume" -> if (status != "playing" && status != "buffering") control("resume-user")
+            NOTIFICATION_FAVORITE -> toggleNotificationFavorite()
+            NOTIFICATION_MODE -> cycleNotificationMode()
             else -> control(action)
         }
+    }
+
+    private fun notificationControls(): NotificationControls? {
+        if (!fixNotificationControls || id.isEmpty()) return null
+        val track = nativeTrack?.takeIf { it.optString("id") == id } ?: queue.find(id)
+        val favoriteAllowed = queue.accountSession.isNotEmpty() && queue.accountSession == playbackLyricsAccount
+        return NotificationControls(favoriteAllowed && track?.optBoolean("liked") == true, queue.repeatMode, queue.shuffled, favoriteAllowed)
+    }
+
+    private fun toggleNotificationFavorite() {
+        if (notificationControls()?.canFavorite != true || stopping || favoriteRequest != null) return
+        val profile = currentProfile() ?: return
+        val resolve = resolveListener ?: return
+        val request = FavoriteRequest(resolutionRequests.incrementAndGet(), id, profile, queue.accountSession)
+        favoriteRequest = request
+        resolve(request.revision, JSONObject().put("kind", "notification-favorite").put("id", request.trackId).put("accountSession", request.account))
+        handler.postDelayed({ if (favoriteRequest == request) favoriteRequest = null }, 5000)
+    }
+
+    private fun cycleNotificationMode() {
+        if (!fixNotificationControls || id.isEmpty() || stopping || queue.accountSession != playbackLyricsAccount) return
+        queue.cycleNotificationMode(resolutionRequests.incrementAndGet())
+        // Keep the service's resume envelope up to date even with a suspended WebView.
+        queueData = queueData?.let { data ->
+            JSONObject(data).takeIf { it.optString("accountSession") == queue.accountSession }?.apply {
+                put("repeatMode", queue.repeatMode)
+                put("shuffled", queue.shuffled)
+                put("notificationModeRevision", queue.notificationModeRevision)
+            }?.toString() ?: data
+        }
+        publish()
     }
 
     private fun resolveTrack(
@@ -500,6 +544,17 @@ class PlaybackService : MediaSessionService() {
         request: Long,
         result: JSONObject,
     ) {
+        if (result.optString("kind") == "notification-favorite") {
+            val pending = favoriteRequest?.takeIf { it.revision == request } ?: return
+            favoriteRequest = null
+            if (!result.has("liked") || currentProfile() != pending.profile || queue.accountSession != pending.account) return
+            val liked = result.getBoolean("liked")
+            queue.find(pending.trackId)?.put("liked", liked)
+            nativeTrack?.takeIf { it.optString("id") == pending.trackId }?.put("liked", liked)
+            favoriteChange = JSONObject().put("revision", request).put("trackId", pending.trackId).put("accountSession", pending.account).put("liked", liked)
+            publish()
+            return
+        }
         if (result.optString("kind") == "resume-checkpoint") {
             finishResumeCheckpoint(request, if (result.isNull("position")) null else result.optDouble("position"))
             return
@@ -852,6 +907,9 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun isNotificationController(session: MediaSession, controller: MediaSession.ControllerInfo) =
+        controller.packageName == "com.android.systemui" || session.isMediaNotificationController(controller)
+
     private fun createSession() {
         val builder = MediaSession.Builder(this, sessionPlayer)
         builder.setBitmapLoader(
@@ -885,16 +943,34 @@ class PlaybackService : MediaSessionService() {
                     controller: MediaSession.ControllerInfo,
                 ): MediaSession.ConnectionResult {
                     val result = super.onConnect(session, controller)
-                    if (controller.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION) return result
-                    // Media3's legacy queue IDs are positions. An older queue can point at a different song.
-                    return MediaSession.ConnectionResult
-                        .AcceptedResultBuilder(session)
-                        .setAvailablePlayerCommands(
-                            result.availablePlayerCommands
-                                .buildUpon()
-                                .remove(Player.COMMAND_SEEK_TO_MEDIA_ITEM)
-                                .build(),
-                        ).build()
+                    val legacy = controller.controllerVersion == MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION
+                    val systemControls = fixNotificationControls && isNotificationController(session, controller)
+                    if (!legacy && !systemControls) return result
+                    val accepted = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    if (legacy) {
+                        // Media3's legacy queue IDs are positions. An older queue can point at a different song.
+                        accepted.setAvailablePlayerCommands(result.availablePlayerCommands.buildUpon().remove(Player.COMMAND_SEEK_TO_MEDIA_ITEM).build())
+                    }
+                    if (systemControls) {
+                        val commands = result.availableSessionCommands.buildUpon()
+                            .add(notificationCommand(NOTIFICATION_FAVORITE)).add(notificationCommand(NOTIFICATION_MODE)).build()
+                        accepted.setAvailableSessionCommands(commands)
+                    }
+                    return accepted.build()
+                }
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle,
+                ): ListenableFuture<SessionResult> {
+                    val action = customCommand.customAction
+                    if (!fixNotificationControls || !isNotificationController(session, controller) ||
+                        (action != NOTIFICATION_FAVORITE && action != NOTIFICATION_MODE)
+                    ) return super.onCustomCommand(session, controller, customCommand, args)
+                    controlFromMediaSession(action, notification = true)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
             },
         )
@@ -998,7 +1074,7 @@ class PlaybackService : MediaSessionService() {
                 load(intent)
             }
 
-            "next", "previous", "toggle", "resume", "pause", "stop" -> {
+            "next", "previous", "toggle", "resume", "pause", "stop", NOTIFICATION_FAVORITE, NOTIFICATION_MODE -> {
                 controlFromMediaSession(intent.action!!, notification = true)
             }
 
@@ -1179,6 +1255,8 @@ class PlaybackService : MediaSessionService() {
             fail("音频加载失败，请重新播放", "audio_prepare_failed")
         }
     }
+
+    internal fun coverSpectrum(): FloatArray? = if (status == "playing") player?.coverSpectrum() else null
 
     private fun newAudioEngine() = audioEngineFactory?.invoke(this, handler) ?: ExoAudioEngine(this, handler)
 
@@ -2037,6 +2115,10 @@ class PlaybackService : MediaSessionService() {
                 .put("sleepDeadline", sleepDeadline)
                 .put("sleepDuration", sleepDuration)
                 .put("sleepExpired", sleepExpired)
+        if (fixNotificationControls && queue.notificationModeRevision > 0 && queue.accountSession == playbackLyricsAccount) {
+            snapshot.put("notificationMode", JSONObject().put("revision", queue.notificationModeRevision).put("repeatMode", queue.repeatMode).put("shuffled", queue.shuffled))
+        }
+        favoriteChange?.let { snapshot.put("notificationFavorite", it) }
         if (error != null) {
             snapshot.put("errorCode", errorCode)
             if (recoveryAttempted && initialErrorCode != errorCode) snapshot.put("initialErrorCode", initialErrorCode)
@@ -2119,6 +2201,11 @@ class PlaybackService : MediaSessionService() {
             error,
         )
         if (session == null && id.isNotEmpty()) createSession()
+        val controls = notificationControls()
+        if (controls != sessionControls) {
+            session?.setMediaButtonPreferences(controls?.buttons().orEmpty())
+            sessionControls = controls
+        }
     }
 
     private var displayedLyric: String? = null
@@ -2167,12 +2254,15 @@ class PlaybackService : MediaSessionService() {
                     runCatching {
                         if (value.startsWith(LOCAL_COVER_PREFIX)) {
                             val encoded = value.removePrefix(LOCAL_COVER_PREFIX)
-                            require(encoded.length <= ((LOCAL_COVER_MAX_BYTES + 2) / 3) * 4)
+                            // Matched 600×600 JPEGs share the data URL format with
+                            // the much smaller thumbnails embedded in audio tags.
+                            val maxCover = 192 * 1024
+                            require(encoded.length <= ((maxCover + 2) / 3) * 4)
                             val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
-                            require(bytes.size <= LOCAL_COVER_MAX_BYTES)
+                            require(bytes.size <= maxCover)
                             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                            require(bounds.outWidth in 1..160 && bounds.outHeight in 1..160)
+                            require(bounds.outWidth in 1..600 && bounds.outHeight in 1..600)
                             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                             return@runCatching bitmap?.let { Artwork(it, bytes) }
                         }
@@ -2249,6 +2339,7 @@ class PlaybackService : MediaSessionService() {
         val cover: Bitmap?,
         val canSkip: Boolean,
         val isPlaying: Boolean,
+        val controls: NotificationControls?,
     )
 
     private var lastNotification: NotificationState? = null
@@ -2259,6 +2350,7 @@ class PlaybackService : MediaSessionService() {
             artwork?.bitmap,
             hasOtherTracks(),
             status == "playing" || status == "buffering",
+            notificationControls(),
         )
 
     private fun startPlaybackForeground() {
@@ -2284,7 +2376,7 @@ class PlaybackService : MediaSessionService() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
             }
-        val (text, cover, canSkip, isPlaying) = state
+        val (text, cover, canSkip, isPlaying, controls) = state
         val builder =
             Notification
                 .Builder(this, CHANNEL)
@@ -2313,7 +2405,17 @@ class PlaybackService : MediaSessionService() {
             },
         )
         if (canSkip) builder.addAction(Notification.Action.Builder(android.R.drawable.ic_media_next, "下一首", pending("next", 3)).build())
-        val compact = if (canSkip) intArrayOf(0, 1, 2) else intArrayOf(0)
+        if (controls?.canFavorite == true) {
+            builder.addAction(Notification.Action.Builder(controls.favoriteIcon, controls.favoriteLabel, pending(NOTIFICATION_FAVORITE, 5)).build())
+        }
+        if (controls != null) {
+            builder.addAction(Notification.Action.Builder(controls.modeIcon, controls.modeLabel, pending(NOTIFICATION_MODE, 6)).build())
+        }
+        val compact = when {
+            canSkip || controls?.canFavorite == true -> intArrayOf(0, 1, 2)
+            controls != null -> intArrayOf(0, 1)
+            else -> intArrayOf(0)
+        }
         builder.setStyle(Notification.MediaStyle().setMediaSession(session?.platformToken).setShowActionsInCompactView(*compact))
         return builder.build()
     }

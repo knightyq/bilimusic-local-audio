@@ -34,6 +34,7 @@ import {controlMobileAudio} from '../player/mobileAudio'
 import {formatDuration} from '../../shared/time'
 import {TrackLyricsDialog} from './TrackLyricsDialog'
 import {useArtworkFit} from './useArtworkFit'
+import {PlaybackCoverWave} from './PlaybackCoverWave'
 import {AiSubtitleIcon} from './AiSubtitleIcon'
 import {createPortal, flushSync} from 'react-dom'
 import {Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject} from 'react'
@@ -111,6 +112,8 @@ function LyricInterlude({lines, biasMs}: {readonly lines: LyricLine[]; readonly 
   )
 }
 
+declare const __BILIMUSIC_ANDROID_FIX__: boolean
+
 export function LyricsView({open = true, duplicatePreview, chapters, fullscreenRequested, setVideoFullscreen, inert = false, motionSurface, onSwipeRelease, onMiniPlayer, onOpenSleepTimer, onClose, onFavorite, favoritePending, onOpenCollection}: Props) {
   const compact = useCompactLayout()
   const tablet = useTabletWidth() && isMobile
@@ -174,6 +177,10 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
   // Keep the selected surface while the current track's source and frame load.
   const mediaMode = canPlayLyricsVideo(current, offline, status === 'resolving') && videoFailedScope !== videoScope ? mediaPreference : 'cover'
   const artworkFit = useArtworkFit(coverUrl, mediaMode === 'cover', compact)
+  const roundCover = mediaMode === 'cover' && typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__
+  const coverHeight = artworkFit.style?.height
+  const coverStyle = roundCover && typeof coverHeight === 'number' ? {...artworkFit.style, width: coverHeight} : artworkFit.style
+  const coverPlaying = open && !inert && status === 'playing'
   const [videoSource, setVideoSource] = useState<{scope: string; url: string; codecs: string; revision: number; diagnostic: VideoDiagnosticTrace} | null>(null)
   const videoUrl = videoSource?.scope === videoScope ? videoSource?.url || '' : ''
   const [readyVideo, setReadyVideo] = useState<{scope: string; url: string}>()
@@ -1077,12 +1084,17 @@ export function LyricsView({open = true, duplicatePreview, chapters, fullscreenR
       </header>
       <div className={videoFullscreen ? 'lyrics-album-pane video-fullscreen' : 'lyrics-album-pane'}>
         <div className="lyrics-media" ref={artworkFit.stage}>
-          <div ref={videoCover} style={artworkFit.style} className={mediaMode === 'video' ? 'lyrics-cover video-active' : 'lyrics-cover'} data-swipe-cover={swipeCover || undefined} data-media-mode={mediaMode} {...(swipeCover ? coverDrag : {})}>
+          <div ref={videoCover} style={coverStyle} data-round-cover={roundCover || undefined} data-disc-playing={(roundCover && coverPlaying) || undefined} className={mediaMode === 'video' ? 'lyrics-cover video-active' : 'lyrics-cover'} data-swipe-cover={swipeCover || undefined} data-media-mode={mediaMode} {...(swipeCover ? coverDrag : {})}>
             {videoUrl && mediaMode === 'video' && <SyncedVideo key={videoScope} onReload={reloadVideo} src={videoUrl} poster={coverUrl} track={current} codecs={videoSource?.codecs} diagnostic={videoSource?.diagnostic} active suspended={!open} onReady={markVideoReady} onFailed={failVideo} />}
             {mediaMode === 'video' ? (
               <>
                 {!videoUrl && <VideoStartup key={current.id} poster={coverUrl} message={open ? '正在解析视频线路…' : undefined} />}
                 {open && danmakuVisible && videoReady && danmaku.data && danmaku.data.length > 0 && <DanmakuCanvas items={danmaku.data} scale={danmakuSize} opacity={danmakuOpacity} density={2 ** (danmakuDensity - 3)} />}
+              </>
+            ) : roundCover ? (
+              <>
+                <div className="playback-cover-disc"><Artwork src={coverUrl} variant="progressive" onAspectRatio={artworkFit.onRatio} /></div>
+                <PlaybackCoverWave active={coverPlaying} />
               </>
             ) : (
               <Artwork src={coverUrl} adaptAspect variant="progressive" onAspectRatio={artworkFit.onRatio} />

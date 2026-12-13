@@ -1,10 +1,11 @@
 import {useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ChevronRight, EyeOff, FolderOpen} from '../../shared/icons'
+import {ChevronRight, EyeOff, FolderOpen, Image as ImageIcon} from '../../shared/icons'
 import {MobilePage} from '../../shared/MobilePage'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, getLocalAudioSettings, listLocalAudio, setLocalAudioExclusion, type LocalAudioEntry} from '../../services/desktopApi'
 import {accountQueryKey, localAudioDirectoryKey} from '../../services/queryKeys'
+import {matchLocalCovers, stopLocalCoverMatching, useLocalCoverMatching} from '../library/localCoverMatching'
 
 export function LocalAudioSettings({onDirectoryChanged, onReturnToLocalRoot}: {
   readonly onDirectoryChanged: () => void
@@ -17,6 +18,7 @@ export function LocalAudioSettings({onDirectoryChanged, onReturnToLocalRoot}: {
     networkMode: 'always',
     retry: false
   })
+  const coverMatching = useLocalCoverMatching()
   const [excludedOpen, setExcludedOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -67,7 +69,7 @@ export function LocalAudioSettings({onDirectoryChanged, onReturnToLocalRoot}: {
           <strong>本地音乐目录</strong>
           <small>{directory?.name || (settings.isPending ? '正在读取…' : '尚未选择目录')}</small>
         </div>
-        <button type="button" className="ui-btn ui-btn-secondary" disabled={busy} onClick={() => void chooseDirectory()}>
+        <button type="button" className="ui-btn ui-btn-secondary" disabled={busy || coverMatching.busy} onClick={() => void chooseDirectory()}>
           {directory ? '更换目录' : '选择目录'}
         </button>
       </div>
@@ -79,6 +81,19 @@ export function LocalAudioSettings({onDirectoryChanged, onReturnToLocalRoot}: {
         <strong>已排除文件夹</strong>
         <ChevronRight size={18} />
       </button>
+      <div className="settings-card local-audio-cover-settings">
+        <span className="settings-icon"><ImageIcon size={20} /></span>
+        <div>
+          <strong>为本地音乐补充封面</strong>
+          <small>只匹配没有封面的歌曲。匹配会联网查询歌名、歌手和专辑，不上传音频。</small>
+        </div>
+        {coverMatching.scope === 'settings' && coverMatching.busy ? (
+          <button type="button" className="ui-btn ui-btn-secondary" onClick={stopLocalCoverMatching} disabled={coverMatching.stopping}>停止</button>
+        ) : (
+          <button type="button" className="ui-btn ui-btn-secondary" onClick={() => void matchLocalCovers(client)} disabled={!directory || busy || coverMatching.busy}>开始补图</button>
+        )}
+      </div>
+      {coverMatching.scope === 'settings' && coverMatching.message && <p className={coverMatching.failed ? 'settings-error' : 'local-audio-cover-matching'} role={coverMatching.failed ? 'alert' : 'status'}>{coverMatching.message}</p>}
       {!excludedOpen && message && <p className="settings-error" role="alert">{message}</p>}
       {excludedOpen && (
         <MobilePage title="已排除文件夹" onBack={() => {

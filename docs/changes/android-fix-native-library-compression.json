@@ -1,0 +1,8 @@
+{
+  "kind": "changed",
+  "platforms": [
+    "android"
+  ],
+  "summary": "压缩 Android ARM64 APK 内的原生库，缩小下载体积。",
+  "detail": "仅调整 APK 打包方式，不更改应用 ID 和签名配置，也不影响车机版。Android 在安装时解压原生库，实际 APK 体积以构建产物为准。"
+}

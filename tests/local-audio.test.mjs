@@ -24,6 +24,8 @@ let createdPlaylist
 let createdFromFolder
 let editedTrack
 let createAttempts = 0
+const matchRequests = []
+const matchedCover = 'data:image/jpeg;base64,AQ=='
 const localTrack = {
   id: 'local:android:song',
   bvid: 'local:android:song',
@@ -93,6 +95,13 @@ window.__TAURI_INTERNALS__ = {
       if (args.uri === nextSong.uri) return {id: nextTrack.id, coverUrl: embeddedCover}
       if (args.uri === song.uri) return {id: localTrack.id, title: editedTrack?.title, artist: editedTrack?.artist}
       return {}
+    }
+    if (command === 'local_audio_match_cover') {
+      assert.equal(args.expectedAccountSession, 'test-session')
+      matchRequests.push([args.uri, args.missingOnly])
+      if (args.uri !== song.uri) return {status: args.uri === nextSong.uri && args.missingOnly ? 'existing' : 'not-found'}
+      if (args.missingOnly) return {status: 'existing'}
+      return {status: 'matched', track: {...localTrack, ...editedTrack, coverUrl: matchedCover}}
     }
     if (command === 'library_update_metadata') {
       assert.equal(args.trackId, localTrack.id)
@@ -232,7 +241,7 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   assert.equal(registered.length, registrationCount)
 
   const songMenu = await openMenu('歌曲 2.mp3')
-  assert.deepEqual(songMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['多选', '播放', '下一首播放', '收藏到歌单…', '编辑歌曲信息'])
+  assert.deepEqual(songMenu.getAllByRole('menuitem').map(item => item.textContent.trim()), ['多选', '播放', '下一首播放', '收藏到歌单…', '重新匹配封面', '编辑歌曲信息'])
   fireEvent.click(songMenu.getByRole('menuitem', {name: '下一首播放'}))
   await waitFor(() => assert.deepEqual(nextUp, [localTrack.id]))
   fireEvent.click((await openMenu('歌曲 2.mp3')).getByRole('menuitem', {name: '收藏到歌单…'}))
@@ -271,6 +280,17 @@ test('selects a music directory, browses a child, plays a file and chooses sever
   fireEvent.change(editor.getByRole('textbox', {name: '歌手'}), {target: {value: '本地歌手'}})
   fireEvent.click(editor.getByRole('button', {name: '保存修改'}))
   await view.findByRole('button', {name: '播放 改名后的歌曲'})
+  fireEvent.click((await openMenu('改名后的歌曲')).getByRole('menuitem', {name: '重新匹配封面'}))
+  await view.findByText(/匹配完成：找到 1 首/)
+  assert.equal(button('播放 改名后的歌曲').querySelector('img')?.getAttribute('src'), matchedCover)
+  assert.deepEqual(matchRequests.splice(0), [[song.uri, false]])
+  fireEvent.click((await openMenu('改名后的歌曲')).getByRole('menuitem', {name: '多选'}))
+  fireEvent.click(button('匹配图片'))
+  await view.findByText(/匹配完成：找到 1 首/)
+  assert.deepEqual(matchRequests.splice(0), [[song.uri, false]])
+  fireEvent.click(settings.getByRole('button', {name: '开始补图'}))
+  await settings.findByText(/匹配完成：找到 0 首，跳过 2 首，未匹配 1 首/)
+  assert.deepEqual(matchRequests.splice(0), [[rootSong.uri, true], [song.uri, true], [nextSong.uri, true]])
   assert.ok(view.getByText('本地歌手'))
   fireEvent.click(button('关闭列表搜索'))
   fireEvent.click((await openMenu(folder.name)).getByRole('menuitem', {name: '隐藏文件夹'}))

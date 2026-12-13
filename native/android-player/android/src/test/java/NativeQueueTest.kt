@@ -48,6 +48,28 @@ class NativeQueueTest {
         for (index in 0..1) assertNotEquals("2", queue(shuffled = true).target("2", 1, true)!!.getString("id"))
     }
 
+    @Test fun notificationModeCyclesAndDoesNotLoseToAStaleQueueMirror() {
+        val q = queue()
+        q.cycleNotificationMode(1)
+        assertEquals("all", q.repeatMode)
+        q.cycleNotificationMode(2)
+        assertEquals("one", q.repeatMode)
+        q.cycleNotificationMode(3)
+        assertTrue(q.shuffled)
+        q.cycleNotificationMode(4)
+        assertEquals("off", q.repeatMode)
+        assertFalse(q.shuffled)
+
+        fun mirror(version: Long, revision: Long) = q.update(
+            JSONObject().put("version", version).put("notificationModeRevision", revision)
+                .put("tracks", JSONArray(listOf(track("1")))).put("repeatMode", "all"),
+        )
+        mirror(2, 0)
+        assertEquals("off", q.repeatMode)
+        mirror(3, 4)
+        assertEquals("all", q.repeatMode)
+    }
+
     @Test fun playNextSurvivesQueueMirrorsWithoutReplayingConsumedRequests() {
         val q = NativeQueue()
 

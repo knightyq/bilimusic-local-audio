@@ -2,7 +2,7 @@
 import {readFile, writeFile, mkdir, cp} from 'node:fs/promises'
 import {androidFixVersion} from './mobile-version.mjs'
 import {editionManifest, withPluginRenderer} from './android-manifest.mjs'
-import {checkAndroidTemplate, jniKeepRules, patchRustWebViewFile} from './android-glue.mjs'
+import {checkAndroidTemplate, jniKeepRules, patchRustWebViewFile, withCompressedNativeLibs} from './android-glue.mjs'
 const generated = new URL('../src-tauri/gen/android/', import.meta.url)
 const base = new URL('app/src/main/', generated)
 const largeScreen = process.argv.includes('--large-screen')
@@ -58,7 +58,8 @@ if (appPackage === 'app.bilimusic.fix') {
   const versionName = androidFixVersion(version)
   const source = await readFile(appGradle, 'utf8')
   const oldHook = /\n\/\/ Bilimusic fix Android display version\nandroid\.defaultConfig\.versionName = "[^"\n]+"\n/g
-  await writeFile(appGradle, source.replace(oldHook, '\n') + '\n// Bilimusic fix Android display version\nandroid.defaultConfig.versionName = ' + JSON.stringify(versionName) + '\n')
+  const versionedGradle = source.replace(oldHook, '\n') + '\n// Bilimusic fix Android display version\nandroid.defaultConfig.versionName = ' + JSON.stringify(versionName) + '\n'
+  await writeFile(appGradle, withCompressedNativeLibs(versionedGradle))
 }
 console.log('Android: the Kotlin glue is patched before it compiles.')
 const manifest = new URL('AndroidManifest.xml', base)

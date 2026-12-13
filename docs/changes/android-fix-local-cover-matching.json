@@ -1,0 +1,8 @@
+{
+  "kind": "added",
+  "platforms": [
+    "android"
+  ],
+  "summary": "为本地缺图歌曲补充 600 × 600 封面，支持单曲和多选匹配。",
+  "detail": "「我的 → 功能」批量补图只处理无封面歌曲；本地歌曲菜单可重新匹配，多选时可匹配选中的歌曲。按歌名和歌手匹配 MusicBrainz / Cover Art Archive，不上传或改写音频。"
+}

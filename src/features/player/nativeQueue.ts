@@ -6,6 +6,12 @@ import type {ResumeThreshold} from './resumePolicy'
 import {sourceTrack} from '../../domain/importedPresentation'
 
 let version = 0
+let notificationModeRevision = 0
+export function acknowledgeNotificationMode(revision: number) {
+  if (!Number.isSafeInteger(revision) || revision <= notificationModeRevision) return false
+  notificationModeRevision = revision
+  return true
+}
 const owner = `${Date.now()}-${Math.random().toString(36).slice(2)}`
 export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, shuffled: boolean, threshold: ResumeThreshold, source?: {offlineOnly?: boolean; collectionRef?: string; kind: string; entryOrigins?: Record<string, string[]>; entryOrder?: string[]; playNextEntries?: PlayNextEntry[]}) {
   const epoch = accountEpoch(),
@@ -31,7 +37,8 @@ export async function nativeQueueEnvelope(tracks: Track[], repeatMode: string, s
 }
 
 export async function writeNativeQueue(plugin: 'android-player' | 'ios-player' | 'ohos-player', ...args: Parameters<typeof nativeQueueEnvelope>) {
+  const modeRevision = notificationModeRevision
   const envelope = await nativeQueueEnvelope(...args)
-  await invoke(`plugin:${plugin}|queue`, plugin === 'android-player' ? {data: JSON.stringify(envelope)} : envelope)
+  await invoke(`plugin:${plugin}|queue`, plugin === 'android-player' ? {data: JSON.stringify({...envelope, notificationModeRevision: modeRevision})} : envelope)
   return envelope.accountSession
 }

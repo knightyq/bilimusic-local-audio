@@ -813,6 +813,9 @@ class PlayerPlugin(
                         .putExtra("durationSeconds", args.durationSeconds)
                         .putExtra("coverUrl", args.coverUrl),
                 )
+            } else if (args.action == "cover-spectrum") {
+                invoke.resolve(JSObject().put("bands", org.json.JSONArray((PlaybackService.instance?.coverSpectrum()?.toList()).orEmpty())))
+                return@runOnUiThread
             } else if (args.action == "largeScreen") {
                 largeScreen = args.value > 0
                 if (largeScreen) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE

@@ -17,6 +17,8 @@ import {accountEpoch, advanceAccountEpoch} from '../../services/accountScope'
 import {isMobile, isIOS, isAndroid, isOHOS} from '../../services/platform'
 import {observeMobileAudio, setMobileCollection, prepareMobileAudio, playMobileAudio, controlMobileAudio, snapshotMobileAudio, mobilePlaybackClock} from './mobileAudio'
 import {syncAndroidQueue} from './androidAudio'
+import {acknowledgeNotificationMode} from './nativeQueue'
+import {invoke} from '@tauri-apps/api/core'
 import {iosListenerAge, restartIOSAudioObservation, syncIOSQueue, type IOSAudioState} from './iosAudio'
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
@@ -1293,8 +1295,25 @@ let nativeFailureKey: string | undefined
 let nativeLyricsScope: {id: string; session: string} | undefined
 export const nativeLyricPlaybackSession = (id: string) => (nativeLyricsScope?.id === id ? nativeLyricsScope.session : undefined)
 let floatingStyleRevision = 0
+let lastNotificationFavorite = 0
+
 function onNativeState(state: Awaited<ReturnType<typeof snapshotMobileAudio>> & IOSAudioState) {
   if (accountResetting) return
+  const mode = state.notificationMode
+  if (isAndroid && mode && acknowledgeNotificationMode(mode.revision)) {
+    const player = usePlayerStore.getState()
+    if (player.repeatMode !== mode.repeatMode || player.shuffled !== mode.shuffled) usePlayerStore.setState({repeatMode: mode.repeatMode, shuffled: mode.shuffled})
+  }
+  const favorite = state.notificationFavorite
+  if (isAndroid && favorite && favorite.revision > lastNotificationFavorite) {
+    lastNotificationFavorite = favorite.revision
+    const epoch = accountEpoch()
+    void invoke<string>('account_session').then(session => {
+      if (session !== favorite.accountSession || epoch !== accountEpoch() || accountResetting || lastNotificationFavorite !== favorite.revision) return
+      updatePlaybackFavorites(new Map([[favorite.trackId, favorite.liked]]))
+      window.dispatchEvent(new Event('bilimusic-data-changed'))
+    }).catch(() => {})
+  }
   nativeAutonomousQueue = state.capabilities?.autonomousQueue ?? state.autonomousQueue ?? false
   const session = state.id && state.engineInstanceId && state.sessionId ? `${state.engineInstanceId}:${state.sessionId}` : undefined
   if (!state.action) nativeLyricsScope = session && state.id ? {id: state.id, session} : undefined

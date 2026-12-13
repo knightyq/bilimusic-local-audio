@@ -50,6 +50,9 @@ jobs:
           tests/player.test.mjs tests/architecture-boundaries.test.mjs
       - run: npm run android:init
       - run: npm run android:build
+      - name: Test native playback queue
+        working-directory: src-tauri/gen/android
+        run: ./gradlew :tauri-plugin-android-player:testDebugUnitTest --tests "app.bilimusic.player.NativeQueueTest" --no-daemon
       - name: Sign and verify the co-installable APK
         env:
           BILIMUSIC_FIX_KEYSTORE: ${{ secrets.BILIMUSIC_FIX_KEYSTORE }}
@@ -80,6 +83,16 @@ jobs:
           grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
           grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
           grep -E '^(package:|application-label:|native-code:)' <<< "$badging"
+          python3 - "$apk" <<'PY'
+          import sys
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          with ZipFile(sys.argv[1]) as package:
+              libs = [entry for entry in package.infolist() if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
+              assert libs and all(entry.compress_type == ZIP_DEFLATED for entry in libs), "Native libraries are not compressed"
+              for entry in libs:
+                  print(f"{entry.filename}: {entry.file_size:,} -> {entry.compress_size:,} bytes")
+          PY
           sha256sum "$apk"
       - uses: actions/upload-artifact@v6
         with:

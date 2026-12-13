@@ -6,6 +6,14 @@
 import {readFile, writeFile} from 'node:fs/promises'
 import {fileURLToPath} from 'node:url'
 
+// Compress native libraries for the sideloaded fix APK. Android extracts them
+// on install rather than loading them directly from the uncompressed APK.
+const COMPRESSED_NATIVE_LIBS = '// Bilimusic fix native library packaging\nandroid.packaging.jniLibs.useLegacyPackaging = true'
+
+export function withCompressedNativeLibs(gradle) {
+  return gradle.includes(COMPRESSED_NATIVE_LIBS) ? gradle : `${gradle}\n${COMPRESSED_NATIVE_LIBS}\n`
+}
+
 export async function checkAndroidTemplate(root, appPackage) {
   const wrapper = await readFile(new URL('gradle/wrapper/gradle-wrapper.properties', root), 'utf8')
   const activity = await readFile(new URL(`app/src/main/java/${appPackage.replaceAll('.', '/')}/generated/WryActivity.kt`, root), 'utf8').catch(error => {

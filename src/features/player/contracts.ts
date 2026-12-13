@@ -9,6 +9,8 @@ export type NativeAudioState = {
   sourceRevision?: number
   autonomousQueue?: boolean
   queueVersion?: number
+  notificationMode?: {revision: number; repeatMode: 'off' | 'all' | 'one'; shuffled: boolean}
+  notificationFavorite?: {revision: number; trackId: string; accountSession: string; liked: boolean}
   track?: Track
   expandedEntries?: Record<string, Track[]>
   recoveryAttempted?: boolean

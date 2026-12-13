@@ -15,7 +15,10 @@ internal class NativeQueue {
     var tracks: List<JSONObject> = emptyList()
         private set
     val expanded = JSONObject()
-    private var repeatMode = "all"
+    var repeatMode = "all"
+        private set
+    var notificationModeRevision = 0L
+        private set
     private val shuffle = ShuffleDeck()
 
     private data class NextEntry(
@@ -25,7 +28,8 @@ internal class NativeQueue {
 
     private var playNext = emptyList<NextEntry>()
     private val consumedNext = mutableMapOf<String, Long>()
-    private var shuffled = false
+    var shuffled = false
+        private set
     private var autoResume = true
     private var threshold = 0.0
 
@@ -49,6 +53,7 @@ internal class NativeQueue {
         val incoming = (0 until items.length()).map { items.getJSONObject(it) }
         require(incoming.all { it.optString("id").isNotEmpty() && it.optJSONObject("source") != null })
         val nextSession = data.optString("accountSession")
+        if (nextSession != accountSession) notificationModeRevision = 0L
         if (nextSession != accountSession || nextOwner != owner) consumedNext.clear()
         val requested = data.optJSONArray("playNextEntries") ?: JSONArray()
         val nextEntries =
@@ -117,12 +122,29 @@ internal class NativeQueue {
             }
         }
         offlineOnly = data.optBoolean("offlineOnly")
-        repeatMode = data.getString("repeatMode")
-        shuffled = data.optBoolean("shuffled")
+        // An unrelated queue refresh can arrive before the WebView observes a
+        // notification action. Keep the newer mode until that revision is seen.
+        val modeRevision = data.optLong("notificationModeRevision")
+        if (modeRevision >= notificationModeRevision) {
+            repeatMode = data.getString("repeatMode")
+            shuffled = data.optBoolean("shuffled")
+            notificationModeRevision = modeRevision
+        }
         autoResume = data.optBoolean("autoResume", true)
         threshold = data.optDouble("resumeThresholdSeconds", 0.0)
         collection = data.optBoolean("collectionPlayback")
         collectionRef = data.optString("collectionRef").takeIf { it.isNotEmpty() }
+    }
+
+    fun cycleNotificationMode(revision: Long) {
+        if (revision <= notificationModeRevision) return
+        when {
+            shuffled -> { shuffled = false; repeatMode = "off" }
+            repeatMode == "off" -> repeatMode = "all"
+            repeatMode == "all" -> repeatMode = "one"
+            else -> { shuffled = true; repeatMode = "all" }
+        }
+        notificationModeRevision = revision
     }
 
     fun find(id: String) = tracks.firstOrNull { it.optString("id") == id }

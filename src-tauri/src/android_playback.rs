@@ -22,6 +22,17 @@ pub fn initialize(app: tauri::AppHandle) {
                 return Ok(());
             }
             tauri::async_runtime::spawn(async move {
+                if request.payload["kind"] == "notification-favorite" {
+                    use crate::interface::commands::library_toggle_favorite;
+                    let mut response = json!({"kind":"notification-favorite"});
+                    if let (Some(id), Some(account)) = (request.payload["id"].as_str(), request.payload["accountSession"].as_str()) {
+                        if let Ok(liked) = library_toggle_favorite(app.state::<Database>(), account.to_owned(), id.to_owned()) {
+                            response["liked"] = json!(liked);
+                        }
+                    }
+                    let _ = tauri_plugin_android_player::resolved(&app, request.request, &response).await;
+                    return;
+                }
                 if request.payload["kind"] == "resume-checkpoint" {
                     let result =
                         crate::interface::playback::native_resume_checkpoint(&app, request.payload);

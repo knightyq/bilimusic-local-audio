@@ -15,6 +15,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
@@ -29,6 +32,8 @@ internal interface AndroidAudioEngine {
     var volume: Float
     var boostMillibels: Int
     var rate: Float
+
+    fun coverSpectrum(): FloatArray? = null
 
     fun prepare(url: String)
 
@@ -58,9 +63,25 @@ internal class ExoAudioEngine(
             ),
             DefaultExtractorsFactory().setFragmentedMp4ExtractorFlags(FragmentedMp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS),
         )
+    private val spectrum = if (context.packageName == "app.bilimusic.fix") CoverSpectrum() else null
+    private val renderers =
+        spectrum?.let { tap ->
+            object : DefaultRenderersFactory(context) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioOutputPlaybackParams: Boolean,
+                ): AudioSink =
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                        .setAudioProcessors(arrayOf(TeeAudioProcessor(tap)))
+                        .build()
+            }
+        } ?: DefaultRenderersFactory(context)
     private val player =
         ExoPlayer
-            .Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true))
+            .Builder(context, renderers.setEnableDecoderFallback(true))
             .setLooper(handler.looper)
             .setAudioAttributes(
                 AudioAttributes
@@ -108,6 +129,8 @@ internal class ExoAudioEngine(
             },
         )
     }
+
+    override fun coverSpectrum(): FloatArray? = spectrum?.read()
 
     override val state: Int get() = player.playbackState
     override val isPlaying: Boolean get() = player.isPlaying
