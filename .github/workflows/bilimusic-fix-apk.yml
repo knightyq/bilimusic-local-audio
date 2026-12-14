@@ -1,101 +1,48 @@
 name: Bilimusic fix APK
-
 on:
   workflow_dispatch:
-    inputs:
-      build_number:
-        description: Android build number (1–50)
-        type: number
-        default: 4
-
 permissions:
-  contents: read
-
+  actions: read
+  contents: write
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 8
     env:
-      BILIMUSIC_BUILD_NUMBER: ${{ inputs.build_number }}
+      GH_TOKEN: ${{ github.token }}
+      BUILD_SHA: 347d1aa32668d50d5d749c1b9ab5c392466979e2
+      BUILD_RUN: '49252239927'
+      RELEASE_TAG: v0.6.1.03
+      APK_NAME: Bilimusic-fix-0.6.1.03-arm64.apk
+      APK_SHA: 'e214ee9dd8be2c21ae230bf9a70cdadbd8f5566bbd27a955ce4a148cb7dbf916'
+      RELEASE_NOTES: |
+        ## Bilimusic fix 0.6.1.03
+        
+        适用于 Android ARM64，基于 BiliMusic 0.6.1。
+        
+        - 普通歌单和 B 站关联歌单在当前播放或缓冲时隐藏「继续聆听」。暂停后显示按钮，点击从当前歌曲的暂停位置继续。
+        - 5×1 安卓桌面小组件的封面上下各留 8 dp，正方形封面随组件高度调整。歌名区和五键区平分 3 dp 进度条两侧的空间。
+        
+        APK 沿用应用 ID `app.bilimusic.fix` 和现有签名，支持覆盖安装此前的 Bilimusic fix，也可与官方 BiliMusic 同时安装。Android `versionCode` 为 `60103`。
+        
+        [源码提交](https://github.com/knightyq/bilimusic-local-audio/commit/347d1aa32668d50d5d749c1b9ab5c392466979e2) · [构建记录](https://github.com/knightyq/bilimusic-local-audio/actions/runs/49252239927)
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: platform-tools
-      - name: Install Android build dependencies
+      - name: Publish the verified Android APK
+        shell: bash
         run: |
-          sdkmanager 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018'
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: bilimusic-fix-android
-          cache-on-failure: true
-      - uses: gradle/actions/setup-gradle@v5
-      - run: npm ci
-      - run: >-
-          node --test tests/local-audio.test.mjs tests/android-glue.test.mjs tests/mobile-version.test.mjs
-          tests/android-player.test.mjs tests/android-bridge.test.mjs tests/ios-bridge.test.mjs
-          tests/player.test.mjs tests/playback-effects.test.mjs tests/architecture-boundaries.test.mjs
-      - run: npm run android:init
-      - run: npm run android:build
-      - name: Test native playback queue
-        working-directory: src-tauri/gen/android
-        run: ./gradlew :tauri-plugin-android-player:testDebugUnitTest --tests "app.bilimusic.player.NativeQueueTest" --no-daemon
-      - name: Sign and verify the co-installable APK
-        env:
-          BILIMUSIC_FIX_KEYSTORE: ${{ secrets.BILIMUSIC_FIX_KEYSTORE }}
-          BILIMUSIC_FIX_KEY_PASSWORD: ${{ secrets.BILIMUSIC_FIX_KEY_PASSWORD }}
-        run: |
-          test -n "$BILIMUSIC_FIX_KEYSTORE"
-          test -n "$BILIMUSIC_FIX_KEY_PASSWORD"
-          umask 077
-          key="$RUNNER_TEMP/bilimusic-fix.p12"
-          printf '%s' "$BILIMUSIC_FIX_KEYSTORE" | base64 --decode > "$key"
-
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          mapfile -t candidates < <(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f)
-          test "${#candidates[@]}" -eq 1
-          version=$(node --input-type=module -e "import {androidFixVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(androidFixVersion(JSON.parse(readFileSync('package.json')).version))")
-          code=$(node --input-type=module -e "import {mobileVersion} from './scripts/mobile-version.mjs'; import {readFileSync} from 'node:fs'; console.log(mobileVersion(JSON.parse(readFileSync('package.json')).version).androidVersionCode)")
-          mkdir -p dist-apk
-          apk="dist-apk/Bilimusic-fix-${version}-arm64.apk"
-          "$tools/zipalign" -P 16 -f 4 "${candidates[0]}" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
-          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias bilimusic-fix \
-            --ks-pass env:BILIMUSIC_FIX_KEY_PASSWORD --out "$apk" "$RUNNER_TEMP/bilimusic-fix-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
-
-          badging=$("$tools/aapt" dump badging "$apk")
-          grep -Fq "package: name='app.bilimusic.fix'" <<< "$badging"
-          grep -Fq "versionName='$version'" <<< "$badging"
-          grep -Fq "versionCode='$code'" <<< "$badging"
-          grep -Fq "application-label:'Bilimusic fix'" <<< "$badging"
-          grep -Eq "^native-code: 'arm64-v8a'[[:space:]]*$" <<< "$badging"
-          grep -E '^(package:|application-label:|native-code:)' <<< "$badging"
-          python3 - "$apk" <<'PY'
-          import sys
-          from zipfile import ZIP_DEFLATED, ZipFile
-
-          with ZipFile(sys.argv[1]) as package:
-              libs = [entry for entry in package.infolist() if entry.filename.startswith("lib/") and entry.filename.endswith(".so")]
-              assert libs and all(entry.compress_type == ZIP_DEFLATED for entry in libs), "Native libraries are not compressed"
-              for entry in libs:
-                  print(f"{entry.filename}: {entry.file_size:,} -> {entry.compress_size:,} bytes")
-          PY
-          sha256sum "$apk"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Bilimusic-fix-Android-arm64
-          path: dist-apk/*.apk
-          if-no-files-found: error
+          set -euo pipefail
+          built=$(gh run view "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --json headSha,headBranch,conclusion,workflowName \
+            --jq 'select(.conclusion == "success" and .headBranch == "main" and .workflowName == "Bilimusic fix APK") | .headSha')
+          test "$built" = "$BUILD_SHA"
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name Bilimusic-fix-Android-arm64 --dir dist-apk
+          apk="dist-apk/$APK_NAME"
+          printf '%s  %s\n' "$APK_SHA" "$apk" | sha256sum --check -
+          printf '%s\n' "$RELEASE_NOTES" > notes.md
+          gh release create "$RELEASE_TAG" "$apk" --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" \
+            --title "Bilimusic fix ${RELEASE_TAG#v}" --notes-file notes.md --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" = "$BUILD_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release.json
+          jq -e --arg tag "$RELEASE_TAG" --arg asset "$APK_NAME" --arg sha "sha256:$APK_SHA" --argjson size "$(stat -c%s "$apk")" \
+            'select(.tag_name == $tag and (.draft | not) and (.prerelease | not)) |
+            .assets[] | select(.name == $asset and .digest == $sha and .size == $size and .state == "uploaded") |
+            {name, digest, size, browser_download_url}' release.json
