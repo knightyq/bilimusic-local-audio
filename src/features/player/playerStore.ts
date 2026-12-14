@@ -35,7 +35,7 @@ import {createPlayerSnapshotStorage} from './playerSnapshot'
 import {playbackPositionScope, readPlaybackCheckpoint, readPlaybackPosition, usablePlaybackPosition, writePlaybackPosition, type PlaybackCheckpoint} from './playbackPosition'
 import {automaticResumePolicy, automaticResumePosition, isCollectionPlayback, normalizeResumeThreshold, shouldResumeVideo, type ResumeThreshold} from './resumePolicy'
 import {preparePlaybackStart} from './playbackStart'
-import {moveQueueTracks, reorderQueueTracks, type QueueReorderScope} from './queueGroups'
+import {moveQueueTracks, reorderQueueTracks, type QueueKind, type QueueReorderScope} from './queueGroups'
 import {replaceSeasonEntry} from './seasonQueue'
 import {isExpiredPlaybackSource, isConnectionError} from '../../services/userErrors'
 import {playbackDiagnosticStep, playbackIssue, type PlaybackIssue} from './playbackIssue'
@@ -58,7 +58,7 @@ export type QueueSource = {
   creatorMid?: number
   creatorPage?: number
   creatorTotal?: number
-  kind: 'video' | 'season' | 'recommendation' | 'local-folder'
+  kind: QueueKind
   title: string
   collectionRef?: string
   localFolder?: {uri: string}

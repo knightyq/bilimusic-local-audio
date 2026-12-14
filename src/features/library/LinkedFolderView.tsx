@@ -2,7 +2,7 @@ import {LocateCurrentButton} from '../../shared/LocateCurrentButton'
 import {useListRows} from '../../shared/useListRows'
 import {ListActivity, useListDataDuringNavigation, useListReveal} from '../../shared/useListMotion'
 import {ListSkeleton} from '../../shared/ListSkeleton'
-import {offlineUnavailable, useOfflinePlayback} from '../player/offlinePlayback'
+import {offlineEntries, offlineUnavailable, useOfflinePlayback} from '../player/offlinePlayback'
 import {accountQueryKey} from '../../services/queryKeys'
 import {ListSort, useListSort} from '../../shared/ListSort'
 import {sortList} from '../../services/listOrdering'
@@ -12,12 +12,11 @@ import {formatPlayCount} from '../../shared/count'
 import {useVisibleVideoPages} from '../../shared/useVisibleVideoPages'
 import {VideoAccessBadge} from '../../shared/VideoAccessBadge'
 import {favoriteVideoExpired, favoriteVideoTrack} from '../../services/mediaSources'
-import {seasonPlaybackQueue} from '../player/playerStore'
 import {useContext, useEffect, useMemo, useRef, useState} from 'react'
 import {useQuery, useQueryClient} from '@tanstack/react-query'
-import {ChevronDown, ChevronRight, ListChecks, Play, Plus, RefreshCw} from '../../shared/icons'
+import {ChevronDown, ChevronRight, ListChecks, Play, RefreshCw} from '../../shared/icons'
 import {changeLinkedVideo, commandErrorMessage, getLinkedFolder, getVideoParts} from '../../services/desktopApi'
-import type {FavoriteVideo} from '../../domain/bilibili'
+import type {BiliVideoParts, FavoriteVideo} from '../../domain/bilibili'
 import type {Playlist} from '../../domain/library'
 import type {Track} from '../../domain/track'
 import {accountEpoch} from '../../services/accountScope'
@@ -32,8 +31,10 @@ import {linkedFolderKey} from '../../services/linkedFolders'
 import {openBiliVerification} from '../../services/biliRequestStatus'
 import {applyLinkedTrackOverrides, useLinkedMatchedCovers, type LinkedTrackOverrides} from '../../services/linkedMatchedCovers'
 import {VideoPartsList} from './VideoPartsList'
-import {usePlayerStore} from '../player/playerStore'
+import {playbackIntent, seasonPlaybackQueue, usePlayerStore, type QueueSource} from '../player/playerStore'
 import {PlaylistMenu} from './PlaylistEntry'
+import {PlaylistPlaybackButton} from './PlaylistPlaybackButton'
+import {playlistPlaybackSource, playlistStart, usePlaylistLastTrack} from './playlistPlayback'
 import {useMultipartSelection, type MultipartSelection} from './useMultipartSelection'
 import {MultipartSelectionDetails, useMultipartDisclosure} from './MultipartSelectionDetails'
 import {LinkedMatchStatus, LinkedSelectionActions} from './LinkedSelectionActions'
@@ -60,8 +61,14 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
   const [error, setError] = useState('')
   const [expanded, setExpanded] = useState<string>()
   const [confirm, setConfirm] = useState<FavoriteVideo>()
-  const [bvid, setBvid] = useState('')
-  const [adding, setAdding] = useState(false)
+  const playbackRequest = useRef(0)
+  useEffect(
+    () => () => {
+      ++playbackRequest.current
+    },
+    []
+  )
+  const lastTrack = usePlaylistLastTrack(playlist.id, useContext(ListActivity))
   const currentBvid = usePlayerStore(state => (state.current?.source.provider === 'bilibili' ? state.current.source.bvid : undefined))
   const list = useRef<HTMLDivElement>(null)
   useListReveal(list, loadingFolder, visibleVideos.length > 0)
@@ -88,18 +95,34 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
       setBusy(false)
     }
   }
-  const addVideo = async (videoId: string) => {
-    const epoch = accountEpoch()
-    const updated = await changeLinkedVideo(folderId, videoId, true)
-    if (epoch !== accountEpoch()) return
-    setBvid('')
-    setAdding(false)
-    client.setQueryData(linkedFolderKey(folderId), updated)
-    await client.invalidateQueries({queryKey: accountQueryKey('playlists')})
-  }
-
   const toTrack = (video: (typeof orderedVideos)[number]) => applyLinkedTrackOverrides(favoriteVideoTrack(video), matchedCovers.byVideo.get(video.bvid))
   const queue = orderedVideos.map(toTrack)
+  const queueSource = playlistPlaybackSource(playlist)
+  const canPlay = (entry: Track) => !offlineUnavailable(entry, offline) && (offline.offline || !entry.sourceExpired)
+  const resumeId = !offline.offline || (lastTrack.data && offline.library?.byId.has(lastTrack.data)) ? lastTrack.data : undefined
+  const start = playlistStart(queue, resumeId, canPlay)
+  async function playEntry(entry: Track, lastTrackId?: string | null, fromStart = false) {
+    const request = ++playbackRequest.current
+    const epoch = accountEpoch()
+    const intent = playbackIntent()
+    const current = () => request === playbackRequest.current && epoch === accountEpoch() && intent === playbackIntent()
+    try {
+      const parts = offline.offline ? offlineEntries(entry, offline) : linkedVideoTracks(await getVideoParts(entry.source.bvid), matchedCovers.byPart)
+      if (!current()) return
+      const chosen = lastTrackId ? parts.find(part => part.id === lastTrackId) : parts[0]
+      const player = usePlayerStore.getState()
+      if (chosen) {
+        await player.playFromList(seasonPlaybackQueue(queue, chosen, parts), chosen.id, queueSource, fromStart ? 0 : undefined, false, current)
+      } else if (lastTrackId) {
+        const first = queue.find(canPlay)
+        if (first) await player.playFromList(queue, first.id, queueSource, 0, false, current)
+      } else {
+        throw new Error('暂无可播放内容')
+      }
+    } catch (cause) {
+      if (current()) throw cause
+    }
+  }
   const visibleTracks = visibleVideos.map(toTrack)
   const selection = useMultipartSelection(visibleTracks)
   const folderChanged = (updated: import('../../domain/bilibili').LinkedFolder) => {
@@ -130,22 +153,16 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             <TrackSelectionToolbar selecting={selection.selecting} actions={actions}>
               <div className="library-list-toolbar">
                 <div className="collection-actions">
-                  <button type="button" className="collection-primary" aria-label="添加视频" title="添加视频" disabled={busy} onClick={() => setAdding(value => !value)}>
-                    <Plus size={16} />
-                    <span>添加视频</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="collection-flat-button library-select-action"
-                    aria-label="多选"
-                    title="多选"
-                    data-focus="linked-multiselect"
-                    disabled={!visibleTracks.length || busy}
-                    onClick={() => {
-                      setAdding(false)
-                      selection.enter()
+                  <PlaylistPlaybackButton
+                    continuing={Boolean(start.resumeTrackId)}
+                    disabled={!start.entry || lastTrack.isLoading}
+                    onPlay={() => {
+                      if (!start.entry) return
+                      setError('')
+                      void playEntry(start.entry, start.resumeTrackId, !start.resumeTrackId).catch(cause => setError(commandErrorMessage(cause)))
                     }}
-                  >
+                  />
+                  <button type="button" className="collection-flat-button library-select-action" aria-label="多选" title="多选" data-focus="linked-multiselect" disabled={!visibleTracks.length || busy} onClick={selection.enter}>
                     <ListChecks size={16} />
                     <span>多选</span>
                   </button>
@@ -154,27 +171,12 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
                   <LocateCurrentButton playingIndex={playingIndex} onLocate={locateCurrent} />
                   <ListSort entity={sortEntity} />
                   <ListSearch query={filter} onChange={setFilter} count={visibleVideos.length} label="搜索歌单中的视频" />
-                  <PlaylistMenu playlist={playlist} onRefresh={refresh} onRemoved={onUnlink} />
+                  <PlaylistMenu playlist={playlist} allowAddVideo onRefresh={refresh} onRemoved={onUnlink} />
                 </div>
               </div>
             </TrackSelectionToolbar>
           )}
         />
-        {adding && (
-          <form
-            className="playlist-management"
-            onSubmit={event => {
-              event.preventDefault()
-              if (!busy && bvid.trim()) void run(() => addVideo(bvid.trim()))
-            }}
-          >
-            {/* eslint-disable-next-line jsx-a11y/no-autofocus -- the add-video form focuses its input when it opens */}
-            <input autoFocus value={bvid} onChange={event => setBvid(event.target.value)} aria-label="视频 BV 号" placeholder="输入视频 BV 号" maxLength={32} />
-            <button type="submit" className="collection-flat-button" disabled={busy || !bvid.trim()}>
-              添加到 B 站收藏夹
-            </button>
-          </form>
-        )}
       </div>
       <LinkedMatchStatus folderId={folderId} refreshPause={pause} />
       {filter.trim() && !visibleVideos.length && <p className="collection-empty">没有匹配的视频</p>}
@@ -229,7 +231,8 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
             entry={visibleTracks[index]}
             partOverrides={matchedCovers.byPart}
             queue={queue}
-            title={name}
+            queueSource={queueSource}
+            onPlay={() => playEntry(visibleTracks[index])}
             current={currentBvid === video.bvid}
             expanded={expanded === video.bvid}
             selection={selection}
@@ -252,7 +255,8 @@ function LinkedVideoRow({
   entry,
   partOverrides,
   queue,
-  title,
+  queueSource,
+  onPlay,
   expanded,
   current,
   selection,
@@ -263,7 +267,8 @@ function LinkedVideoRow({
   readonly partOverrides: ReadonlyMap<string, LinkedTrackOverrides>
   readonly entry: Track
   readonly queue: Track[]
-  readonly title: string
+  readonly queueSource: QueueSource
+  readonly onPlay: () => Promise<void>
   readonly video: FavoriteVideo
   readonly expanded: boolean
   readonly current: boolean
@@ -279,21 +284,12 @@ function LinkedVideoRow({
   const multiple = !offline.offline && (pages?.length ?? 0) > 1
   const {selecting} = selection
   const canExpand = !unavailable && (multiple || (selecting && (!pages || expanded)))
-  const playVideo = async () => {
-    if (unavailable) return
-    if (offline.offline) {
-      await usePlayerStore.getState().playFromList(queue, entry.id, {kind: 'season', title, origin: 'linked-favorite'})
-      return
-    }
-    const detail = await getVideoParts(video.bvid)
-    const tracks = detail.parts.map(part => {
-      const track = toTrack(detail, part)
-      return applyLinkedTrackOverrides(track, partOverrides.get(track.id))
-    })
-    if (tracks[0]) await usePlayerStore.getState().playFromList(seasonPlaybackQueue(queue, tracks[0], tracks), tracks[0].id, {kind: 'season', title, origin: 'linked-favorite'})
-  }
   const [playError, setPlayError] = useState('')
-  const play = () => void playVideo().catch(error => setPlayError(commandErrorMessage(error)))
+  const play = () => {
+    if (unavailable) return
+    setPlayError('')
+    void onPlay().catch(error => setPlayError(commandErrorMessage(error)))
+  }
   const openOrPlay = multiple ? onOpen : play
   const rowTitle = entry.title || video.bvid
   const disclosure = useMultipartDisclosure(rowTitle, expanded, onOpen, `expand-${entry.id}`)
@@ -352,7 +348,7 @@ function LinkedVideoRow({
           !selecting &&
           multiple && (
             <ListActivity.Provider value={active}>
-              <LinkedVideoParts folderId={folderId} bvid={video.bvid} partOverrides={partOverrides} queue={queue} title={title} />
+              <LinkedVideoParts folderId={folderId} bvid={video.bvid} partOverrides={partOverrides} queue={queue} queueSource={queueSource} />
             </ListActivity.Provider>
           )
         ))}
@@ -367,7 +363,14 @@ function linkedVideoByline(video: FavoriteVideo, artist: string | undefined, exp
   return [artist, expired ? '已失效' : duration, playCount].filter(Boolean).join(' · ')
 }
 
-function LinkedVideoParts({folderId, bvid, partOverrides, queue, title}: {readonly folderId: number; readonly bvid: string; readonly partOverrides: ReadonlyMap<string, LinkedTrackOverrides>; readonly queue: Track[]; readonly title: string}) {
+function linkedVideoTracks(video: BiliVideoParts, overrides: ReadonlyMap<string, LinkedTrackOverrides>) {
+  return video.parts.map(part => {
+    const track = toTrack(video, part)
+    return applyLinkedTrackOverrides(track, overrides.get(track.id))
+  })
+}
+
+function LinkedVideoParts({folderId, bvid, partOverrides, queue, queueSource}: {readonly folderId: number; readonly bvid: string; readonly partOverrides: ReadonlyMap<string, LinkedTrackOverrides>; readonly queue: Track[]; readonly queueSource: QueueSource}) {
   const detail = useQuery({queryKey: accountQueryKey('collection-parts', bvid), queryFn: () => getVideoParts(bvid)})
   if (detail.isLoading) return <p className="batch-message">正在加载分 P…</p>
   if (detail.error)
@@ -378,9 +381,6 @@ function LinkedVideoParts({folderId, bvid, partOverrides, queue, title}: {readon
     )
   const video = detail.data
   if (!video?.parts.length) return <p className="batch-message">暂无可播放内容</p>
-  const tracks = video.parts.map(part => {
-    const track = toTrack(video, part)
-    return applyLinkedTrackOverrides(track, partOverrides.get(track.id))
-  })
-  return <VideoPartsList savedContainer locateCurrent linkedFolderId={folderId} queueSource={{kind: 'season', title, origin: 'linked-favorite'}} playbackTracks={seasonPlaybackQueue(queue, tracks[0], tracks)} tracks={tracks} />
+  const tracks = linkedVideoTracks(video, partOverrides)
+  return <VideoPartsList savedContainer locateCurrent linkedFolderId={folderId} queueSource={queueSource} playbackTracks={seasonPlaybackQueue(queue, tracks[0], tracks)} tracks={tracks} />
 }

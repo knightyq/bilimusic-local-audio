@@ -32,6 +32,17 @@ pub fn collection_progress(
 
 #[tauri::command]
 #[cfg_attr(all(test, desktop), specta::specta)]
+pub fn playlist_last_track(
+    database: State<'_, Database>,
+    playlist_id: String,
+) -> Result<Option<String>, CommandError> {
+    let connection = database.0.lock().map_err(CommandError::database)?;
+    crate::infrastructure::repositories::playlists::last_played_track(&connection, &playlist_id)
+        .map_err(CommandError::database)
+}
+
+#[tauri::command]
+#[cfg_attr(all(test, desktop), specta::specta)]
 pub fn playback_position(
     app: tauri::AppHandle,
     database: State<'_, Database>,

@@ -2,8 +2,11 @@
 <resources>
     <string name="widget_compact_name">BiliMusic 播放</string>
     <string name="widget_wide_name">BiliMusic 播放（宽）</string>
+    <string name="widget_strip_name">BiliMusic 播放（5×1）</string>
     <string name="widget_compact_description">当前歌曲与播放控制</string>
     <string name="widget_wide_description">当前歌曲与播放控制</string>
+    <string name="widget_strip_description">歌曲封面、播放进度与五键控制</string>
+    <string name="widget_progress_description">播放进度</string>
     <string name="widget_idle_title">BiliMusic</string>
     <string name="widget_idle_subtitle">未在播放</string>
     <string name="widget_unknown_artist">未知歌手</string>

@@ -115,6 +115,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::interface::media::media_set_preferences,
             crate::interface::media::media_set_subtitle_preference,
             crate::interface::playback::collection_progress,
+            crate::interface::playback::playlist_last_track,
             crate::interface::playback::playback_checkpoint,
             crate::interface::playback::playback_position,
             crate::interface::playback::track_playback_plan,

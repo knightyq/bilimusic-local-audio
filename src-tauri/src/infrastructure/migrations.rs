@@ -1,7 +1,7 @@
 //! One transactional entry point for fresh, account and guest databases.
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
-const VERSION: i64 = 21;
+const VERSION: i64 = 22;
 
 pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     let version: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -204,6 +204,13 @@ pub fn migrate(c: &Connection) -> rusqlite::Result<()> {
     if version < 21 {
         c.execute_batch("PRAGMA user_version=21;")?;
     }
+    if newest < 22 {
+        c.execute_batch(include_str!("../../migrations/0022_playlist_playback.sql"))?;
+        c.execute_batch("INSERT OR IGNORE INTO schema_migrations(version) VALUES(22);")?;
+    }
+    if version < 22 {
+        c.execute_batch("PRAGMA user_version=22;")?;
+    }
     tx.commit()
 }
 
@@ -217,7 +224,7 @@ mod tests {
         migrate(&c).unwrap();
         c.execute_batch(
             "DROP TABLE chapter_songs;
-             DELETE FROM schema_migrations WHERE version=21;
+             DELETE FROM schema_migrations WHERE version>=21;
              PRAGMA user_version=20;
              INSERT INTO saved_chapters VALUES('BV1GJ411x7h7',1,'original');",
         )

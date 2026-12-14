@@ -1716,6 +1716,7 @@ class PlaybackService : MediaSessionService() {
             status = "playing"
             if (!diagnosticPlaying) {
                 diagnosticPlaying = true
+                if (collectionRef?.startsWith("playlist:") == true) savePosition(force = true)
                 diagnostic("start", "succeeded")
                 if (recoveryAttempted) diagnostic("recovery", "succeeded")
             } else {

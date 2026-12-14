@@ -121,6 +121,7 @@ export const commands = {
 	mediaSetPreferences: (audioId: number | null, videoHeight: number | null, options?: InvokeOptions) => __TAURI_INVOKE<QualityPreferences>("media_set_preferences", { audioId, videoHeight }, options),
 	mediaSetSubtitlePreference: (language: string | null, options?: InvokeOptions) => __TAURI_INVOKE<void>("media_set_subtitle_preference", { language }, options),
 	collectionProgress: (reference: string, options?: InvokeOptions) => __TAURI_INVOKE<CollectionProgress_Serialize | null>("collection_progress", { reference }, options),
+	playlistLastTrack: (playlistId: string, options?: InvokeOptions) => __TAURI_INVOKE<string | null>("playlist_last_track", { playlistId }, options),
 	playbackCheckpoint: (trackId: string, scope: string, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackCheckpoint | null>("playback_checkpoint", { trackId, scope }, options),
 	playbackPosition: (trackId: string, seconds: number | null, observedAt: number | null, scope: string | null, collectionRef: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number | null>("playback_position", { trackId, seconds, observedAt, scope, collectionRef }, options),
 	trackPlaybackPlan: (trackId: string, refresh: boolean | null, preferOnline: boolean | null, offlineOnly: boolean | null, loudness: PlaybackLoudnessOptions | null, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackPlan_Serialize>("track_playback_plan", { trackId, refresh, preferOnline, offlineOnly, loudness }, options),

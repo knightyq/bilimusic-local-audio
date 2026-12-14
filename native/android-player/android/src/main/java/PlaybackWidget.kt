@@ -19,7 +19,7 @@ internal data class WidgetPlayback(
     val canSkip: Boolean,
     val liked: Boolean,
     val mode: Mode,
-    /** Playback position and duration in seconds; zero when nothing is loaded. Only the wide layout shows progress. */
+    /** Playback position and duration in seconds; zero when nothing is loaded. */
     val position: Double = 0.0,
     val duration: Double = 0.0,
 ) {
@@ -47,6 +47,12 @@ internal data class WidgetPlayback(
 
 /** Mirrors the media card on the home screen. RemoteViews cannot blur, so the shell is a flat scrim. */
 internal object PlaybackWidget {
+    private enum class Layout {
+        COMPACT,
+        WIDE,
+        STRIP,
+    }
+
     private const val REQUEST_PREVIOUS = 11
     private const val REQUEST_TOGGLE = 12
     private const val REQUEST_NEXT = 13
@@ -66,7 +72,7 @@ internal object PlaybackWidget {
             ComponentName(context, MusicWidgetCompact::class.java),
             compactLayout(context),
             state,
-            compact = true,
+            kind = Layout.COMPACT,
         )
         update(
             context,
@@ -74,8 +80,16 @@ internal object PlaybackWidget {
             ComponentName(context, MusicWidgetWide::class.java),
             wideLayout(context),
             state,
-            compact = false,
-            showProgress = !scaled,
+            kind = Layout.WIDE,
+            showWideProgress = !scaled,
+        )
+        update(
+            context,
+            manager,
+            ComponentName(context, MusicWidgetStrip::class.java),
+            R.layout.widget_music_5x1,
+            state,
+            kind = Layout.STRIP,
         )
     }
 
@@ -85,13 +99,13 @@ internal object PlaybackWidget {
         provider: ComponentName,
         layout: Int,
         state: WidgetPlayback?,
-        compact: Boolean,
-        showProgress: Boolean = false,
+        kind: Layout,
+        showWideProgress: Boolean = false,
     ) {
         val ids = manager.getAppWidgetIds(provider)
         if (ids.isEmpty()) return
         val views = RemoteViews(context.packageName, layout)
-        bind(context, views, state, compact, showProgress)
+        bind(context, views, state, kind, showWideProgress)
         runCatching { manager.updateAppWidget(ids, views) }
             .onFailure { android.util.Log.w("BiliWidget", "update failed", it) }
     }
@@ -113,8 +127,8 @@ internal object PlaybackWidget {
         context: Context,
         views: RemoteViews,
         state: WidgetPlayback?,
-        compact: Boolean,
-        showProgress: Boolean,
+        kind: Layout,
+        showWideProgress: Boolean,
     ) {
         val playing = state?.playing == true
         val canSkip = state?.canSkip == true
@@ -141,11 +155,26 @@ internal object PlaybackWidget {
                 control(context, "toggle", REQUEST_TOGGLE)
             }
         toggle?.let { views.setOnClickPendingIntent(R.id.widget_toggle, it) }
-        val skip = if (canSkip) View.VISIBLE else View.INVISIBLE
-        views.setViewVisibility(R.id.widget_previous, skip)
-        views.setViewVisibility(R.id.widget_next, skip)
-        views.setOnClickPendingIntent(R.id.widget_previous, control(context, "previous", REQUEST_PREVIOUS))
-        views.setOnClickPendingIntent(R.id.widget_next, control(context, "next", REQUEST_NEXT))
+        if (kind == Layout.STRIP) {
+            // Keep the five controls visible even when the queue cannot be skipped.
+            val alpha = if (canSkip) 255 else 89
+            views.setInt(R.id.widget_previous, "setImageAlpha", alpha)
+            views.setInt(R.id.widget_next, "setImageAlpha", alpha)
+            views.setOnClickPendingIntent(
+                R.id.widget_previous,
+                if (canSkip) control(context, "previous", REQUEST_PREVIOUS) else null,
+            )
+            views.setOnClickPendingIntent(
+                R.id.widget_next,
+                if (canSkip) control(context, "next", REQUEST_NEXT) else null,
+            )
+        } else {
+            val skip = if (canSkip) View.VISIBLE else View.INVISIBLE
+            views.setViewVisibility(R.id.widget_previous, skip)
+            views.setViewVisibility(R.id.widget_next, skip)
+            views.setOnClickPendingIntent(R.id.widget_previous, control(context, "previous", REQUEST_PREVIOUS))
+            views.setOnClickPendingIntent(R.id.widget_next, control(context, "next", REQUEST_NEXT))
+        }
         val liked = state?.liked == true
         views.setImageViewResource(
             R.id.widget_heart,
@@ -156,7 +185,7 @@ internal object PlaybackWidget {
             context.getString(if (liked) R.string.widget_unfavorite else R.string.widget_favorite),
         )
         views.setOnClickPendingIntent(R.id.widget_heart, control(context, "favorite", REQUEST_FAVORITE))
-        if (!compact) {
+        if (kind == Layout.WIDE) {
             views.setTextViewText(
                 R.id.widget_artist,
                 state?.artist.orEmpty().ifBlank {
@@ -168,13 +197,18 @@ internal object PlaybackWidget {
             val lyric = state?.lyric.orEmpty()
             views.setTextViewText(R.id.widget_lyric, lyric)
             views.setViewVisibility(R.id.widget_lyric, if (lyric.isBlank()) View.GONE else View.VISIBLE)
+        }
+        if (kind != Layout.COMPACT) {
             val mode = state?.mode
             views.setImageViewResource(R.id.widget_mode, mode?.icon ?: R.drawable.ic_widget_repeat)
             views.setContentDescription(R.id.widget_mode, context.getString(mode?.description ?: R.string.widget_mode))
             views.setOnClickPendingIntent(R.id.widget_mode, control(context, "cyclemode", REQUEST_MODE))
         }
-        if (showProgress) {
-            bindProgress(views, state)
+        if (showWideProgress) {
+            bindWideProgress(views, state)
+        }
+        if (kind == Layout.STRIP) {
+            fillProgress(views, state?.position ?: 0.0, state?.duration ?: 0.0, showTimes = false)
         }
         open(context, REQUEST_OPEN)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
     }
@@ -182,19 +216,50 @@ internal object PlaybackWidget {
     /**
      * Updates only the progress line, about once a second while the player runs. The widget is
      * rebound every few seconds anyway; a partial update keeps the cover bitmap out of the parcel.
-     * The vivo layout has no progress row yet, so hosts that scale widgets down skip this.
+     * The vivo wide layout omits the progress row. The 5x1 layout includes it on every host.
      */
     fun refreshProgress(
         context: Context,
         position: Double,
         duration: Double,
     ) {
-        if (WidgetHostScale.rendersWidgetsScaled() || duration <= 0.5) return
+        if (!duration.isFinite() || duration <= 0.5) return
         val manager = AppWidgetManager.getInstance(context) ?: return
-        val ids = manager.getAppWidgetIds(ComponentName(context, MusicWidgetWide::class.java))
+        if (!WidgetHostScale.rendersWidgetsScaled()) {
+            updateProgress(
+                context,
+                manager,
+                ComponentName(context, MusicWidgetWide::class.java),
+                wideLayout(context),
+                position,
+                duration,
+                showTimes = true,
+            )
+        }
+        updateProgress(
+            context,
+            manager,
+            ComponentName(context, MusicWidgetStrip::class.java),
+            R.layout.widget_music_5x1,
+            position,
+            duration,
+            showTimes = false,
+        )
+    }
+
+    private fun updateProgress(
+        context: Context,
+        manager: AppWidgetManager,
+        provider: ComponentName,
+        layout: Int,
+        position: Double,
+        duration: Double,
+        showTimes: Boolean,
+    ) {
+        val ids = manager.getAppWidgetIds(provider)
         if (ids.isEmpty()) return
-        val views = RemoteViews(context.packageName, wideLayout(context))
-        fillProgress(views, position, duration)
+        val views = RemoteViews(context.packageName, layout)
+        fillProgress(views, position, duration, showTimes)
         runCatching { manager.partiallyUpdateAppWidget(ids, views) }
             .onFailure { android.util.Log.w("BiliWidget", "progress update failed", it) }
     }
@@ -220,27 +285,35 @@ internal object PlaybackWidget {
         }
     }
 
-    private fun bindProgress(
+    private fun bindWideProgress(
         views: RemoteViews,
         state: WidgetPlayback?,
     ) {
         val duration = state?.duration ?: 0.0
-        if (duration <= 0.5) {
+        if (!duration.isFinite() || duration <= 0.5) {
             views.setViewVisibility(R.id.widget_progress_row, View.GONE)
             return
         }
         views.setViewVisibility(R.id.widget_progress_row, View.VISIBLE)
-        fillProgress(views, (state?.position ?: 0.0).coerceIn(0.0, duration), duration)
+        fillProgress(views, (state?.position ?: 0.0).coerceIn(0.0, duration), duration, showTimes = true)
     }
 
     private fun fillProgress(
         views: RemoteViews,
         position: Double,
         duration: Double,
+        showTimes: Boolean,
     ) {
-        views.setTextViewText(R.id.widget_elapsed, formatTime(position))
-        views.setTextViewText(R.id.widget_duration, formatTime(duration))
-        val progress = ((position / duration) * 1000).toInt().coerceIn(0, 1000)
+        if (showTimes) {
+            views.setTextViewText(R.id.widget_elapsed, formatTime(position))
+            views.setTextViewText(R.id.widget_duration, formatTime(duration))
+        }
+        val progress =
+            if (duration.isFinite() && duration > 0.5) {
+                ((position / duration) * 1000).toInt().coerceIn(0, 1000)
+            } else {
+                0
+            }
         views.setProgressBar(R.id.widget_progress, 1000, progress, false)
     }
 

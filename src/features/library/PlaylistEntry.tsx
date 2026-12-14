@@ -1,6 +1,6 @@
 import {useState, type ComponentProps} from 'react'
 import {useQueryClient} from '@tanstack/react-query'
-import {Album, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, RefreshCw, ScanSearch, Trash2, Unlink2} from '../../shared/icons'
+import {Album, FolderOpen, Heart, Link2, ListPlus, Pencil, Play, Plus, RefreshCw, ScanSearch, Trash2, Unlink2} from '../../shared/icons'
 import {accountEpoch} from '../../services/accountScope'
 import {commandErrorMessage, deletePlaylist, listPlaylistTracks, renamePlaylist, unlinkBiliFolder} from '../../services/desktopApi'
 import type {Playlist} from '../../domain/library'
@@ -11,6 +11,8 @@ import type {MenuPosition} from '../../shared/useRowContextMenu'
 import {usePlayerStore} from '../player/playerStore'
 import {ExtensionCommands} from '../plugins/Contributions'
 import {LibraryArtworkEntry} from './LibraryArtworkEntry'
+import {PlaylistAddVideoDialog} from './PlaylistAddVideoDialog'
+import {playlistPlaybackSource} from './playlistPlayback'
 
 export function PlaylistMenu({
   playlist,
@@ -19,6 +21,7 @@ export function PlaylistMenu({
   onRefresh,
   onRematch,
   onFindDuplicates,
+  allowAddVideo,
   missingCount,
   contextPosition,
   listActions,
@@ -31,12 +34,14 @@ export function PlaylistMenu({
   readonly onRefresh?: () => Promise<unknown>
   readonly onRematch?: () => void
   readonly onFindDuplicates?: () => void
+  readonly allowAddVideo?: boolean
   readonly missingCount?: number
   readonly contextPosition?: MenuPosition
   readonly disabled?: boolean
 }) {
   const client = useQueryClient()
   const [action, setAction] = useState<'rename' | 'delete' | 'unlink'>()
+  const [addingVideo, setAddingVideo] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,7 +71,7 @@ export function PlaylistMenu({
       if (epoch !== accountEpoch()) return
       const player = usePlayerStore.getState()
       if (queueNext) player.playNext(tracks)
-      else await player.playAll(tracks)
+      else if (tracks[0]) await player.playFromList(tracks, tracks[0].id, playlistPlaybackSource(playlist), 0)
     })
   return (
     <>
@@ -84,6 +89,19 @@ export function PlaylistMenu({
               >
                 <FolderOpen size={16} />
                 打开{label}
+              </button>
+            )}
+            {allowAddVideo && (
+              <button
+                role="menuitem"
+                disabled={busy}
+                onClick={() => {
+                  close()
+                  setAddingVideo(true)
+                }}
+              >
+                <Plus size={16} />
+                添加视频
               </button>
             )}
             {folderId ? (
@@ -194,6 +212,7 @@ export function PlaylistMenu({
           </>
         )}
       </ActionMenu>
+      {addingVideo && <PlaylistAddVideoDialog playlist={playlist} onClose={() => setAddingVideo(false)} />}
       {error && !action && (
         <button type="button" className="library-toast" aria-live="assertive" onClick={() => setError('')}>
           {error}

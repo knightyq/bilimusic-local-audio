@@ -124,6 +124,8 @@
 :root[data-theme="light"] .playlist-management > button { background: transparent; }
 .collection-actions > button.collection-primary { border: 0; border-radius: 20px; background: var(--coral); color: #101c25; font-size: var(--text-12); }
 :root[data-theme="light"] .collection-actions > button.collection-primary { background: var(--coral); }
+.collection-actions > button.playlist-playback-button { gap: 8px; border-radius: 10px; color: #10151a; font-weight: 700; }
+:root[data-theme="light"] .collection-actions > button.playlist-playback-button { color: #fff; }
 :is(.collection-actions,.playlist-management,.video-parts-toolbar) > button:not(.collection-primary):not(:disabled):hover { background: var(--panel-raised); }
 :is(.collection-actions,.playlist-management,.collection-dialog) button:disabled { opacity: .48; cursor: default; }
 :is(.collection-flat-button,.collection-primary,.collection-icon,.action-menu-trigger,.video-part-select input):focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }

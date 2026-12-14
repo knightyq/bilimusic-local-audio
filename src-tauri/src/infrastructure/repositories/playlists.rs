@@ -10,6 +10,83 @@ use std::path::Path;
 use crate::sync::{favorite_order, playlist_order};
 
 pub const FAVORITES_PLAYLIST_ID: &str = "system:favorites";
+
+fn contains_played_track(c: &Connection, playlist_id: &str, track_id: &str) -> rusqlite::Result<bool> {
+    if playlist_id == FAVORITES_PLAYLIST_ID {
+        return c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM favorites WHERE track_id=?1)",
+            [track_id],
+            |row| row.get(0),
+        );
+    }
+    if let Some(folder_id) = playlist_id
+        .strip_prefix("bili-folder:")
+        .and_then(|id| id.parse::<i64>().ok())
+    {
+        return c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM linked_bili_folders f, json_each(f.videos_json) v
+                 JOIN tracks t ON t.id=?2 JOIN source_items s ON s.id=t.source_item_id
+                 WHERE f.folder_id=?1 AND s.provider='bilibili' AND s.bvid=json_extract(v.value,'$.bvid'))",
+            params![folder_id, track_id],
+            |row| row.get(0),
+        );
+    }
+    c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM playlist_items WHERE playlist_id=?1 AND track_id=?2)",
+        params![playlist_id, track_id],
+        |row| row.get(0),
+    )
+}
+
+pub fn last_played_track(c: &Connection, playlist_id: &str) -> rusqlite::Result<Option<String>> {
+    let track: Option<String> = c
+        .query_row(
+            "SELECT track_id FROM playlist_playback WHERE playlist_id=?1",
+            [playlist_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match track {
+        Some(track) if contains_played_track(c, playlist_id, &track)? => Ok(Some(track)),
+        _ => Ok(None),
+    }
+}
+
+pub fn save_last_played_track(
+    c: &Connection,
+    playlist_id: &str,
+    track_id: &str,
+    observed_at: i64,
+) -> rusqlite::Result<bool> {
+    if !(1..=9_007_199_254_740_991).contains(&observed_at) {
+        return Ok(false);
+    }
+    let previous: Option<(String, i64)> = c
+        .query_row(
+            "SELECT track_id,observed_at FROM playlist_playback WHERE playlist_id=?1",
+            [playlist_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    if previous
+        .as_ref()
+        .is_some_and(|(_, time)| *time > observed_at)
+    {
+        return Ok(false);
+    }
+    let changed = previous.as_ref().is_none_or(|(id, _)| id != track_id);
+    if changed && !contains_played_track(c, playlist_id, track_id)? {
+        return Ok(false);
+    }
+    c.execute(
+        "INSERT INTO playlist_playback(playlist_id,track_id,observed_at) VALUES(?1,?2,?3)
+         ON CONFLICT(playlist_id) DO UPDATE SET track_id=excluded.track_id,observed_at=excluded.observed_at
+         WHERE excluded.observed_at>playlist_playback.observed_at
+            OR (excluded.observed_at=playlist_playback.observed_at AND playlist_playback.track_id<>excluded.track_id)",
+        params![playlist_id, track_id, observed_at],
+    )?;
+    Ok(changed)
+}
 // Keep newly liked tracks ahead of the explicitly ordered ones.
 const FAVORITE_ORDER_CTE: &str =
     "WITH desired AS MATERIALIZED (SELECT value AS track_id,key AS position FROM json_each(?1))";
@@ -487,6 +564,7 @@ impl PlaylistRepository {
         let candidates = super::track_cleanup::playlist_candidates(connection, id)?;
         super::imported_entries::remove(connection, id, None)
             .map_err(rusqlite::Error::InvalidParameterName)?;
+        connection.execute("DELETE FROM playlist_playback WHERE playlist_id=?1", [id])?;
         connection.execute("DELETE FROM playlists WHERE id=?1", [id])?;
         Ok(candidates)
     }
@@ -813,6 +891,40 @@ mod tests {
         PlaylistRepository::create(&c, "new", "新歌单").unwrap();
         c.execute("UPDATE playlists SET created_at='2020-01-01 00:00:00',updated_at='2099-01-01 00:00:00' WHERE id='list'",[]).unwrap();
         assert_eq!(PlaylistRepository::list(&c).unwrap()[1].id, "new");
+    }
+
+    #[test]
+    fn playback_history_is_scoped_to_its_playlist_and_tracks_linked_parts() {
+        let c = Connection::open_in_memory().unwrap();
+        crate::infrastructure::migrations::migrate(&c).unwrap();
+        let part = "bilibili:BVTEST00001:2";
+        c.execute_batch(
+            r#"INSERT INTO source_items(id,provider,bvid,cid)
+             VALUES('local-source','local','local-music',0),('bili-source','bilibili','BVTEST00001',2);
+             INSERT INTO tracks(id,source_item_id,title)
+             VALUES('local-song','local-source','本地歌曲'),('bilibili:BVTEST00001:2','bili-source','第二个分 P');
+             INSERT INTO linked_bili_folders VALUES(42,1,'收藏夹','[{"bvid":"BVTEST00001"}]',1);"#,
+        )
+        .unwrap();
+        PlaylistRepository::create(&c, "a", "A").unwrap();
+        PlaylistRepository::create(&c, "b", "B").unwrap();
+        PlaylistRepository::add_tracks(&c, "a", &["local-song".into(), part.into()], false)
+            .unwrap();
+        PlaylistRepository::add_track(&c, "b", part).unwrap();
+        let save = |context, track, time| {
+            super::super::collections::sync_progress_for_track(&c, context, track, 0.0, time).unwrap()
+        };
+        assert_eq!(save(Some("playlist:a"), "local-song", 30), vec!["playlist:a"]);
+        assert_eq!(save(Some("playlist:b"), part, 40), vec!["playlist:b"]);
+        assert!(save(Some("playlist:a"), part, 20).is_empty());
+        assert!(save(Some("playlist:b"), "local-song", 50).is_empty());
+        assert!(save(None, part, 60).is_empty());
+        assert_eq!(save(Some("playlist:bili-folder:42"), part, 70), vec!["playlist:bili-folder:42"]);
+        assert_eq!(last_played_track(&c, "a").unwrap().as_deref(), Some("local-song"));
+        assert_eq!(last_played_track(&c, "b").unwrap().as_deref(), Some(part));
+        assert_eq!(last_played_track(&c, "bili-folder:42").unwrap().as_deref(), Some(part));
+        PlaylistRepository::remove_track(&c, "a", "local-song").unwrap();
+        assert_eq!(last_played_track(&c, "a").unwrap(), None);
     }
 
     #[test]

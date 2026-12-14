@@ -129,10 +129,16 @@ pub fn sync_progress_for_track(
         return Ok(Vec::new());
     }
     let mut updated = Vec::new();
-    if let Some(reference) = explicit_ref
-        && save_progress(&tx, reference, track_id, seconds, observed_at)?
-    {
-        updated.push(reference.to_owned());
+    if let Some(reference) = explicit_ref {
+        let changed = match reference.strip_prefix("playlist:") {
+            Some(playlist_id) => {
+                super::playlists::save_last_played_track(&tx, playlist_id, track_id, observed_at)?
+            }
+            None => save_progress(&tx, reference, track_id, seconds, observed_at)?,
+        };
+        if changed {
+            updated.push(reference.to_owned());
+        }
     }
     if let Some((bvid, _)) = track_id
         .strip_prefix("bilibili:")

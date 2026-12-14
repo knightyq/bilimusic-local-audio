@@ -3,7 +3,7 @@ import type {EntryQueue} from '../../domain/playbackQueue'
 import {accountEpoch} from '../../services/accountScope'
 import type {PlayNextEntry} from '../../domain/playNext'
 import {withoutLocalThumbnail, type Track} from '../../domain/track'
-import type {ResumeThreshold} from './resumePolicy'
+import {isCollectionQueue, type ResumeThreshold} from './resumePolicy'
 import {sourceTrack} from '../../domain/importedPresentation'
 
 function projectOccurrences(q: EntryQueue, origins: Record<string, string[]> = {}) {
@@ -57,7 +57,7 @@ export async function nativeQueueEnvelope(
     shuffled,
     autoResume: threshold !== null,
     resumeThresholdSeconds: threshold,
-    collectionPlayback: Boolean(source?.collectionRef) || source?.kind === 'season',
+    collectionPlayback: isCollectionQueue(source),
     collectionRef: source?.collectionRef,
     ...(source?.offlineOnly ? {offlineOnly: true} : {}),
     accountSession,

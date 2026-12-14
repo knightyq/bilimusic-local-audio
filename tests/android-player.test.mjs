@@ -3,6 +3,25 @@ import assert from 'node:assert/strict'
 import {build, transformSync} from 'esbuild'
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
+
+test('the 5x1 widget registers a single row and uses the player progress and controls', () => {
+  const android = new URL('../native/android-player/android/src/main/', import.meta.url)
+  const read = file => readFileSync(new URL(file, android), 'utf8')
+  const info = read('res/xml/widget_music_5x1_info.xml')
+  const layout = read('res/layout/widget_music_5x1.xml')
+  assert.match(info, /android:targetCellHeight="1"/)
+  assert.match(info, /android:targetCellWidth="5"/)
+  assert.match(info, /android:initialLayout="@layout\/widget_music_5x1"/)
+  assert.match(read('AndroidManifest.xml'), /MusicWidgetStrip"[\s\S]*?android:resource="@xml\/widget_music_5x1_info"/)
+  assert.deepEqual(
+    [...layout.matchAll(/android:id="@\+id\/(widget_\w+)"/g)].map(match => match[1]),
+    ['widget_root', 'widget_cover', 'widget_title', 'widget_progress', 'widget_heart', 'widget_previous', 'widget_toggle', 'widget_next', 'widget_mode']
+  )
+  const binding = read('java/PlaybackWidget.kt')
+  assert.match(binding, /fun refreshProgress[\s\S]*?MusicWidgetStrip::class\.java[\s\S]*?R\.layout\.widget_music_5x1[\s\S]*?showTimes = false/)
+  assert.match(binding, /manager\.partiallyUpdateAppWidget\(ids, views\)/)
+})
+
 const output = await build({
   entryPoints: ['src/features/player/playerStore.ts'],
   bundle: true,

@@ -337,6 +337,7 @@ pub fn run() {
             interface::playback::playback_position,
             interface::playback::playback_checkpoint,
             interface::playback::collection_progress,
+            interface::playback::playlist_last_track,
             interface::commands::library_toggle_favorite,
             interface::commands::library_update_metadata,
             interface::commands::library_history_presence,

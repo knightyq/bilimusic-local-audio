@@ -746,6 +746,11 @@ pub fn bili_linked_unlink(
         [folder_id],
     )
     .map_err(CommandError::database)?;
+    tx.execute(
+        "DELETE FROM playlist_playback WHERE playlist_id=?1",
+        [format!("bili-folder:{folder_id}")],
+    )
+    .map_err(CommandError::database)?;
     collect_unreferenced(&tx, &candidates).map_err(CommandError::database)?;
     tx.commit().map_err(CommandError::database)
 }

@@ -1,9 +1,9 @@
-import {listen} from '@tauri-apps/api/event'
 import {useQuery} from '@tanstack/react-query'
 import {useEffect, useRef} from 'react'
 import {readCollectionProgress, type CollectionProgress} from '../../services/collections'
 import {accountQueryKey} from '../../services/queryKeys'
 import {isCurrentCollectionResume, type CollectionResumeRequest} from './creatorContinuation'
+import {useCollectionProgressUpdates} from '../player/useCollectionProgressUpdates'
 
 export function useCollectionProgress(reference: string, enabled = true) {
   const query = useQuery({
@@ -12,17 +12,7 @@ export function useCollectionProgress(reference: string, enabled = true) {
     enabled,
     staleTime: 0
   })
-  const {refetch} = query
-  useEffect(() => {
-    if (!enabled) return
-    const seasonPrefix = reference.startsWith('up:') ? `season:${reference.slice(3)}:` : undefined
-    const subscription = listen<string>('collection-progress-changed', ({payload}) => {
-      if (payload === reference || (seasonPrefix && payload.startsWith(seasonPrefix))) void refetch()
-    }).catch(() => undefined)
-    return () => {
-      void subscription.then(stop => stop?.())
-    }
-  }, [enabled, reference, refetch])
+  useCollectionProgressUpdates(reference, enabled, query.refetch)
   return query
 }
 

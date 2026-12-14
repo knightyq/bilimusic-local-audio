@@ -113,6 +113,11 @@
 @media(max-width:374px) {
   .library-list-toolbar .collection-primary > span { display:none; }
   .library-list-toolbar .collection-actions > .collection-primary { width:var(--control-touch);padding:0; }
+  .library-list-toolbar:has(.playlist-playback-button):not([data-search-open]) { flex-wrap:wrap;row-gap:4px; }
+  .library-list-toolbar:has(.playlist-playback-button):not([data-search-open]) > .collection-actions { flex:1 0 auto; }
+  .library-list-toolbar:has(.playlist-playback-button) > .library-toolbar-icons { margin-inline-start:auto; }
+  .library-list-toolbar .collection-actions > .playlist-playback-button { width:auto;min-width:var(--control-touch);padding:0 8px;gap:4px;white-space:nowrap; }
+  .library-list-toolbar .playlist-playback-button > span { display:inline; }
 }
 @media(max-width:335px) {
   /* Reclaim 8px on each side from the 14px stage gutters for seven 44px controls. */

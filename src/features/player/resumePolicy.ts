@@ -52,5 +52,9 @@ export function isCollectionPlayback(track: Track, queue: Track[], source?: {kin
   // Recommendation rows are independent songs even when several were found in
   // the same compilation video, so they must not turn into a collection queue.
   if (source?.kind === 'recommendation') return false
-  return Boolean(source?.collectionRef) || source?.kind === 'season' || (track.partCount ?? 0) > 1 || track.source.page > 1 || queue.some(item => item.id !== track.id && item.source.bvid === track.source.bvid)
+  return isCollectionQueue(source) || (track.partCount ?? 0) > 1 || track.source.page > 1 || queue.some(item => item.id !== track.id && item.source.bvid === track.source.bvid)
+}
+
+export function isCollectionQueue(source?: {kind: string; collectionRef?: string}) {
+  return source?.kind === 'season' || Boolean(source?.collectionRef && !source.collectionRef.startsWith('playlist:'))
 }

@@ -35,6 +35,8 @@ import {isAndroid} from '../../services/platform'
 import {LocalAudioView} from './LocalAudioView'
 import {usePlayerStore} from '../player/playerStore'
 import {PlaylistMenu} from './PlaylistEntry'
+import {PlaylistPlaybackButton} from './PlaylistPlaybackButton'
+import {playlistPlaybackSource, playlistStart, usePlaylistLastTrack} from './playlistPlayback'
 import {showTrackMenu} from './trackActionStore'
 import {TrackMenuButton} from './TrackMenuButton'
 import {BatchTrackActions, useTrackSelection} from './useTrackSelection'
@@ -111,6 +113,9 @@ export function LibraryView({
   const listSort = useListSort(sortEntity)
   const isFavorites = playlist?.id === FAVORITES_PLAYLIST_ID
   const editable = canEditPlaylistTracks(playlist)
+  const lastTrack = usePlaylistLastTrack(playlist?.id, active)
+  const playbackSource = playlist && playlistPlaybackSource(playlist)
+  const canPlay = (track: Track) => !offlineUnavailable(track, offline) && (offline.offline || !track.sourceExpired)
   const sortedTracks = useMemo(
     () => (playlist ? sortPlaylistTracks(trackRows || [], listSort.rule, listSort.dates, listSort.playCounts, imported.byTrack, editable) : sortTracks(trackRows || [], recent ? 'source:asc' : listSort.rule, listSort.dates, listSort.playCounts)),
     [trackRows, playlist, recent, listSort.rule, listSort.dates, listSort.playCounts, imported.byTrack, editable]
@@ -122,6 +127,8 @@ export function LibraryView({
       return matchesTrackSearch(track, filter) || Boolean(song && `${song.title} ${song.artists.join(' ')} ${song.album || ''}`.toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()))
     })
   }, [sortedTracks, imported.byTrack, filter])
+  const start = playlistStart(playlist ? sortedTracks : [], lastTrack.data, canPlay)
+  const playTrack = (trackId: string) => void play(sortedTracks, trackId, playbackSource)
   useListReveal(grid, loadingTracks, visibleTracks.length > 0, active)
   const selection = useTrackSelection(visibleTracks)
   useEffect(() => {
@@ -244,10 +251,20 @@ export function LibraryView({
         >
           <div className={`library-list-toolbar${compact ? ' library-list-toolbar-compact' : ''}`}>
             <div className="collection-actions">
-              <button className="collection-primary" aria-label={playLabel} title={playLabel} disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
-                <Play size={16} />
-                <span>{playLabel}</span>
-              </button>
+              {playlist ? (
+                <PlaylistPlaybackButton
+                  continuing={Boolean(start.resumeTrackId)}
+                  disabled={!start.entry || lastTrack.isLoading}
+                  onPlay={() => {
+                    if (start.entry) void play(sortedTracks, start.entry.id, playbackSource, start.resumeTrackId ? undefined : 0)
+                  }}
+                />
+              ) : (
+                <button className="collection-primary" aria-label={playLabel} title={playLabel} disabled={!visibleTracks.some(track => !offlineUnavailable(track, offline))} onClick={() => void playAll(visibleTracks)}>
+                  <Play size={16} />
+                  <span>{playLabel}</span>
+                </button>
+              )}
               <button type="button" className="collection-flat-button library-select-action" aria-label="多选" title="多选" data-focus="library-multiselect" disabled={organizer.editing || !visibleTracks.length} onClick={selection.enter}>
                 <ListChecks size={16} />
                 <span>多选</span>
@@ -267,6 +284,7 @@ export function LibraryView({
               {playlist ? (
                 <PlaylistMenu
                   playlist={playlist}
+                  allowAddVideo={editable}
                   disabled={organizer.editing}
                   onRemoved={onPlaylistDeleted}
                   missingCount={imported.missing.length}
@@ -276,7 +294,8 @@ export function LibraryView({
                     compact
                       ? {
                           play: () => {
-                            void playAll(visibleTracks)
+                            const first = visibleTracks.find(canPlay)
+                            if (first) void play(visibleTracks, first.id, playbackSource, 0)
                           },
                           playNext: () => playNext(visibleTracks),
                           disabled: !visibleTracks.length
@@ -359,7 +378,7 @@ export function LibraryView({
                     if (selection.selecting || unavailable || (event.target as Element).closest('button, a, input, label, [role="button"]')) {
                       return
                     }
-                    void play(sortedTracks, track.id)
+                    playTrack(track.id)
                   }}
                   onContextMenu={event => {
                     if (!selection.selecting && !organizer.editing) showTrackMenu(event, track, playlist?.id, sortedTracks, rowActions)
@@ -368,7 +387,7 @@ export function LibraryView({
                   <button
                     className="library-art"
                     disabled={unavailable && !selection.selecting}
-                    onClick={() => (selection.selecting ? selection.toggle(track.id) : void play(sortedTracks, track.id))}
+                    onClick={() => (selection.selecting ? selection.toggle(track.id) : playTrack(track.id))}
                     aria-label={`${selection.selecting ? '选择' : '播放'} ${track.title}`}
                     aria-pressed={selection.selecting ? selection.ids.has(track.id) : undefined}
                   >
@@ -387,12 +406,12 @@ export function LibraryView({
                     tabIndex={selection.selecting || unavailable ? undefined : 0}
                     onClick={() => {
                       if (selection.selecting) selection.toggle(track.id)
-                      else if (!unavailable) void play(sortedTracks, track.id)
+                      else if (!unavailable) playTrack(track.id)
                     }}
                     onKeyDown={event => {
                       if (!unavailable && !selection.selecting && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault()
-                        void play(sortedTracks, track.id)
+                        playTrack(track.id)
                       }
                     }}
                   >
