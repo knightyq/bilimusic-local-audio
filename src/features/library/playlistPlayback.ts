@@ -6,7 +6,7 @@ import {accountQueryKey} from '../../services/queryKeys'
 import {useCollectionProgressUpdates} from '../player/useCollectionProgressUpdates'
 import type {QueueSource} from '../player/playerStore'
 
-const playlistReference = (id: string) => `playlist:${id}`
+export const playlistReference = (id: string) => `playlist:${id}`
 
 export function playlistPlaybackSource(playlist: Playlist): QueueSource {
   const collectionRef = playlistReference(playlist.id)

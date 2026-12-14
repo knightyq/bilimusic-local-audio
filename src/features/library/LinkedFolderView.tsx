@@ -154,6 +154,7 @@ export function LinkedFolderView({playlist, onUnlink}: {readonly playlist: Playl
               <div className="library-list-toolbar">
                 <div className="collection-actions">
                   <PlaylistPlaybackButton
+                    playlistId={playlist.id}
                     continuing={Boolean(start.resumeTrackId)}
                     disabled={!start.entry || lastTrack.isLoading}
                     onPlay={() => {

@@ -60,6 +60,8 @@ internal object PlaybackWidget {
     private const val REQUEST_FAVORITE = 15
     private const val REQUEST_OPEN = 16
 
+    private var stripArtwork: Pair<Bitmap, Bitmap>? = null
+
     fun refresh(
         context: Context,
         state: WidgetPlayback?,
@@ -133,7 +135,7 @@ internal object PlaybackWidget {
         val playing = state?.playing == true
         val canSkip = state?.canSkip == true
         views.setTextViewText(R.id.widget_title, state?.title ?: context.getString(R.string.widget_idle_title))
-        val cover = state?.cover
+        val cover = if (kind == Layout.STRIP) squareStripCover(state?.cover) else state?.cover
         if (cover != null) {
             views.setImageViewBitmap(R.id.widget_cover, cover)
         } else {
@@ -211,6 +213,22 @@ internal object PlaybackWidget {
             fillProgress(views, state?.position ?: 0.0, state?.duration ?: 0.0, showTimes = false)
         }
         open(context, REQUEST_OPEN)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
+    }
+
+    private fun squareStripCover(cover: Bitmap?): Bitmap? {
+        if (cover == null || cover.width == cover.height) {
+            stripArtwork = null
+            return cover
+        }
+        stripArtwork?.let { (source, square) ->
+            if (source === cover) return square
+        }
+
+        // The ImageView uses the drawable's aspect ratio to derive its width from the widget height.
+        val side = minOf(cover.width, cover.height)
+        val square = Bitmap.createBitmap(cover, (cover.width - side) / 2, (cover.height - side) / 2, side, side)
+        stripArtwork = cover to square
+        return square
     }
 
     /**

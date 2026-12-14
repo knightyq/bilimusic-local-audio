@@ -253,6 +253,7 @@ export function LibraryView({
             <div className="collection-actions">
               {playlist ? (
                 <PlaylistPlaybackButton
+                  playlistId={playlist.id}
                   continuing={Boolean(start.resumeTrackId)}
                   disabled={!start.entry || lastTrack.isLoading}
                   onPlay={() => {

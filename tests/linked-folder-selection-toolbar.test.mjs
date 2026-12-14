@@ -16,12 +16,13 @@ globalThis.IntersectionObserver = class {
 }
 const {createElement, Fragment} = require('react')
 const {QueryClient, QueryClientProvider} = require('@tanstack/react-query')
-const {cleanup, fireEvent, render, within} = require('@testing-library/react')
+const {act, cleanup, fireEvent, render, within} = require('@testing-library/react')
 
 const bundle = await build({
   stdin: {
     contents: `export {LinkedFolderView} from './src/features/library/LinkedFolderView'
     export {LibraryView} from './src/features/library/LibraryView'
+    export {playlistPlaybackSource} from './src/features/library/playlistPlayback'
     export {usePlayerStore} from './src/features/player/playerStore'
     export {useTrackActions} from './src/features/library/trackActionStore'
     export {accountQueryKey} from './src/services/queryKeys'
@@ -41,7 +42,7 @@ const bundle = await build({
 })
 const mod = {exports: {}}
 new Function('exports', 'require', 'module', bundle.outputFiles[0].text)(mod.exports, require, mod)
-const {LibraryView, usePlayerStore, useTrackActions, accountQueryKey, LinkedFolderView, VideoPartsList, linkedFolderKey, FloatingListAction, FloatingListActions, FloatingListActionStatus} = mod.exports
+const {LibraryView, usePlayerStore, useTrackActions, accountQueryKey, LinkedFolderView, VideoPartsList, linkedFolderKey, playlistPlaybackSource, FloatingListAction, FloatingListActions, FloatingListActionStatus} = mod.exports
 
 const page = document.querySelector('.mobile-page')
 const pill = () => page.querySelector('.floating-list-actions')
@@ -56,6 +57,47 @@ test.afterEach(() => {
   client.clear()
 })
 test.after(() => dom.window.close())
+
+test('only the current playlist hides its playback button and resumes the paused track in place', t => {
+  const video = {bvid: 'BV0000000001', title: '海边来信', cover: '', duration: 220}
+  const track = {id: `bilibili:${video.bvid}:1`, title: video.title, source: {provider: 'bilibili', bvid: video.bvid, cid: 1, page: 1}, durationSeconds: video.duration}
+  const playlist = {id: 'commute', name: '通勤歌单', trackCount: 1}
+  const linked = {id: 'linked:42', name: '关联歌单', biliFolderId: 42, trackCount: 1}
+  client.setQueryData(accountQueryKey('library', 'saved', playlist.id), [track])
+  client.setQueryData(linkedFolderKey(42), {folderId: 42, name: linked.name, refreshedAt: Math.floor(Date.now() / 1000), videos: [video]})
+  for (const {id} of [playlist, linked]) client.setQueryData(accountQueryKey('playlist-last-track', id), null)
+
+  const original = usePlayerStore.getState()
+  const toggle = t.mock.fn(original.toggle)
+  const playFromList = t.mock.fn()
+  usePlayerStore.setState({current: track, queue: [track], progressSeconds: 73, toggle, playFromList})
+  t.after(() => usePlayerStore.setState(original))
+  const toolbar = view => view.container.querySelector('.playlist-sticky-toolbar')
+  const button = parent => parent.querySelector('.playlist-playback-button')
+  const regularToolbar = toolbar(mount(LibraryView, {playlist}))
+  const linkedToolbar = toolbar(mount(LinkedFolderView, {playlist: linked, onUnlink() {}}))
+
+  for (const [current, other, source] of [
+    [regularToolbar, linkedToolbar, playlistPlaybackSource(playlist)],
+    [linkedToolbar, regularToolbar, playlistPlaybackSource(linked)]
+  ]) {
+    act(() => usePlayerStore.setState({queueSource: source, status: 'playing'}))
+    assert.equal(button(current), null)
+    const otherButton = within(other).getByRole('button', {name: '播放全部'})
+    assert.equal(otherButton.disabled, false)
+
+    act(() => usePlayerStore.setState({status: 'paused'}))
+    const resume = within(current).getByRole('button', {name: '继续聆听'})
+    assert.equal(resume.disabled, false)
+    fireEvent.click(resume)
+    assert.equal(button(current), null)
+    assert.equal(usePlayerStore.getState().current.id, track.id)
+    assert.equal(usePlayerStore.getState().progressSeconds, 73)
+  }
+
+  assert.equal(toggle.mock.callCount(), 2)
+  assert.equal(playFromList.mock.callCount(), 0)
+})
 
 test('linked-folder selection preserves its toolbar and cards and portals actions only for checked videos', async () => {
   const videos = ['海边来信', '城市漫游'].map((title, index) => ({bvid: `BV000000000${index}`, title, cover: '', duration: 220}))
@@ -175,12 +217,13 @@ test('playlist row playback keeps the full sorted queue during search', t => {
   }))
   client.setQueryData(accountQueryKey('library', 'saved', playlist.id), tracks)
   client.setQueryData(accountQueryKey('list-preferences'), {preferences: [{entity: `playlist:${playlist.id}`, sortRule: 'name:asc'}], dates: {}})
+  client.setQueryData(accountQueryKey('playlist-last-track', playlist.id), null)
+  const source = playlistPlaybackSource(playlist)
   const playFromList = t.mock.fn()
-  const playAll = t.mock.fn()
   const original = usePlayerStore.getState()
-  usePlayerStore.setState({playFromList, playAll})
+  usePlayerStore.setState({playFromList})
   t.after(() => {
-    usePlayerStore.setState({playFromList: original.playFromList, playAll: original.playAll})
+    usePlayerStore.setState({playFromList: original.playFromList})
     useTrackActions.setState({menu: null})
   })
   const view = mount(LibraryView, {playlist})
@@ -195,11 +238,11 @@ test('playlist row playback keeps the full sorted queue during search', t => {
   const sorted = [tracks[2], tracks[1], tracks[0]]
   assert.deepEqual(
     playFromList.mock.calls.map(call => call.arguments),
-    Array.from({length: 4}, () => [sorted, tracks[1].id])
+    Array.from({length: 4}, () => [sorted, tracks[1].id, source])
   )
 
   fireEvent.contextMenu(row)
   assert.deepEqual(useTrackActions.getState().menu.tracks, sorted)
-  fireEvent.click(view.getByRole('button', {name: '播放搜索结果'}))
-  assert.deepEqual(playAll.mock.calls[0].arguments, [[tracks[1]]])
+  fireEvent.click(view.getByRole('button', {name: '播放全部'}))
+  assert.deepEqual(playFromList.mock.calls[4].arguments, [sorted, sorted[0].id, source, 0])
 })
