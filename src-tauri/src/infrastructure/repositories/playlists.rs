@@ -2,7 +2,7 @@ use super::{
     imported_entries,
     library::{LIBRARY_TRACK_SOURCE, LibraryRepository, TrackRecord},
 };
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
