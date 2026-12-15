@@ -182,6 +182,20 @@ test('external download and full release notes use different commands', async ()
   assert.deepEqual(calls, ['app_check_update', 'app_open_release_notes', 'app_open_download_page'])
 })
 
+test('the browser update can open without a check result and can be retried', async () => {
+  const calls = []
+  const app = setup(async command => {
+    calls.push(command)
+    if (calls.length === 1) throw Error('Could not launch browser')
+  })
+
+  await app.openUpdateDownload()
+  assert.match(app.useUpdateStore.getState().error, /无法打开下载页/)
+  await app.openUpdateDownload()
+  assert.equal(app.useUpdateStore.getState().error, '')
+  assert.deepEqual(calls, ['app_open_download_page', 'app_open_download_page'])
+})
+
 test('a larger build of the installed version is offered only when the selected platform changed', async () => {
   const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const result = {version, available: true, currentBuild: 1}

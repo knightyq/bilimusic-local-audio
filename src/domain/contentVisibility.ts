@@ -1,4 +1,4 @@
-import type {Track} from './track'
+import {isRetiredLocalTrack, type Track} from './track'
 export type VisibilityRule = {scope: string; target: string; hidden: boolean}
 export type VisibilityOrigin = NonNullable<string> // empty string means an explicit saved/queued item
 export const videoScope = (bvid: string) => `video:${bvid}`
@@ -114,6 +114,6 @@ export function packQueueBase(queue: readonly Track[], base: readonly Track[]) {
   return {queueOrder: base.map(track => track.id), hiddenQueueTracks: base.filter(track => !visible.has(track.id))}
 }
 export function unpackQueueBase(queue: readonly Track[], order?: readonly string[], hidden: readonly Track[] = []) {
-  const rows = new Map([...hidden, ...queue].filter(track => !track.id.startsWith('local:')).map(track => [track.id, track]))
+  const rows = new Map([...hidden, ...queue].filter(track => !isRetiredLocalTrack(track)).map(track => [track.id, track]))
   return [...new Set([...(order ?? []), ...rows.keys()])].flatMap(id => (rows.has(id) ? [rows.get(id)!] : []))
 }

@@ -1,10 +1,10 @@
 import {ArrowRight, ArrowUpCircle, Download, ExternalLink, LoaderCircle, RefreshCw} from '../../shared/icons'
 import {useRef, useState} from 'react'
 import {LargeDialog} from '../../large-screen/LargeDialog'
-import {checkUpdates, confirmUpdate, installUpdate, openUpdateReleaseNotes, useUpdateStore, type UpdateCheck} from '../../services/updates'
+import {checkUpdates, confirmUpdate, installUpdate, openUpdateDownload, openUpdateReleaseNotes, useUpdateStore, type UpdateCheck} from '../../services/updates'
 import {prepareForApplicationUpdate} from '../player/playerStore'
 import {CollectionDialog} from '../../shared/CollectionDialog'
-import {currentDisplayVersion, formatDisplayVersion} from '../../shared/version'
+import {currentDisplayVersion, formatDisplayVersion, isAndroidFix} from '../../shared/version'
 import './update-settings.css'
 
 export function UpdateSettings({large = false}: {readonly large?: boolean}) {
@@ -63,14 +63,21 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
           <strong>应用更新</strong>
           <small>当前版本 {currentDisplayVersion}</small>
         </div>
-        <button className="ui-btn ui-btn-secondary" type="button" aria-disabled={busy || ready} onClick={() => void checkUpdates()}>
-          {phase === 'checking' ? <LoaderCircle className="spin" /> : <RefreshCw />}
-          {phase === 'checking' ? '正在检查…' : '检查更新'}
-        </button>
+        {isAndroidFix ? (
+          <button className="ui-btn ui-btn-secondary" type="button" onClick={() => void openUpdateDownload()}>
+            <ExternalLink />
+            浏览器更新
+          </button>
+        ) : (
+          <button className="ui-btn ui-btn-secondary" type="button" aria-disabled={busy || ready} onClick={() => void checkUpdates()}>
+            {phase === 'checking' ? <LoaderCircle className="spin" /> : <RefreshCw />}
+            {phase === 'checking' ? '正在检查…' : '检查更新'}
+          </button>
+        )}
         {(message || error) && (
           <div className="update-status" role="status" aria-live="polite">
             <span className={error ? 'update-error' : ''}>{error || notice || message}</span>
-            {result?.status === 'available' && (
+            {!isAndroidFix && result?.status === 'available' && (
               <button className="ui-btn ui-btn-primary" type="button" disabled={busy} onClick={requestUpdate}>
                 {busy ? <LoaderCircle className="spin" /> : result.installable ? <Download /> : <ExternalLink />}
                 {busy ? (phase === 'installing' ? '正在安装…' : '正在准备…') : ready ? (desktopInstaller ? '安装并重启' : '安装更新') : '下载更新'}

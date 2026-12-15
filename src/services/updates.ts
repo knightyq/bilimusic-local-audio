@@ -20,8 +20,13 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   return {...release, status: !release.available ? 'unsupported' : order > 0 ? 'available' : order < 0 ? 'ahead' : 'current'}
 }
 export async function openUpdateDownload() {
-  if (isTauri()) await invoke('app_open_download_page')
-  else window.open(downloadPage, '_blank', 'noopener,noreferrer')
+  useUpdateStore.setState({error: ''})
+  try {
+    if (isTauri()) await invoke('app_open_download_page')
+    else window.open(downloadPage, '_blank', 'noopener,noreferrer')
+  } catch {
+    useUpdateStore.setState({error: '无法打开下载页，请检查网络'})
+  }
 }
 export async function openUpdateReleaseNotes() {
   if (isTauri()) await invoke('app_open_release_notes')
@@ -75,11 +80,7 @@ export async function confirmUpdate(confirmed: UpdateCheck) {
   if (result.installable) {
     await downloadUpdate()
   } else {
-    try {
-      await openUpdateDownload()
-    } catch {
-      useUpdateStore.setState({error: '无法打开下载页，请检查网络'})
-    }
+    await openUpdateDownload()
   }
 }
 export async function installUpdate(prepareLocalState: () => Promise<void>) {

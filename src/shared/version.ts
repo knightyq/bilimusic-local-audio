@@ -3,12 +3,14 @@ import {version} from '../../package.json'
 declare const __BILIMUSIC_BUILD_NUMBER__: number
 declare const __BILIMUSIC_ANDROID_FIX__: boolean
 
+export const isAndroidFix = typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__
+
 export function formatReleaseVersion(release: string, build?: number): string {
   return typeof build === 'number' && Number.isInteger(build) && build > 0 ? `${release}.${build}` : release
 }
 
 export function formatDisplayVersion(release: string, build?: number): string {
-  if (typeof __BILIMUSIC_ANDROID_FIX__ === 'boolean' && __BILIMUSIC_ANDROID_FIX__) {
+  if (isAndroidFix) {
     return build && build > 1 ? `${release}.${String(build - 1).padStart(2, '0')}` : release
   }
   return formatReleaseVersion(release, build)

@@ -7,6 +7,7 @@ import type {Playlist} from '../../domain/library'
 import {linkedFolderKey, reloadLinkedFolder} from '../../services/linkedFolders'
 import {ActionMenu} from '../../shared/ActionMenu'
 import {CollectionDialog} from '../../shared/CollectionDialog'
+import {PlayingMark} from '../../shared/PlayingMark'
 import type {MenuPosition} from '../../shared/useRowContextMenu'
 import {usePlayerStore} from '../player/playerStore'
 import {ExtensionCommands} from '../plugins/Contributions'
@@ -269,6 +270,7 @@ export function PlaylistEntry({
   sidebar = false,
   gallery = false,
   active = false,
+  playing = false,
   order,
   onOpen,
   onRemoved
@@ -277,6 +279,7 @@ export function PlaylistEntry({
   readonly sidebar?: boolean
   readonly gallery?: boolean
   readonly active?: boolean
+  readonly playing?: boolean
   readonly order?: NonNullable<ComponentProps<typeof LibraryArtworkEntry>['order']>
   readonly onOpen: () => void
   readonly onRemoved?: () => void
@@ -285,6 +288,7 @@ export function PlaylistEntry({
   return (
     <LibraryArtworkEntry
       gallery={gallery}
+      className={playing ? 'playlist-playing' : undefined}
       coverUrl={playlist.coverUrl}
       artwork={{
         className: playlist.isSystem ? 'favorites-playlist-artwork' : undefined,
@@ -296,6 +300,14 @@ export function PlaylistEntry({
         ) : undefined
       }}
       title={playlist.name}
+      trailingAdornment={
+        playing && (
+          <span className="playlist-playing-label">
+            <PlayingMark />
+            正在播放
+          </span>
+        )
+      }
       coverBadge={playlist.biliFolderId ? 'linked' : undefined}
       subtitle={subtitle}
       sidebar={sidebar}

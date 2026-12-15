@@ -81,7 +81,7 @@ const output = await build({
     }
   ]
 })
-function setup() {
+function setup(queueSnapshot) {
   const listeners = {}
   const events = []
   globalThis.window = {
@@ -92,7 +92,17 @@ function setup() {
       events.push(event.type)
       if (event.type === 'bilimusic-favorite-toggle') nativeTest.widgetFavoriteId = event.detail
     },
-    setInterval: () => 0
+    setInterval: () => 0,
+    location: {search: ''},
+    ...(queueSnapshot && {
+      __TAURI_INTERNALS__: {
+        async invoke(command, args) {
+          if (command === 'playback_queue_read') return queueSnapshot
+          if (command === 'playback_queue_commit') return 'restored-stamp'
+          if (command === 'sync_current_track' && args.trackId === 'local:android:second') return {coverUrl: 'data:image/jpeg;base64,YQ=='}
+        }
+      }
+    })
   }
   globalThis.document = {addEventListener() {}}
   globalThis.localStorage = {getItem: () => null, setItem() {}, removeItem() {}}
@@ -101,13 +111,52 @@ function setup() {
       throw new Error('Android must not create WebView audio')
     }
   }
-  globalThis.nativeTest = {controls: [], plays: [], queues: [], listeners, events, resolve: async t => `http://127.0.0.1:1234/token/${t.id}`}
+  globalThis.nativeTest = {controls: [], plays: [], queues: [], listeners, events, state: queueSnapshot ? {stopped: true} : undefined, resolve: async t => `http://127.0.0.1:1234/token/${t.id}`}
   const m = {exports: {}}
   new Function('require', 'module', 'exports', output.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
   nativeTest.player = m.exports
   return m.exports.usePlayerStore
 }
 const track = {id: 'bilibili:BV123:1', title: '歌曲', artist: '歌手', durationSeconds: 120, source: {bvid: 'BV123', cid: 1, page: 1}}
+
+test('Android restores the saved local track and ordered playlist after the service stops, without playing', async t => {
+  const previousTauri = globalThis.isTauri
+  globalThis.isTauri = true
+  t.after(() => {
+    if (previousTauri === undefined) delete globalThis.isTauri
+    else globalThis.isTauri = previousTauri
+  })
+  const local = (id, title) => ({...track, id: 'local:android:' + id, title, source: {provider: 'local', bvid: id, cid: 0, page: 1}})
+  const tracks = [local('first', '第一首'), local('second', '退出前听的歌'), {...track, source: {...track.source, provider: 'bilibili'}}]
+  const queueSource = {kind: 'playlist', title: '通勤歌单', collectionRef: 'playlist:commute'}
+  const snapshot = {
+    session: 'account-A1',
+    stamp: 'saved-stamp',
+    document: {
+      queueId: 'saved-queue',
+      revision: 1,
+      sources: {},
+      queueSource,
+      entries: tracks.map((item, index) => ({queueEntryId: 'entry-' + index, sourceEntryId: item.id, bindingVersion: 0, status: 'ready', track: item}))
+    },
+    checkpoint: {current: 'entry-1', progressSeconds: 39, durationSeconds: 120}
+  }
+  const store = setup(snapshot)
+  await new Promise(setImmediate)
+  const saved = store.getState()
+  assert.equal(saved.current?.id, tracks[1].id)
+  assert.equal(saved.current.title, tracks[1].title)
+  assert.equal(saved.current.artist, tracks[1].artist)
+  assert.equal(saved.current.coverUrl, 'data:image/jpeg;base64,YQ==')
+  assert.equal(saved.status, 'paused')
+  assert.equal(saved.progressSeconds, 39)
+  assert.deepEqual(saved.queue.map(item => item.id), tracks.map(item => item.id))
+  assert.deepEqual(saved.queueSource, queueSource)
+  assert.deepEqual(nativeTest.plays, [])
+  assert.deepEqual(nativeTest.controls.filter(([command]) => command !== 'loudness'), [])
+  nativeTest.listeners.pagehide()
+  await new Promise(setImmediate)
+})
 
 // Run the App handler against the same store and Android bridge as the playback tests.
 const appSource = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8')

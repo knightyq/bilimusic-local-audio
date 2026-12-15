@@ -7,6 +7,7 @@ import type {Organizer} from '../../shared/useOrganizer'
 export function LibraryEntry({
   title,
   titleAdornment,
+  trailingAdornment,
   subtitle,
   cover,
   coverBadge,
@@ -25,6 +26,7 @@ export function LibraryEntry({
   readonly className?: string
   readonly title: string
   readonly titleAdornment?: ReactNode
+  readonly trailingAdornment?: ReactNode
   readonly subtitle: string
   readonly coverBadge?: 'folder' | 'linked'
   readonly cover: ReactNode
@@ -68,6 +70,7 @@ export function LibraryEntry({
           </strong>
           {subtitle && <small>{subtitle}</small>}
         </span>
+        {trailingAdornment}
       </button>
       {handle ?? menu(position)}
       {collectionDrag.preview}

@@ -855,6 +855,23 @@ test('retired local audio is removed from restored current track and queue witho
   listeners.pagehide()
 })
 
+test('valid Android files survive in the current track and the ordered legacy snapshot', () => {
+  const local = id => ({...track(id), id: 'local:android:' + id, source: {provider: 'local', bvid: id, cid: 0, page: 1}})
+  const current = local('1')
+  const hidden = local('2')
+  const online = track('3')
+  const {store, audio, listeners} = setup({
+    state: {current, queue: [online, current], queueOrder: [online.id, hidden.id, current.id], hiddenQueueTracks: [hidden], progressSeconds: 21},
+    version: 2
+  })
+  assert.equal(store.getState().current?.id, current.id)
+  assert.deepEqual(store.getState().queue.map(item => item.id), [online.id, current.id])
+  assert.deepEqual(store.getState().queueBase.map(item => item.id), [online.id, hidden.id, current.id])
+  assert.equal(store.getState().status, 'paused')
+  assert.equal(audio.length, 0)
+  listeners.pagehide()
+})
+
 test('legacy resume switches migrate to the matching slider endpoints', () => {
   for (const [legacy, expected] of [
     [false, null],

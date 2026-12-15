@@ -25,7 +25,7 @@ import {invoke} from '@tauri-apps/api/core'
 import {iosListenerAge, restartIOSAudioObservation, syncIOSQueue, type IOSAudioState} from './iosAudio'
 import {create} from 'zustand'
 import {persist} from 'zustand/middleware'
-import type {Track} from '../../domain/track'
+import {isRetiredLocalTrack, type Track} from '../../domain/track'
 import {configureLoudnessMode, getTrackPlaybackPlan, inDesktopShell, recordPlayedTrack} from '../../services/desktopApi'
 import {videoDetailFromTrack} from '../../services/mediaSources'
 import {getVideoPages} from '../../services/videoPages'
@@ -1253,13 +1253,14 @@ export const usePlayerStore = create<PlayerState>()(
         const saved = persisted as Partial<PlayerState> & {autoResume?: boolean; queueOrder?: string[]; hiddenQueueTracks?: Track[]}
         shuffleDeck = new ShuffleDeck(Math.random, saved.shuffleState)
         const normalize = (track: Track) => withTrackTitle({...track, coverUrl: track.coverUrl?.replace(/^http:\/\//, 'https://')})
-        const retiredCurrent = saved.current?.id.startsWith('local:')
+        const retiredCurrent = saved.current && isRetiredLocalTrack(saved.current)
         const {autoResume: legacyAutoResume, queueOrder, hiddenQueueTracks, ...restored} = saved
-        const queue = Array.isArray(saved.queue) ? saved.queue.filter(track => !track.id.startsWith('local:')).map(normalize) : initial.queue
-        const queueBase = Array.isArray(saved.queueBase) ? saved.queueBase.filter(track => !track.id.startsWith('local:')).map(normalize) : unpackQueueBase(queue, queueOrder, hiddenQueueTracks?.map(normalize))
+        const queue = Array.isArray(saved.queue) ? saved.queue.filter(track => !isRetiredLocalTrack(track)).map(normalize) : initial.queue
+        const queueBase = Array.isArray(saved.queueBase) ? saved.queueBase.filter(track => !isRetiredLocalTrack(track)).map(normalize) : unpackQueueBase(queue, queueOrder, hiddenQueueTracks?.map(normalize))
         return {
           ...initial,
           ...restored,
+          status: 'paused',
           muted: saved.muted ?? initial.muted,
           lastAudibleVolume: saved.lastAudibleVolume ?? (saved.volume !== undefined && saved.volume > 0 ? saved.volume : initial.lastAudibleVolume),
           rate: playbackRates.find(option => option === saved.rate) ?? initial.rate,
@@ -1297,10 +1298,23 @@ export const usePlayerStore = create<PlayerState>()(
   )
 )
 
-if (queueJournal)
+if (queueJournal) {
   window.addEventListener('bilimusic-account-changed', () => {
     void usePlayerStore.persist.rehydrate()
   })
+  // The queue journal omits embedded artwork. Read only the restored song's cached cover.
+  if (isAndroid)
+    usePlayerStore.persist.onFinishHydration(({current}) => {
+      if (current?.source.provider !== 'local' || current.coverUrl) return
+      const epoch = accountEpoch()
+      void invoke<{coverUrl?: string} | null>('sync_current_track', {trackId: current.id})
+        .then(track => {
+          if (epoch !== accountEpoch() || usePlayerStore.getState().current !== current || !track?.coverUrl) return
+          usePlayerStore.setState({current: {...current, coverUrl: track.coverUrl.replace(/^http:\/\//, 'https://')}})
+        })
+        .catch(() => undefined)
+    })
+}
 
 export const entryPlayer: EntryPlayer = new EntryPlayer({
   read: usePlayerStore.getState,

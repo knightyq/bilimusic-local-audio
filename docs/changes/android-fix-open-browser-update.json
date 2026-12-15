@@ -1,0 +1,6 @@
+{
+  "kind": "changed",
+  "platforms": ["android"],
+  "summary": "修改版的更新按钮在系统浏览器打开 GitHub Releases。",
+  "detail": "通过浏览器更新可直接打开发布列表并下载签名 APK。应用内仍会检查新版本并显示提示。"
+}

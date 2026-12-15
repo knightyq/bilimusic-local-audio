@@ -16,6 +16,8 @@ import {ImportPlaylistButton} from './ImportFavorites'
 import {HubToolbar} from './HubToolbar'
 import {useCompactLayout} from '../../shared/useCompactLayout'
 import {isMobile} from '../../services/platform'
+import {usePlayerStore} from '../player/playerStore'
+import {playlistReference} from './playlistPlayback'
 
 const tabs = [
   {id: 'playlists', label: '歌单'},
@@ -49,6 +51,7 @@ export function PlaylistsView({
   readonly onSectionChange: (section: 'playlists' | 'collections' | 'creators') => void
 }) {
   const compact = useCompactLayout()
+  const playingCollection = usePlayerStore(state => (compact && state.status === 'playing' && state.current ? state.queueSource?.collectionRef : undefined))
   const tabletWide = isMobile && !compact
   const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null)
   const preferences = useListPreferences()
@@ -96,7 +99,7 @@ export function PlaylistsView({
                   {organizer.error}
                 </p>
               )}
-              <PlaylistGrid playlists={organizer.order(ordered, playlistEntity)} organizer={organizer} active={active} loading={!visible} onOpen={onOpen} onRemoved={onRemoved} />
+              <PlaylistGrid playlists={organizer.order(ordered, playlistEntity)} organizer={organizer} active={active} loading={!visible} playingCollection={playingCollection} onOpen={onOpen} onRemoved={onRemoved} />
             </>
           )
         }}
@@ -105,7 +108,7 @@ export function PlaylistsView({
   )
 }
 
-function PlaylistGrid({playlists, organizer, loading, active, onOpen, onRemoved}: {playlists: Playlist[]; loading: boolean; active: boolean; organizer: Organizer; onOpen: (id: string) => void; onRemoved: (id: string) => void}) {
+function PlaylistGrid({playlists, organizer, loading, active, playingCollection, onOpen, onRemoved}: {playlists: Playlist[]; loading: boolean; active: boolean; organizer: Organizer; playingCollection?: string; onOpen: (id: string) => void; onRemoved: (id: string) => void}) {
   const root = useRef<HTMLDivElement>(null)
   const rendered = useListRows(playlists, 'playlists', {active, all: organizer.editing})
   useListReveal(root, loading, playlists.length > 0, active)
@@ -114,7 +117,7 @@ function PlaylistGrid({playlists, organizer, loading, active, onOpen, onRemoved}
   ) : (
     <div ref={root} className="playlist-grid library-gallery" {...organizer.listProps}>
       {rendered.rows.map(playlist => (
-        <PlaylistEntry gallery key={playlist.id} playlist={playlist} order={{organizer, id: playlistEntity(playlist)}} onOpen={() => onOpen(playlist.id)} onRemoved={() => onRemoved(playlist.id)} />
+        <PlaylistEntry gallery key={playlist.id} playlist={playlist} playing={playingCollection === playlistReference(playlist.id)} order={{organizer, id: playlistEntity(playlist)}} onOpen={() => onOpen(playlist.id)} onRemoved={() => onRemoved(playlist.id)} />
       ))}
       {rendered.more && <div ref={rendered.tail} className="list-render-tail" aria-hidden="true" />}
     </div>

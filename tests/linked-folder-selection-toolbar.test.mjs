@@ -22,6 +22,7 @@ const bundle = await build({
   stdin: {
     contents: `export {LinkedFolderView} from './src/features/library/LinkedFolderView'
     export {LibraryView} from './src/features/library/LibraryView'
+    export {PlaylistsView} from './src/features/library/PlaylistsView'
     export {playlistPlaybackSource} from './src/features/library/playlistPlayback'
     export {usePlayerStore} from './src/features/player/playerStore'
     export {useTrackActions} from './src/features/library/trackActionStore'
@@ -42,7 +43,7 @@ const bundle = await build({
 })
 const mod = {exports: {}}
 new Function('exports', 'require', 'module', bundle.outputFiles[0].text)(mod.exports, require, mod)
-const {LibraryView, usePlayerStore, useTrackActions, accountQueryKey, LinkedFolderView, VideoPartsList, linkedFolderKey, playlistPlaybackSource, FloatingListAction, FloatingListActions, FloatingListActionStatus} = mod.exports
+const {LibraryView, usePlayerStore, useTrackActions, accountQueryKey, LinkedFolderView, PlaylistsView, VideoPartsList, linkedFolderKey, playlistPlaybackSource, FloatingListAction, FloatingListActions, FloatingListActionStatus} = mod.exports
 
 const page = document.querySelector('.mobile-page')
 const pill = () => page.querySelector('.floating-list-actions')
@@ -57,6 +58,38 @@ test.afterEach(() => {
   client.clear()
 })
 test.after(() => dom.window.close())
+
+test('the Now playlist highlight follows the playing queue between ordinary and linked playlists', t => {
+  const media = window.matchMedia
+  t.mock.method(window, 'matchMedia', query => {
+    const result = media(query)
+    return {...result, matches: result.matches || query === '(max-width: 960px)'}
+  })
+  const ordinary = {id: 'commute', name: '夜间通勤', trackCount: 3}
+  const linked = {id: 'linked:42', name: '关联歌单', biliFolderId: 42, trackCount: 4}
+  const current = {id: 'bilibili:BV0000000001:1', title: '海边来信', source: {provider: 'bilibili', bvid: 'BV0000000001', cid: 1, page: 1}, durationSeconds: 220}
+  const original = usePlayerStore.getState()
+  t.after(() => usePlayerStore.setState(original))
+  usePlayerStore.setState({current, status: 'playing', queueSource: playlistPlaybackSource(ordinary)})
+  const onOpen = t.mock.fn()
+  const view = mount(PlaylistsView, {playlists: [ordinary, linked], section: 'playlists', onOpen})
+  const markedTitle = () => view.queryByText('正在播放')?.closest('.playlist-playing')?.querySelector('strong')?.textContent
+  assert.equal(markedTitle(), ordinary.name)
+  fireEvent.click(view.getByText('正在播放'))
+  assert.deepEqual(onOpen.mock.calls[0].arguments, [ordinary.id])
+
+  act(() => usePlayerStore.setState({queueSource: playlistPlaybackSource(linked)}))
+  assert.equal(markedTitle(), linked.name)
+  assert.equal(usePlayerStore.getState().current.id, current.id)
+
+  act(() => usePlayerStore.setState({status: 'paused'}))
+  assert.equal(view.queryByText('正在播放'), null)
+  act(() => usePlayerStore.setState({status: 'playing'}))
+  assert.equal(markedTitle(), linked.name)
+
+  act(() => usePlayerStore.setState({queueSource: undefined}))
+  assert.equal(view.queryByText('正在播放'), null)
+})
 
 test('only the current playlist hides its playback button and resumes the paused track in place', t => {
   const video = {bvid: 'BV0000000001', title: '海边来信', cover: '', duration: 220}

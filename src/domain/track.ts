@@ -36,6 +36,10 @@ export type Track = {
   recommendationBinding?: RecommendationBindingRef
 }
 
+export function isRetiredLocalTrack(track: Track) {
+  return track.id.startsWith('local:') && !track.id.startsWith('local:android:')
+}
+
 export function withoutLocalThumbnail(track: Track): Track {
   return track.source?.provider === 'local' && track.coverUrl?.startsWith('data:image/jpeg;base64,') ? {...track, coverUrl: undefined} : track
 }
