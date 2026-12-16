@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react'
 import {isTauri} from '@tauri-apps/api/core'
 import {accountEpoch} from '../../services/accountScope'
 import {readDiagnosticEnvironment, type DiagnosticEnvironment} from '../../services/diagnosticEnvironment'
-import {currentDisplayVersion} from '../../shared/version'
+import {currentDisplayVersion, isAndroidFix} from '../../shared/version'
 import type {Track} from '../../domain/track'
 import {isLargeScreen} from '../../services/platform'
 import {DiagnosticsViewer} from '../settings/DiagnosticsSettings'
@@ -62,7 +62,7 @@ export function CopyPlaybackDiagnostics({issue, track, codecs, beforeFeedback}: 
   }
   return (
     <>
-      {isTauri() && (
+      {!isAndroidFix && isTauri() && (
         <button type="button" onClick={() => void feedback()}>
           反馈此问题
         </button>

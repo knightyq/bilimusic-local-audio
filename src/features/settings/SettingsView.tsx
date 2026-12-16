@@ -35,6 +35,7 @@ import {useQuery} from '@tanstack/react-query'
 import {commandErrorMessage, inDesktopShell} from '../../services/desktopApi'
 import {chooseDownloadDirectory, getDownloadDirectory} from '../../services/settings'
 import {syncStatus} from '../../services/sync'
+import {isAndroidFix} from '../../shared/version'
 
 export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSettings, onLocalDirectoryChanged, onReturnToLocalRoot}: {
   readonly embedded?: boolean
@@ -168,7 +169,7 @@ export function SettingsView({embedded = false, onOpenExtensions, onOpenPluginSe
         <div className="settings-group-body">
           <UpdateSettings />
           <DiagnosticsSettings />
-          <FeedbackSettings />
+          {!isAndroidFix && <FeedbackSettings />}
         </div>
       </section>
     </section>

@@ -1,7 +1,5 @@
 use serde::{Deserialize, Serialize};
-#[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
-use std::cmp::Ordering;
-use std::{collections::HashSet, time::Duration};
+use std::{cmp::Ordering, collections::HashSet, time::Duration};
 pub const DOWNLOAD_PAGE: &str = "https://bilimusic.cn/#download";
 pub const RELEASE_NOTES_PAGE: &str = "https://bilimusic.cn/#changelog";
 const UPDATE_API: &str = "https://bilimusic.cn/api/v1/updates/";
@@ -9,14 +7,6 @@ pub(super) mod fix_releases;
 
 pub fn is_fix_edition(identifier: &str) -> bool {
     identifier == "app.bilimusic.fix"
-}
-
-pub fn download_page(identifier: &str) -> &'static str {
-    if is_fix_edition(identifier) {
-        fix_releases::RELEASES_PAGE
-    } else {
-        DOWNLOAD_PAGE
-    }
 }
 
 pub fn release_notes_page(identifier: &str) -> &'static str {
@@ -118,7 +108,6 @@ pub fn compare_release(version: &str, build: u32, current: &semver::Version) -> 
     compare_release_for_build(version, build, current, current_build())
 }
 
-#[cfg(any(all(desktop, not(target_env = "ohos")), target_os = "android", test))]
 fn compare_release_for_build(
     version: &str,
     build: u32,

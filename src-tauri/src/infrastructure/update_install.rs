@@ -42,6 +42,18 @@ impl Progress {
     }
 }
 impl UpdateState {
+    pub fn download_url(&self, app: &tauri::AppHandle) -> Result<String, String> {
+        if !updates::is_fix_edition(&app.config().identifier) {
+            return Ok(updates::DOWNLOAD_PAGE.into());
+        }
+        let session = self.0.try_lock().map_err(|_| "更新操作正在进行，请稍候")?;
+        session
+            .release
+            .as_ref()
+            .and_then(|release| fix_releases::browser_asset_url(release, &app.package_info().version))
+            .ok_or_else(|| "请先检查是否有可下载的更新".into())
+    }
+
     pub async fn check(&self, app: &tauri::AppHandle) -> Result<UpdateRelease, String> {
         let mut session = self.0.try_lock().map_err(|_| "更新操作正在进行，请稍候")?;
         if session.bytes.is_some() || session.path.is_some() {

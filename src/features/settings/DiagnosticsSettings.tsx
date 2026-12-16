@@ -8,7 +8,7 @@ import {formatDiagnosticEnvironment, readDiagnosticEnvironment, type DiagnosticE
 import {isMobile} from '../../services/platform'
 import {copyText} from '../../shared/copyText'
 import {CollectionDialog} from '../../shared/CollectionDialog'
-import {currentDisplayVersion} from '../../shared/version'
+import {currentDisplayVersion, isAndroidFix} from '../../shared/version'
 import {LargeDialog} from '../../large-screen/LargeDialog'
 import {DiagnosticFilters, DiagnosticTimeline, diagnosticHeading} from './DiagnosticTimeline'
 import {useOpenFeedback} from './feedbackEntry'
@@ -133,7 +133,7 @@ export function DiagnosticsViewer({onClose, large = false, operation, initialAre
         </div>
       ) : (
         <div className="diagnostics-actions">
-          {trace && !!visibleRecords?.length && (
+          {!isAndroidFix && trace && !!visibleRecords?.length && (
             <button
               className="diagnostics-feedback-button"
               type="button"

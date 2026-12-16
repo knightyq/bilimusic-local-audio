@@ -13,6 +13,7 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
   const confirming = useRef(false)
   const busy = phase !== 'idle' && phase !== 'ready'
   const ready = phase === 'ready'
+  const browserDownload = isAndroidFix && phase === 'idle' && result?.status === 'available'
   const version = result && formatDisplayVersion(result.version, result.build)
   const message =
     phase === 'downloading'
@@ -63,17 +64,10 @@ export function UpdateSettings({large = false}: {readonly large?: boolean}) {
           <strong>应用更新</strong>
           <small>当前版本 {currentDisplayVersion}</small>
         </div>
-        {isAndroidFix ? (
-          <button className="ui-btn ui-btn-secondary" type="button" onClick={() => void openUpdateDownload()}>
-            <ExternalLink />
-            浏览器更新
-          </button>
-        ) : (
-          <button className="ui-btn ui-btn-secondary" type="button" aria-disabled={busy || ready} onClick={() => void checkUpdates()}>
-            {phase === 'checking' ? <LoaderCircle className="spin" /> : <RefreshCw />}
-            {phase === 'checking' ? '正在检查…' : '检查更新'}
-          </button>
-        )}
+        <button className={browserDownload ? 'ui-btn ui-btn-primary' : 'ui-btn ui-btn-secondary'} type="button" aria-disabled={busy || ready} onClick={() => void (browserDownload ? openUpdateDownload() : checkUpdates())}>
+          {phase === 'checking' ? <LoaderCircle className="spin" /> : browserDownload ? <ExternalLink /> : <RefreshCw />}
+          {phase === 'checking' ? '正在检查…' : browserDownload ? '下载更新' : '检查更新'}
+        </button>
         {(message || error) && (
           <div className="update-status" role="status" aria-live="polite">
             <span className={error ? 'update-error' : ''}>{error || notice || message}</span>

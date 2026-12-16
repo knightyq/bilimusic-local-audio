@@ -1,7 +1,7 @@
 import {Channel, invoke, isTauri} from '@tauri-apps/api/core'
 import {create} from 'zustand'
 import {version} from '../../package.json'
-import {compareVersions} from '../shared/version'
+import {compareVersions, isAndroidFix} from '../shared/version'
 
 export const currentRelease = version
 const downloadPage = 'https://bilimusic.cn/#download'
@@ -20,12 +20,17 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   return {...release, status: !release.available ? 'unsupported' : order > 0 ? 'available' : order < 0 ? 'ahead' : 'current'}
 }
 export async function openUpdateDownload() {
+  const {phase, result} = useUpdateStore.getState()
+  if (openingDownload || (isAndroidFix && (phase !== 'idle' || result?.status !== 'available'))) return
+  openingDownload = true
   useUpdateStore.setState({error: ''})
   try {
     if (isTauri()) await invoke('app_open_download_page')
     else window.open(downloadPage, '_blank', 'noopener,noreferrer')
   } catch {
-    useUpdateStore.setState({error: '无法打开下载页，请检查网络'})
+    useUpdateStore.setState({error: isAndroidFix ? '无法打开 APK 下载链接，请重试' : '无法打开下载页，请检查网络'})
+  } finally {
+    openingDownload = false
   }
 }
 export async function openUpdateReleaseNotes() {
@@ -37,9 +42,10 @@ export const useUpdateStore = create<UpdateState>(() => ({phase: 'idle', error: 
 let operation = 0
 let lastAttempt = 0
 let lastSuccess = 0
+let openingDownload = false
 const busy = (phase: Phase) => phase !== 'idle' && phase !== 'ready'
 export async function checkUpdates() {
-  if (useUpdateStore.getState().phase !== 'idle') return
+  if (openingDownload || useUpdateStore.getState().phase !== 'idle') return
   const token = ++operation
   lastAttempt = Date.now()
   useUpdateStore.setState({phase: 'checking', error: '', notice: ''})
@@ -49,7 +55,7 @@ export async function checkUpdates() {
     lastSuccess = Date.now()
     useUpdateStore.setState({result, phase: 'idle'})
   } catch (cause) {
-    if (token === operation) useUpdateStore.setState({phase: 'idle', error: errorText(cause)})
+    if (token === operation) useUpdateStore.setState({phase: 'idle', error: errorText(cause), ...(isAndroidFix ? {result: undefined} : {})})
   }
 }
 export async function downloadUpdate() {

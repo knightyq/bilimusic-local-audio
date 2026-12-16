@@ -1,5 +1,8 @@
 //! The co-installable Android edition uses its own public GitHub Releases.
-use super::{Channel, DownloadPackage, MAX_PACKAGE_BYTES, UpdateRelease, android_version_code};
+use super::{
+    Channel, DownloadPackage, MAX_PACKAGE_BYTES, UpdateRelease, android_version_code,
+    compare_release_for_build,
+};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -65,6 +68,23 @@ fn asset_url(version: &str, build: u32) -> String {
         display_version(version, build),
         asset_name(version, build)
     )
+}
+
+pub(in crate::infrastructure) fn browser_asset_url(
+    release: &UpdateRelease,
+    installed: &semver::Version,
+) -> Option<String> {
+    (release.available
+        && release.platform.as_deref() == Some("android")
+        && release.size.is_some()
+        && compare_release_for_build(
+            &release.version,
+            release.build,
+            installed,
+            release.current_build,
+        )
+        .is_some_and(|order| order.is_gt()))
+    .then(|| asset_url(&release.version, release.build))
 }
 
 pub(in crate::infrastructure) fn allowed_asset(url: &str, package: &DownloadPackage) -> bool {
@@ -139,8 +159,8 @@ fn parse_selection(
     result.build = build;
     result.size = Some(asset.size);
     result.update_notes = release.body.as_deref().map(notes).unwrap_or_default();
-    // Older GitHub assets can lack a digest. Offer their release page, not an
-    // unchecked in-app download. Android separately checks the APK signing key.
+    // A digest is required for the in-app installer. Browser downloads use the
+    // same matched release asset.
     let package = asset
         .digest
         .as_deref()
@@ -264,17 +284,37 @@ mod tests {
 
     #[test]
     fn missing_digest_is_manual_only_and_cross_repo_urls_are_rejected() {
+        let installed = "0.6.1".parse().unwrap();
         let mut release = release("0.6.2", 2);
         release["assets"][0]["digest"] = Value::Null;
         let (manual, package) = select(vec![release.clone()]);
         assert_eq!(manual.version, "0.6.2");
         assert!(package.is_none());
+        assert_eq!(
+            browser_asset_url(&manual, &installed).as_deref(),
+            Some("https://github.com/knightyq/bilimusic-local-audio/releases/download/v0.6.2.01/Bilimusic-fix-0.6.2.01-arm64.apk")
+        );
         release["assets"][0]["browser_download_url"] = json!(
             "https://github.com/licpp/BiliMusic-Desktop/releases/download/v0.6.2.01/Bilimusic-fix-0.6.2.01-arm64.apk"
         );
         let (current, package) = select(vec![release]);
         assert_eq!((current.version.as_str(), current.build), ("0.6.1", 2));
         assert!(package.is_none());
+        assert!(browser_asset_url(&current, &installed).is_none());
+    }
+
+    #[test]
+    fn the_browser_only_opens_an_apk_newer_than_the_installed_revision() {
+        let installed = "0.6.1".parse().unwrap();
+        let (same, _) = select(vec![release("0.6.1", 2)]);
+        assert!(browser_asset_url(&same, &installed).is_none());
+        let (newer, _) = select(vec![release("0.6.1", 3)]);
+        assert_eq!(
+            browser_asset_url(&newer, &installed).as_deref(),
+            Some("https://github.com/knightyq/bilimusic-local-audio/releases/download/v0.6.1.02/Bilimusic-fix-0.6.1.02-arm64.apk")
+        );
+        let newer_installed = "0.6.2".parse().unwrap();
+        assert!(browser_asset_url(&newer, &newer_installed).is_none());
     }
 
     #[test]

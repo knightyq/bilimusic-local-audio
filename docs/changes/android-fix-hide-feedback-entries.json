@@ -1,0 +1,6 @@
+{
+  "kind": "changed",
+  "platforms": ["android"],
+  "summary": "隐藏修改版设置、播放报错和诊断记录中的意见反馈入口。",
+  "detail": "仍可查看和复制本机诊断记录。"
+}

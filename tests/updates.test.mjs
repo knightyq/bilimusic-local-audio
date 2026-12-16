@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {build} from 'esbuild'
 import {createRequire} from 'node:module'
 import {readFile} from 'node:fs/promises'
-const compiled = await build({
+const buildOptions = {
   entryPoints: ['src/services/updates.ts'],
   bundle: true,
   write: false,
@@ -18,13 +18,16 @@ const compiled = await build({
       }
     }
   ]
-})
-function setup(invoke) {
+}
+const compiled = await build(buildOptions)
+const compiledFix = await build({...buildOptions, define: {__BILIMUSIC_ANDROID_FIX__: 'true'}})
+function setup(invoke, fix = false) {
   const f = (globalThis.updateTest = {invoke, flushed: 0})
   globalThis.window = Object.assign(new EventTarget(), {setTimeout: fn => ((f.first = fn), 1), setInterval: fn => ((f.tick = fn), 2)})
   globalThis.document = Object.assign(new EventTarget(), {hidden: false})
   const m = {exports: {}}
-  new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
+  const bundle = fix ? compiledFix : compiled
+  new Function('require', 'module', 'exports', bundle.outputFiles[0].text)(createRequire(import.meta.url), m, m.exports)
   return {
     ...m.exports,
     installUpdate: () =>
@@ -194,6 +197,52 @@ test('the browser update can open without a check result and can be retried', as
   await app.openUpdateDownload()
   assert.equal(app.useUpdateStore.getState().error, '')
   assert.deepEqual(calls, ['app_open_download_page', 'app_open_download_page'])
+})
+
+test('the fix edition opens the browser only after checking a newer release and coalesces duplicate taps', async () => {
+  const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const release = {version, platform: 'android', currentBuild: 5, build: 5, available: true, size: 100}
+  const opening = deferred()
+  const calls = []
+  const app = setup(async command => {
+    calls.push(command)
+    if (command === 'app_check_update') return {...release}
+    if (command === 'app_open_download_page') return opening.promise
+    throw Error(command)
+  }, true)
+
+  await app.openUpdateDownload()
+  await app.checkUpdates()
+  await app.openUpdateDownload()
+  assert.equal(app.useUpdateStore.getState().result.status, 'current')
+  assert.deepEqual(calls, ['app_check_update'])
+
+  release.build = 6
+  await app.checkUpdates()
+  const download = app.openUpdateDownload()
+  await app.openUpdateDownload()
+  await app.checkUpdates()
+  assert.deepEqual(calls, ['app_check_update', 'app_check_update', 'app_open_download_page'])
+  opening.resolve()
+  await download
+})
+
+test('a failed fix edition recheck clears an old download offer', async () => {
+  let fail = false
+  const calls = []
+  const app = setup(async command => {
+    calls.push(command)
+    if (fail) throw Error('GitHub 不可用')
+    return {...newer, platform: 'android'}
+  }, true)
+  await app.checkUpdates()
+  assert.equal(app.useUpdateStore.getState().result.status, 'available')
+  fail = true
+  await app.checkUpdates()
+  await app.openUpdateDownload()
+  assert.equal(app.useUpdateStore.getState().result, undefined)
+  assert.match(app.useUpdateStore.getState().error, /GitHub 不可用/)
+  assert.deepEqual(calls, ['app_check_update', 'app_check_update'])
 })
 
 test('a larger build of the installed version is offered only when the selected platform changed', async () => {

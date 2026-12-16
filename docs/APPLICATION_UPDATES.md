@@ -24,9 +24,9 @@ Android 手机和平板共用一个安装包，大屏版按架构独立检查。
 
 ## Bilimusic fix（Android ARM64）
 
-仅 `app.bilimusic.fix` 从 [修改版 GitHub Releases](https://github.com/knightyq/bilimusic-local-audio/releases) 检查更新，其他发行版仍用上游流程。应用读取最近 20 条发布记录，忽略草稿和预发行，从匹配的 ARM64 APK 中选择版本最高的一项。0.6.1.04 起，点击「浏览器更新」用系统浏览器打开发布列表，可在其中下载 APK。
+仅 `app.bilimusic.fix` 从 [修改版 GitHub Releases](https://github.com/knightyq/bilimusic-local-audio/releases) 检查更新，其他发行版仍用上游流程。应用读取最近 20 条发布记录，忽略草稿和预发行，从匹配的 ARM64 APK 中选择版本最高的一项。检查发现新版时，「检查更新」切换为「下载更新」。点击后用系统浏览器打开该版本的 APK 下载地址。
 
-发包时使用 `v0.6.1.04` 这样的正式标签，并上传同版本的签名附件 `Bilimusic-fix-0.6.1.04-arm64.apk`。`.04` 对应构建 5 和 `versionCode=60104`。APK 必须沿用修改版应用 ID 与签名，并在 Releases API 提供附件大小和 SHA-256，供旧版本应用内下载校验。更新说明读取该 Release 的列表条目。
+发包时使用 `v0.6.1.05` 这样的正式标签，并上传同版本的签名附件 `Bilimusic-fix-0.6.1.05-arm64.apk`。`.05` 对应构建 6 和 `versionCode=60105`。APK 必须沿用修改版应用 ID 与签名，并在 Releases API 提供附件大小和 SHA-256，供旧版本应用内下载校验。更新说明读取该 Release 的列表条目。
 
 ## 生成发布说明
 

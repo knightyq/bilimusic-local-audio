@@ -1335,9 +1335,12 @@ pub async fn music_lexicon_check_update(
 
 #[tauri::command]
 #[cfg_attr(all(test, desktop), specta::specta)]
-pub async fn app_open_download_page(app: tauri::AppHandle) -> Result<(), CommandError> {
-    let url = crate::infrastructure::updates::download_page(&app.config().identifier);
-    open_external_page(&app, url).await
+pub async fn app_open_download_page(
+    app: tauri::AppHandle,
+    state: State<'_, crate::infrastructure::update_install::UpdateState>,
+) -> Result<(), CommandError> {
+    let url = state.download_url(&app).map_err(CommandError::provider)?;
+    open_external_page(&app, &url).await
 }
 
 #[tauri::command]
@@ -1389,7 +1392,7 @@ fn feedback_link_resolves_named_destinations_only() {
     assert!(feedback_link_url("https://qm.qq.com/").is_err());
 }
 
-async fn open_external_page(app: &tauri::AppHandle, url: &'static str) -> Result<(), CommandError> {
+async fn open_external_page(app: &tauri::AppHandle, url: &str) -> Result<(), CommandError> {
     #[cfg(target_env = "ohos")]
     return tauri_plugin_ohos_player::open_url(app, url)
         .await
